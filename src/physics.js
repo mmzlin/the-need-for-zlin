@@ -1,0 +1,212 @@
+// Fyzika auta: původní, osvědčený arkádový model (silnice drží, tráva brzdí, ruční brzda driftuje).
+const Physics = (function () {
+  const WHEEL_BASE = 2.6;
+  const GRIP_NORMAL = 9.0;
+  const GRIP_HAND = 2.4;
+  const SPEC = { redline: 6800, idle: 900 };
+  const GEAR_TOP = [9, 15.5, 22, 28, 33.33]; // horní rychlost jednotlivých stupňů v m/s: 5 stupňů, maximum 120 km/h
+
+  function clamp(x, a, b) { return Math.min(b, Math.max(a, x)); }
+  function smoothBand(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+
+  function createVehicle() {
+    return { x: 0, z: 0, th: 0, vx: 0, vz: 0, u: 0, vl: 0, speed: 0, delta: 0, yawRate: 0, ax: 0, ay: 0,
+      spinF: 0, spinR: 0, gear: 1, reverse: false, rpm: SPEC.idle, impact: 0,
+      y: NaN, vy: 0, air: 0, landV: 0, wspin: 0, lever: 0, vyF: 0, flying: false, gy: 0, prevGas: 0 };
+  }
+  function resetVehicle(v, x, z, th) {
+    const f = createVehicle();
+    Object.keys(f).forEach(function (k) { v[k] = f[k]; });
+    v.x = x; v.z = z; v.th = th;
+  }
+
+  function updateDrive(v, inp, dt) {
+    v.reverse = v.u < -0.5;
+    const s = Math.abs(v.u);
+    let g = 0;
+    while (g < GEAR_TOP.length - 1 && s > GEAR_TOP[g]) g++;
+    v.gear = g + 1;
+    const lo = g === 0 ? 0 : GEAR_TOP[g - 1];
+    const frac = clamp((s - lo) / (GEAR_TOP[g] - lo), 0, 1);
+    let target = SPEC.idle + (inp.gas ? 900 : 0) + frac * 4300;
+    if (v.air > 0.05 && inp.gas) target = Math.min(6800, target + 1800);
+    target += v.wspin * 1500;
+    v.rpm += (target - v.rpm) * (1 - Math.exp(-dt * 8));
+    v.spinF += (v.u / 0.318) * dt;
+    v.spinR += (v.u / 0.318 + (v.air > 0.05 && inp.gas ? 40 : v.wspin * 45)) * dt;
+  }
+
+  // Auto s pohonem zadních kol. Řízení a tah jsou odvozené z osvědčeného arkádového modelu, nad ním leží
+  // omezení přilnavosti zadní nápravy: výkon na zadní kola v zatáčce přetáčí, ruční brzda zadek uvolní,
+  // při brzdění se zadek odlehčí a přední náprava podtáčí. Na hřebenech kopců se auto zvedne do vzduchu.
+  function step(v, inp, dt, env) {
+    const G = 9.81;
+    if (isNaN(v.y)) { v.y = env.heightAt(v.x, v.z); v.gy = v.y; }
+    const grounded = !v.flying;
+    let fx = Math.sin(v.th), fz = Math.cos(v.th);
+    const vf = v.vx * fx + v.vz * fz;
+    const off = smoothBand(4.5, 7.0, env.roadDistAt(v.x, v.z));
+    const vmax = 38 - 20 * off;
+    const slope = (env.heightAt(v.x + fx * 1.5, v.z + fz * 1.5) - env.heightAt(v.x - fx * 1.5, v.z - fz * 1.5)) / 3;
+    const gas = inp.gas ? 1 : 0;
+    const brakeN = inp.brake && vf > 0.3 ? 1 : 0;
+
+    // podélná dynamika
+    let a = 0;
+    if (grounded) {
+      a = -G * slope;
+      let aEng = 0;
+      if (gas) {
+        aEng = 6.2 * (1 - Math.pow(Math.min(1, Math.max(0, vf) / vmax), 2.2)) + 2.4 * Math.max(0, 1 - vf / 9);
+        const aTrac = 1.05 * G * (0.55 + 0.05 * clamp(aEng / G, 0, 1)) * (1 - 0.45 * off) * (1 - 0.25 * clamp(Math.abs(v.vl) / 4, 0, 1));
+        if (aEng > aTrac) { v.wspin += (clamp((aEng - aTrac) / 3, 0, 1) - v.wspin) * Math.min(1, dt * 10); aEng = aTrac * 0.95; }
+        else v.wspin += (0 - v.wspin) * Math.min(1, dt * 6);
+        a += aEng;
+      } else v.wspin += (0 - v.wspin) * Math.min(1, dt * 6);
+      if (inp.brake) a -= vf > 0.3 ? 11 : 6.5 * (1 - clamp(-vf / 11, 0, 1));
+      if (inp.hand && Math.abs(vf) > 0.5) a -= 2.5 * Math.sign(vf);
+      if (vf > vmax) a -= 4 * (vf - vmax);
+      a -= 0.0013 * vf * Math.abs(vf);
+      if (Math.abs(vf) > 0.01) a -= (0.12 + 1.0 * off) * Math.sign(vf);
+    } else {
+      a -= 0.0013 * vf * Math.abs(vf);
+      v.wspin += (0 - v.wspin) * Math.min(1, dt * 6);
+    }
+    let vfNew = Math.min(33.33, Math.max(-11, vf + a * dt));
+    if (grounded && Math.abs(vfNew) < 0.05 && !inp.gas && !inp.brake) vfNew = 0;
+    const dVf = vfNew - vf;
+    v.vx += fx * dVf;
+    v.vz += fz * dVf;
+
+    // řízení: úhel kol klesá s rychlostí, při brzdění přední náprava podtáčí
+    const target = inp.axis ? clamp(inp.axis, -1, 1) : (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
+    let maxSteer = 0.58 / (1 + Math.abs(vfNew) / 22);
+    maxSteer *= 1 - 0.18 * brakeN * clamp(Math.abs(vfNew) / 20, 0, 1);
+    v.delta += (target * maxSteer - v.delta) * Math.min(1, dt * 12);
+    v.lever += ((inp.hand ? 1 : 0) - v.lever) * Math.min(1, dt * (inp.hand ? 14 : 7));
+
+    // stáčení: kinematická hodnota + přetáčivost při výkonu, ruční brzdě a puštění plynu v zatáčce
+    const yawKin = (vfNew / WHEEL_BASE) * Math.tan(v.delta);
+    const steerN = clamp(Math.abs(v.delta) / 0.22, 0, 1);
+    const speedN = clamp((Math.abs(vfNew) - 4) / 12, 0, 1);
+    let extra = 0.24 * gas * speedN * (1 + 0.9 * v.wspin);
+    extra += 0.42 * v.lever * clamp((Math.abs(vfNew) - 4) / 8, 0, 1);
+    extra += 0.1 * v.prevGas * (1 - gas) * speedN * (inp.brake ? 1.5 : 0.6);
+    const yawTarget = grounded ? yawKin * (1 + extra * steerN) : v.yawRate * Math.exp(-0.6 * dt);
+    v.yawRate += (yawTarget - v.yawRate) * Math.min(1, dt * (grounded ? 10 : 4));
+    v.yawRate = clamp(v.yawRate, -2.6, 2.6);
+    v.th += v.yawRate * dt;
+    v.prevGas += (gas - v.prevGas) * Math.min(1, dt * 4);
+
+    // boční přilnavost zadní nápravy
+    fx = Math.sin(v.th); fz = Math.cos(v.th);
+    const rx = Math.cos(v.th), rz = -Math.sin(v.th);
+    const vfN = v.vx * fx + v.vz * fz;
+    let vlN = v.vx * rx + v.vz * rz;
+    if (grounded) {
+      let grip = GRIP_NORMAL * (1 - 0.3 * off);
+      grip *= 1 - 0.22 * gas * steerN * speedN - 0.28 * v.wspin;
+      grip *= 1 - 0.08 * brakeN;
+      grip *= 1.1;
+      grip = grip + (GRIP_HAND - grip) * v.lever;
+      grip = Math.max(grip, GRIP_HAND * 0.9);
+      vlN *= Math.exp(-grip * dt);
+    }
+    v.vx = vfN * fx + vlN * rx;
+    v.vz = vfN * fz + vlN * rz;
+    v.u = vfN;
+    v.vl = vlN;
+    v.speed = Math.hypot(v.vx, v.vz);
+    v.ax = a;
+    v.ay = vfN * v.yawRate;
+    v.x += v.vx * dt;
+    v.z += v.vz * dt;
+
+    // svislý pohyb: na hřebenu kopce se auto odlepí od země
+    const gNew = env.heightAt(v.x, v.z);
+    const vyG = (gNew - v.gy) / dt;
+    v.landV = 0;
+    if (grounded) {
+      // vyF = svislá rychlost terénu s "pamětí" odpružení; když terén rychle klesá pod ni, auto se odlepí
+      v.vyF += (vyG - v.vyF) * Math.min(1, dt * 6);
+      if (v.speed > 9 && v.vyF - vyG > 1.0 && v.vyF > 0.8) {
+        v.vy = Math.min(3.6, v.vyF * 0.66);
+        v.y = gNew + 0.02;
+        v.flying = true;
+        v.vy -= G * dt;
+      } else {
+        v.y = gNew;
+        v.vy = clamp(vyG, -12, 12) * 0.7;
+      }
+    } else {
+      v.y += v.vy * dt;
+      v.vy -= G * 1.25 * dt;
+      if (v.y <= gNew) {
+        v.landV = Math.max(0, -v.vy + vyG * 0.7);
+        const loss = Math.min(0.12, v.landV * 0.012);
+        v.vx *= 1 - loss; v.vz *= 1 - loss;
+        v.y = gNew;
+        v.vy = clamp(vyG, -12, 12) * 0.7;
+        v.flying = false;
+        v.vyF = vyG;
+      }
+    }
+    v.air = Math.max(0, v.y - gNew);
+    if (v.air > 3) { v.y = gNew + 3; v.vy = Math.min(v.vy, 0); v.air = 3; }
+    v.gy = gNew;
+    updateDrive(v, inp, dt);
+  }
+
+  // Stojí na místě při odpočtu.
+  function hold(v, inp, dt) {
+    v.vx = 0; v.vz = 0; v.u = 0; v.vl = 0; v.speed = 0; v.ax = 0; v.ay = 0; v.yawRate = 0; v.vy = 0; v.air = 0; v.wspin = 0; v.lever = 0; v.y = NaN; v.vyF = 0; v.flying = false;
+    const target = inp.axis ? clamp(inp.axis, -1, 1) : (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
+    v.delta += (target * 0.5 - v.delta) * Math.min(1, dt * 12);
+    const t = SPEC.idle + (inp.gas ? 2500 : 0);
+    v.rpm += (t - v.rpm) * (1 - Math.exp(-dt * 6));
+  }
+
+  // Kolize: kruh o poloměru 1 m kolem středu proti kruhům a kvádrům, náraz zpomalí auto na 40 %.
+  function collide(v, obstacles, onHit) {
+    const CAR_R = 1.0;
+    let hit = null;
+    const sp = v.speed;
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      if (o.type === 'circle') {
+        const dx = v.x - o.x, dz = v.z - o.z;
+        if (Math.abs(dx) > 8 || Math.abs(dz) > 8) continue;
+        const d = Math.hypot(dx, dz);
+        const minD = o.r + CAR_R;
+        if (d < minD && d > 0.0001) {
+          v.x = o.x + dx / d * minD;
+          v.z = o.z + dz / d * minD;
+          hit = o;
+        }
+      } else {
+        const dx = v.x - o.cx, dz = v.z - o.cz;
+        const lx = dx * o.ux + dz * o.uz;
+        const lz = -dx * o.uz + dz * o.ux;
+        const penX = o.hw + 1.3 - Math.abs(lx);
+        const penZ = o.hd + 1.3 - Math.abs(lz);
+        if (penX > 0 && penZ > 0) {
+          let nlx = lx, nlz = lz;
+          if (penX < penZ) nlx = lx + Math.sign(lx || 1) * penX;
+          else nlz = lz + Math.sign(lz || 1) * penZ;
+          v.x = o.cx + nlx * o.ux - nlz * o.uz;
+          v.z = o.cz + nlx * o.uz + nlz * o.ux;
+          hit = o;
+        }
+      }
+    }
+    v.impact = 0;
+    if (hit) {
+      v.vx *= 0.4; v.vz *= 0.4;
+      v.impact = sp;
+      if (onHit && sp > 1) onHit(hit, sp);
+    }
+  }
+
+  return { SPEC: SPEC, createVehicle: createVehicle, resetVehicle: resetVehicle, step: step, hold: hold, collide: collide };
+})();
+if (typeof module !== 'undefined') module.exports = Physics;

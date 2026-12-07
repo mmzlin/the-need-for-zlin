@@ -1,0 +1,16 @@
+node_modules/
+.joined.js
+data/*.json
+*.keystore
+*.jks
+android/key.properties
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+android/captures/
+ios/App/Pods/
+ios/App/build/
+ios/DerivedData/
+.DS_Store
+*.log

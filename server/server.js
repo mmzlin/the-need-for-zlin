@@ -1,0 +1,90 @@
+// the need for zlin: malý server bez závislostí. Servíruje hru ze složky ../public a ukládá tabulku top časů.
+//   node server/server.js                      (port z PORT, výchozí 8080)
+// Proměnné prostředí: PORT, DATA_FILE (výchozí ./data/times.json), ADMIN_TOKEN (pro vynulování), MIN_SECONDS (výchozí 20).
+// Rozhraní:  GET /api/times        -> [{id,name,ms,ts}] nejlepších 7 (ms = čas v sekundách)
+//            POST /api/times       {name, ms} -> {id, rows}
+//            DELETE /api/times     hlavička Authorization: Bearer <ADMIN_TOKEN> -> vynuluje tabulku
+// Poznámka: čas posílá prohlížeč, server proto kontroluje jen rozumné meze a četnost. Před podvodem nechrání.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = Number(process.env.PORT) || 8080;
+const PUBLIC = path.join(__dirname, '..', 'public');
+const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, '..', 'data', 'times.json');
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
+const MIN_SECONDS = Number(process.env.MIN_SECONDS) || 20;
+const TOP = 7;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png' };
+const SECURITY = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https:; worker-src 'self'; frame-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+};
+
+let rows = [];
+try { rows = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { rows = []; }
+function persist() {
+  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+  const tmp = DATA_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(rows));
+  fs.renameSync(tmp, DATA_FILE);
+}
+const lastPost = new Map();
+
+function send(res, code, body, headers) {
+  res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, SECURITY, headers));
+  res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+}
+function readBody(req) {
+  return new Promise(function (resolve, reject) {
+    let size = 0;
+    const chunks = [];
+    req.on('data', function (c) { size += c.length; if (size > 2048) { reject(new Error('large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', function () { resolve(Buffer.concat(chunks).toString('utf8')); });
+    req.on('error', reject);
+  });
+}
+function clean(name) { return String(name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || 'Hráč'; }
+
+async function api(req, res) {
+  if (req.method === 'GET') return send(res, 200, rows);
+  if (req.method === 'POST') {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    const now = Date.now();
+    if (now - (lastPost.get(ip) || 0) < 8000) return send(res, 429, { error: 'moc rychle' });
+    lastPost.set(ip, now);
+    let data;
+    try { data = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: 'chybný požadavek' }); }
+    const ms = Number(data && data.ms);
+    if (!Number.isFinite(ms) || ms < MIN_SECONDS || ms > 3600) return send(res, 400, { error: 'nepřijatelný čas' });
+    const entry = { id: crypto.randomBytes(6).toString('hex'), name: clean(data.name), ms: Math.round(ms * 1000) / 1000, ts: now };
+    rows.push(entry);
+    rows.sort(function (a, b) { return a.ms - b.ms || a.ts - b.ts; });
+    rows = rows.slice(0, TOP);
+    persist();
+    return send(res, 200, { id: entry.id, rows: rows });
+  }
+  if (req.method === 'DELETE') {
+    const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const ok = ADMIN_TOKEN && given.length === ADMIN_TOKEN.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(ADMIN_TOKEN));
+    if (!ok) return send(res, 403, { error: 'zakázáno' });
+    rows = [];
+    persist();
+    return send(res, 200, { ok: true });
+  }
+  send(res, 405, { error: 'metoda není povolena' });
+}
+
+http.createServer(function (req, res) {
+  const url = decodeURIComponent((req.url || '/').split('?')[0]);
+  if (url === '/api/times') return api(req, res).catch(function () { send(res, 500, { error: 'chyba serveru' }); });
+  const rel = url === '/' ? '/index.html' : url;
+  const file = path.join(PUBLIC, path.normalize(rel));
+  if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'Nenalezeno', { 'Content-Type': 'text/plain; charset=utf-8' });
+  const ext = path.extname(file);
+  const cache = ext === '.html' || rel === '/sw.js' || ext === '.webmanifest' ? 'no-cache' : 'public, max-age=86400';
+  send(res, 200, fs.readFileSync(file), { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': cache });
+}).listen(PORT, function () { console.log('the need for zlin běží na http://localhost:' + PORT); });

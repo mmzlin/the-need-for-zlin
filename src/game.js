@@ -1,0 +1,763 @@
+// Hra: scéna, ovládání, odpočet na semaforu, závod s bránami, tabulka časů, kamera a HUD.
+// Fyzika je v physics.js, svět ve world.js a navazujících souborech. Předpokládá THREE r128.
+
+(function init() {
+  const $ = function (id) { return document.getElementById(id); };
+  const canvas = $('c');
+  const frame = $('frame');
+  const el = {
+    spd: $('spd'), gear: $('gear'), rev: $('rev'), time: $('time'), cp: $('cp'), cam: $('cam'),
+    toast: $('toast'), count: $('count'), start: $('start'), done: $('done'), result: $('result'),
+    go: $('go'), again: $('again'), touch: $('touch'), boardBtn: $('boardBtn'), boardOv: $('boardOv'),
+    sndBtn: $('sndBtn'), sndVal: $('sndVal'), boardClose: $('boardClose'), nameRow: $('nameRow'), nameIn: $('nameIn'), saveBtn: $('saveBtn'), rankLine: $('rankLine'),
+    legalOv: $('legalOv'), legalFrame: $('legalFrame'), legalClose: $('legalClose')
+  };
+
+  function setLegal(doc) {
+    if (!doc) {
+      el.legalOv.hidden = true;
+      el.legalFrame.removeAttribute('src');
+      return;
+    }
+    el.legalFrame.src = doc;
+    el.legalOv.hidden = false;
+  }
+  document.querySelectorAll('[data-doc]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      btn.blur();
+      setLegal(btn.getAttribute('data-doc'));
+    });
+  });
+  el.legalClose.addEventListener('click', function () { el.legalClose.blur(); setLegal(false); });
+
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+  } catch {
+    if (window.ZLIN_SHELL) window.ZLIN_SHELL.ready();
+    el.go.disabled = true;
+    el.result.textContent = 'Tento prohlížeč nepodporuje WebGL, scénu nelze zobrazit.';
+    el.nameRow.hidden = true;
+    el.done.hidden = false;
+    el.start.hidden = true;
+    return;
+  }
+
+  const MAX_QUALITY = Math.min(window.devicePixelRatio || 1, 2);
+  const QUALITY_CAP = Math.min(MAX_QUALITY, 1.5);
+  let quality = QUALITY_CAP;
+  renderer.setPixelRatio(quality);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  // Scéna, obloha a mlha: slunce nízko nad obzorem (zlatá hodina)
+  const scene = new THREE.Scene();
+  const SUN_DIR = new THREE.Vector3(0.72, 0.42, -0.55).normalize();
+  const HORIZON = [0xf0 / 255, 0xd9 / 255, 0xb8 / 255];
+  scene.fog = new THREE.Fog(new THREE.Color(Math.pow(HORIZON[0], 2.2), Math.pow(HORIZON[1], 2.2), Math.pow(HORIZON[2], 2.2)), 200, 760);
+
+  (function addSky() {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTop: { value: new THREE.Color(0x3f6f9e) },
+        uHorizon: { value: new THREE.Color(0xf0d9b8) },
+        uSunDir: { value: SUN_DIR },
+        uSunColor: { value: new THREE.Color(0xffe2b0) }
+      },
+      vertexShader: 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSunDir; uniform vec3 uSunColor; varying vec3 vDir; ' +
+        'void main() { float h = clamp(vDir.y, 0.0, 1.0); vec3 col = mix(uHorizon, uTop, pow(h, 0.55)); ' +
+        'float s = max(dot(normalize(vDir), uSunDir), 0.0); ' +
+        'col += uSunColor * (pow(s, 400.0) * 2.0 + pow(s, 12.0) * 0.35); gl_FragColor = vec4(col, 1.0); }',
+      side: THREE.BackSide, depthWrite: false, fog: false
+    });
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 16), mat);
+    sky.renderOrder = -1;
+    sky.frustumCulled = false;
+    scene.add(sky);
+  })();
+
+  scene.add(new THREE.HemisphereLight(0xcfe3f2, 0x6b5a48, 0.85));
+  const sun = new THREE.DirectionalLight(0xffd6a0, 1.75);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  const sc = sun.shadow.camera;
+  sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 20; sc.far = 420;
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.03;
+  scene.add(sun);
+  scene.add(sun.target);
+
+  const START = buildWorld(scene);
+  const carModel = makeCar();
+  scene.add(carModel.root);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1500);
+
+  // Stav
+  const ENV = { heightAt: heightAt, roadDistAt: roadDistAt };
+  const veh = Physics.createVehicle();
+  const prev = { x: 0, z: 0, th: 0 };
+  const pose = { x: 0, z: 0, th: 0 };
+  const vis = { pitch: 0, roll: 0 };
+  const inp = { left: false, right: false, gas: false, brake: false, hand: false, axis: 0 };
+  const keys = {};
+  const touch = { left: false, right: false, gas: false, brake: false, hand: false };
+  const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+  const STEP = 1 / 240;
+  const CAM_LABELS = ['Za autem', 'Dál za autem', 'Z kabiny'];
+
+  let started = false, racing = false, finished = false;
+  let countdown = 0;
+  let simT = 0, acc = 0, passed = 0;
+  let toastTimer = 0, countTimer = 0, missCool = 0;
+  let camMode = 0, camYaw = 0, camInitialized = false, shake = 0, shakeT = 0;
+  let lastBrake = false;
+  let splits = [];
+  let bestSplits = null;
+  let lastRun = null;
+
+  function startPose() {
+    const i = 16;
+    const a = ROAD[i - 1];
+    const b = ROAD[i + 1];
+    Physics.resetVehicle(veh, ROAD[i].x, ROAD[i].z, Math.atan2(b.x - a.x, b.z - a.z));
+    prev.x = veh.x; prev.z = veh.z; prev.th = veh.th;
+    vis.pitch = 0; vis.roll = 0;
+    camYaw = veh.th;
+    camInitialized = false;
+  }
+
+  // Zvuk: krátká pípnutí semaforu (až po kliknutí uživatele)
+  function beep(freq, dur, vol) {
+    try {
+      const audio = Sound.ensure();
+      if (!audio) return;
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      const t = audio.currentTime;
+      o.type = 'square';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol || 0.07, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g);
+      g.connect(audio.destination);
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    } catch { /* zvuk není k dispozici */ }
+  }
+
+  function haptic(style) {
+    try { if (window.ZLIN_SHELL) window.ZLIN_SHELL.haptic(style); } catch { /* bez vibrací */ }
+  }
+
+  function toggleSound() {
+    Sound.ensure();
+    const m = Sound.toggle();
+    if (el.sndVal) el.sndVal.textContent = m ? 'Vypnuto' : 'Zapnuto';
+  }
+
+  // Ovládání
+  function typing(e) { return e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName); }
+  window.addEventListener('keydown', function (e) {
+    if (typing(e)) return;
+    if (GAME_KEYS.indexOf(e.code) !== -1) e.preventDefault();
+    keys[e.code] = true;
+    if (e.repeat) return;
+    if (e.code === 'KeyC') cycleCam();
+    if (e.code === 'KeyR') restart();
+    if (e.code === 'KeyT') toggleBoard();
+    if (e.code === 'KeyM') toggleSound();
+    Sound.ensure();
+    if (e.code === 'Escape') {
+      if (!el.legalOv.hidden) setLegal(false);
+      else setBoard(false);
+    }
+  });
+  window.addEventListener('keyup', function (e) {
+    if (typing(e)) return;
+    keys[e.code] = false;
+    if (e.code === 'Space') e.preventDefault();
+  });
+  window.addEventListener('blur', function () { Object.keys(keys).forEach(function (k) { keys[k] = false; }); });
+
+  el.touch.querySelectorAll('button[data-k]').forEach(function (btn) {
+    const k = btn.getAttribute('data-k');
+    if (k === 'cam') {
+      btn.addEventListener('pointerdown', function (e) { e.preventDefault(); cycleCam(); });
+      return;
+    }
+    btn.addEventListener('pointerdown', function (e) { e.preventDefault(); touch[k] = true; });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { btn.addEventListener(ev, function () { touch[k] = false; }); });
+  });
+
+  // Dotyková zařízení: tlačítka nebo řízení náklonem (iOS i Android)
+  const tilt = { on: false, zero: null, raw: 0, axis: 0, seen: false };
+  const DEAD = 0.04, FULL = 0.45;   // mrtvá zóna ≈ 2,3°, plný rejd ≈ 27°
+  let hasTouch = false;
+  function enableTouchUI() {
+    if (hasTouch) return;
+    hasTouch = true;
+    document.body.classList.add('has-touch');
+  }
+  if (window.matchMedia && matchMedia('(pointer: coarse)').matches) enableTouchUI();
+  window.addEventListener('touchstart', enableTouchUI, { passive: true, once: true });
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  frame.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  function screenAngle() {
+    const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (window.orientation || 0);
+    return ((a % 360) + 360) % 360;
+  }
+  // Složka směru „nahoru“ (z gravitace) do osy vpravo na obrazovce: nezávisí na znaménkách beta/gamma
+  function onOrient(e) {
+    if (e.beta === null || e.gamma === null || e.beta === undefined) return;
+    tilt.seen = true;
+    const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
+    const ux = -Math.cos(b) * Math.sin(g), uy = Math.sin(b);
+    const a = screenAngle();
+    const r = a === 90 ? -uy : a === 180 ? -ux : a === 270 ? uy : ux;
+    tilt.raw = Math.asin(Math.max(-1, Math.min(1, r)));
+    if (tilt.zero === null) tilt.zero = tilt.raw;
+    const d = tilt.raw - tilt.zero, m = Math.min(1, Math.max(0, (Math.abs(d) - DEAD) / (FULL - DEAD)));
+    tilt.axis = Math.sign(d) * Math.pow(m, 1.3);   // kladná = doleva
+  }
+  function showControlMode() {
+    $('ctlVal').textContent = tilt.on ? 'Náklon' : 'Tlačítka';
+    $('steerBtns').hidden = tilt.on;
+    $('tilt').hidden = !tilt.on;
+  }
+  async function setTilt(on) {
+    if (!on) {
+      window.removeEventListener('deviceorientation', onOrient);
+      tilt.on = false; tilt.axis = 0;
+      showControlMode();
+      return;
+    }
+    try {
+      const DOE = window.DeviceOrientationEvent;
+      if (!DOE) throw new Error('nepodporováno');
+      if (typeof DOE.requestPermission === 'function') {
+        const res = await DOE.requestPermission();   // iOS: musí běžet z klepnutí
+        if (res !== 'granted') throw new Error('zamítnuto');
+      }
+    } catch {
+      showToast('Náklon není povolen nebo dostupný, zůstávají tlačítka', 2800);
+      return;
+    }
+    tilt.zero = null; tilt.seen = false; tilt.axis = 0;
+    window.addEventListener('deviceorientation', onOrient);
+    tilt.on = true;
+    showControlMode();
+    showToast('Držte zařízení jako volant · klepnutím na ukazatel vynulujete', 3200);
+    setTimeout(function () {
+      if (tilt.on && !tilt.seen) { setTilt(false); showToast('Zařízení neposílá data náklonu, zůstávají tlačítka', 3000); }
+    }, 1500);
+  }
+  $('ctlBtn').addEventListener('click', function () { $('ctlBtn').blur(); Sound.ensure(); setTilt(!tilt.on); });
+  $('tilt').addEventListener('click', function () { tilt.zero = tilt.raw; tilt.axis = 0; });
+  window.addEventListener('orientationchange', function () { tilt.zero = null; });
+  const tiltDot = $('tiltDot');
+
+  // Displej zůstane svítit (kde to systém dovolí)
+  function keepAwake() {
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () { /* nepovoleno */ }); } catch { /* bez wake lock */ }
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && started) keepAwake(); });
+
+  function readInput() {
+    inp.axis = tilt.on ? tilt.axis : 0;
+    if (tilt.on) tiltDot.style.left = (50 - tilt.axis * 38) + '%';
+    inp.left = !!(keys.ArrowLeft || keys.KeyA || touch.left);
+    inp.right = !!(keys.ArrowRight || keys.KeyD || touch.right);
+    inp.gas = !!(keys.ArrowUp || keys.KeyW || touch.gas);
+    inp.brake = !!(keys.ArrowDown || keys.KeyS || touch.brake);
+    inp.hand = !!(keys.Space || touch.hand);
+  }
+
+  function cycleCam() {
+    camMode = (camMode + 1) % CAM_LABELS.length;
+    el.cam.textContent = CAM_LABELS[camMode];
+    carModel.cabin.visible = camMode !== 2;
+    carModel.cockpit.visible = camMode === 2;
+  }
+
+  function showToast(text, ms) {
+    el.toast.textContent = text;
+    el.toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.toast.hidden = true; }, ms || 2200);
+  }
+
+  function showCount(text, ms, go) {
+    el.count.textContent = text;
+    el.count.classList.toggle('go', !!go);
+    el.count.hidden = false;
+    el.count.style.animation = 'none';
+    void el.count.offsetWidth;
+    el.count.style.animation = '';
+    clearTimeout(countTimer);
+    countTimer = setTimeout(function () { el.count.hidden = true; }, ms);
+  }
+
+  function formatTime(t, digits) {
+    const d = digits || 1;
+    return Math.floor(t / 60) + ':' + (t % 60).toFixed(d).padStart(d + 3, '0');
+  }
+
+  // Tabulka časů: stejný obsah ve všech panelech
+  function renderBoard() {
+    const rows = Board.rows();
+    const st = Board.status();
+    document.querySelectorAll('.board-list').forEach(function (ol) {
+      ol.textContent = '';
+      if (!rows.length) {
+        const li = document.createElement('li');
+        li.className = 'empty';
+        li.textContent = 'Zatím žádný čas. Buďte první.';
+        ol.appendChild(li);
+        return;
+      }
+      rows.forEach(function (r, i) {
+        const li = document.createElement('li');
+        if (r.mine) li.className = 'mine';
+        const rk = document.createElement('span');
+        rk.className = 'rk';
+        rk.textContent = String(i + 1);
+        const nm = document.createElement('span');
+        nm.className = 'nm';
+        nm.textContent = r.name;
+        const tm = document.createElement('span');
+        tm.className = 'tm';
+        tm.textContent = formatTime(r.ms, 2);
+        li.append(rk, nm, tm);
+        ol.appendChild(li);
+      });
+    });
+    const note = st === 'shared' ? 'Sdílená tabulka' : st === 'loading' ? 'Načítám sdílenou tabulku…' :
+      st === 'slow' ? 'Sdílená tabulka se zatím nenačetla' : 'Tabulka jen v tomto prohlížeči';
+    document.querySelectorAll('.board-note').forEach(function (n) { n.textContent = note; });
+  }
+  Board.onChange(renderBoard);
+
+  // Tajný signál pro správce: pětkrát za sebou Shift (do 3 s) vynuluje tabulku. Ve sdíleném režimu to smí jen vlastník.
+  const shiftTaps = [];
+  window.addEventListener('keydown', function (e) {
+    if (e.code !== 'ShiftLeft' && e.code !== 'ShiftRight') return;
+    if (e.repeat || typing(e)) return;
+    const now = performance.now();
+    shiftTaps.push(now);
+    while (shiftTaps.length && now - shiftTaps[0] > 3000) shiftTaps.shift();
+    if (shiftTaps.length >= 5) {
+      shiftTaps.length = 0;
+      if (!Board.canReset()) return;
+      Board.reset().then(function () {
+        try { localStorage.removeItem('zlin-js-splits-v2'); } catch { /* bez úložiště */ }
+        bestSplits = null;
+        renderBoard();
+        showToast('Tabulka vynulována', 1800);
+      });
+    }
+  });
+
+  function setBoard(open) {
+    el.boardOv.hidden = !open;
+    if (open) renderBoard();
+  }
+  function toggleBoard() { setBoard(el.boardOv.hidden); }
+  el.sndBtn.addEventListener('click', function () { el.sndBtn.blur(); toggleSound(); });
+  el.boardBtn.addEventListener('click', function () { el.boardBtn.blur(); toggleBoard(); });
+  el.boardClose.addEventListener('click', function () { setBoard(false); });
+
+  // Brány kontrolních bodů
+  function resetGates() {
+    passed = 0;
+    splits = [];
+    CHECKPOINTS.forEach(function (c) { setGatePassed(c, false); });
+  }
+
+  function restart() {
+    startPose();
+    resetGates();
+    simT = 0; acc = 0; countdown = 0;
+    racing = false; finished = false; started = true;
+    seqIdx = -1;
+    START.setStage(0, 'START');
+    el.done.hidden = true;
+    el.start.hidden = true;
+    el.boardOv.hidden = true;
+    setLegal(false);
+    el.cp.textContent = '0 / ' + CHECKPOINTS.length;
+    try { bestSplits = JSON.parse(localStorage.getItem('zlin-js-splits-v2') || 'null'); } catch { bestSplits = null; }
+    showToast('Připravte se', 1200);
+  }
+  el.go.addEventListener('click', function () {
+    el.go.blur(); beep(440, 0.05, 0.02); keepAwake(); restart();
+    if (hasTouch && window.innerHeight > window.innerWidth) showToast('Lépe se hraje na šířku', 2600);
+  });
+  el.again.addEventListener('click', function () { el.again.blur(); restart(); });
+
+  function onGatePass(c) {
+    haptic('LIGHT');
+    setGatePassed(c, true);
+    passed++;
+    splits.push(simT);
+    el.cp.textContent = passed + ' / ' + CHECKPOINTS.length;
+    let delta = '';
+    if (bestSplits && typeof bestSplits[passed - 1] === 'number') {
+      const d = simT - bestSplits[passed - 1];
+      delta = ' · ' + (d <= 0 ? '−' : '+') + Math.abs(d).toFixed(2) + ' s';
+    }
+    if (passed === CHECKPOINTS.length) finish();
+    else showToast('Kontrolní bod ' + passed + ' z ' + (CHECKPOINTS.length - 1) + ' · ' + formatTime(simT) + delta);
+  }
+
+  function checkGates(x0, z0, x1, z1) {
+    if (passed >= CHECKPOINTS.length) return;
+    const c = CHECKPOINTS[passed];
+    const r = crossedGate(c, x0, z0, x1, z1);
+    if (r === 'pass') onGatePass(c);
+    else if (r === 'miss' && missCool <= 0) {
+      missCool = 2;
+      showToast('Bránu ' + c.label + ' jste minuli. Vraťte se a projeďte mezi sloupy.', 2600);
+    }
+  }
+
+  function finish() {
+    haptic('MEDIUM');
+    finished = true;
+    lastRun = simT;
+    let line = 'Čas ' + formatTime(simT, 2) + '.';
+    try {
+      const best = parseFloat(localStorage.getItem('zlin-js-bestms-v2')) || 0;
+      if (!best || simT < best) {
+        localStorage.setItem('zlin-js-bestms-v2', String(simT));
+        localStorage.setItem('zlin-js-splits-v2', JSON.stringify(splits));
+        line += ' Nejlepší jízda na tomto zařízení.';
+      }
+    } catch { /* bez úložiště */ }
+    el.result.textContent = line;
+    const q = Board.qualifies(simT);
+    el.nameRow.hidden = !q;
+    el.rankLine.textContent = q ? 'Dostanete se do tabulky. Zadejte jméno.' : 'Do tabulky to tentokrát nestačí.';
+    el.saveBtn.disabled = false;
+    el.saveBtn.textContent = 'Uložit čas';
+    if (!el.nameIn.value) el.nameIn.value = Board.lastName();
+    renderBoard();
+    el.done.hidden = false;
+    if (q) setTimeout(function () { try { el.nameIn.focus(); } catch { /* bez fokusu */ } }, 50);
+  }
+
+  function saveRun() {
+    if (lastRun === null) return;
+    el.saveBtn.disabled = true;
+    const t = lastRun;
+    Board.submit(el.nameIn.value, t).then(function (rank) {
+      lastRun = null;
+      el.nameRow.hidden = true;
+      el.rankLine.textContent = rank ? 'Uloženo, jste ' + rank + '. v tabulce.' : 'Uloženo.';
+      renderBoard();
+    });
+  }
+  el.saveBtn.addEventListener('click', saveRun);
+  el.nameIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') saveRun(); });
+
+  // Náraz: lampa se zhoupne, kamera se zatřese
+  function onHit(o, speed) {
+    hitLamp(o, speed);
+    Sound.thud(Math.min(0.55, 0.08 + speed / 30));
+    shake = Math.min(1, Math.max(shake, speed / 14));
+    shakeT = 0;
+    if (speed > 4) { haptic('HEAVY'); showToast('Náraz!', 900); }
+  }
+
+  function stepOnce() {
+    prev.x = veh.x; prev.z = veh.z; prev.th = veh.th;
+    Physics.step(veh, inp, STEP, ENV);
+    Physics.collide(veh, OBSTACLES, onHit);
+    const B = WORLD_HALF - 6;
+    if (Math.abs(veh.x) > B) { veh.x = Math.sign(veh.x) * B; veh.vx *= 0.2; }
+    if (Math.abs(veh.z) > B) { veh.z = Math.sign(veh.z) * B; veh.vz *= 0.2; }
+    if (veh.landV > 2.2) {
+      shake = Math.min(1, Math.max(shake, veh.landV / 9));
+      shakeT = 0;
+      Sound.thud(Math.min(0.5, 0.1 + veh.landV / 18));
+    }
+    simT += STEP;
+    checkGates(prev.x, prev.z, veh.x, veh.z);
+  }
+
+  function interpolatePose(alpha) {
+    pose.x = prev.x + (veh.x - prev.x) * alpha;
+    pose.z = prev.z + (veh.z - prev.z) * alpha;
+    pose.th = prev.th + (veh.th - prev.th) * alpha;
+  }
+
+  const TW = 0.745;
+  const wheelPos = new THREE.Vector3();
+  // Skutečný povrch, po kterém kola jedou: vozovka leží 0,2 m a chodník 0,3 m nad výškovým polem terénu.
+  let hintIdx = 0;
+  function sstep(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+  function roadLateral(x, z) {
+    const n = ROAD.length;
+    let best = Infinity, bi = hintIdx;
+    for (let pass = 0; pass < 2 && best > 9; pass++) {
+      const lo = pass === 0 ? Math.max(0, hintIdx - 30) : 0;
+      const hi = pass === 0 ? Math.min(n - 1, hintIdx + 30) : n - 1;
+      const stp = pass === 0 ? 1 : 3;
+      for (let i = lo; i <= hi; i += stp) {
+        const dx = x - ROAD[i].x, dz = z - ROAD[i].z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < best) { best = d2; bi = i; }
+      }
+    }
+    hintIdx = bi;
+    return Math.sqrt(best);
+  }
+  function surfaceAt(x, z) {
+    const d = roadLateral(x, z);
+    const i = hintIdx, n = ROAD.length;
+    const p = ROAD[i];
+    // výška osy vozovky v kolmém průmětu na úsečku mezi sousedními vzorky (příčný profil vozovky je rovný)
+    const q = ROAD[Math.min(n - 1, i + 1)], r = ROAD[Math.max(0, i - 1)];
+    let nx = q.x - r.x, nz = q.z - r.z;
+    const nl = Math.hypot(nx, nz) || 1;
+    nx /= nl; nz /= nl;
+    const t = ((x - p.x) * nx + (z - p.z) * nz);
+    const o = t > 0 ? q : r;
+    const seg = Math.hypot(o.x - p.x, o.z - p.z) || 1;
+    const yAxis = p.y + (o.y - p.y) * Math.min(1, Math.abs(t) / seg);
+    const lift = 0.2 + 0.1 * sstep(3.35, 3.75, d);
+    const w = 1 - sstep(5.55, 5.95, d);
+    return heightAt(x, z) * (1 - w) + (yAxis + lift) * w;
+  }
+  function groundAt(lx, lz) {
+    const fx = Math.sin(pose.th), fz = Math.cos(pose.th);
+    return surfaceAt(pose.x + Math.cos(pose.th) * lx + fx * lz, pose.z - Math.sin(pose.th) * lx + fz * lz);
+  }
+
+  // Odpružení: karoserie sleduje terén přes pružinu s tlumením, kola kopírují povrch v rozsahu zdvihu
+  const RIDE_DROP = 0.05;   // závodní podvozek: karoserie o 5 cm níž, tvrdé pružiny a kritické tlumení
+  const susp = { y: NaN, v: 0, px: 0, pz: 0 };
+  const travel = [0, 0, 0, 0];
+  let snapWheels = false;
+
+  function updateVisuals(dt) {
+    const hFL = groundAt(TW, 1.15), hFR = groundAt(-TW, 1.15);
+    const hRL = groundAt(TW, -1.45), hRR = groundAt(-TW, -1.45);
+    const pitchGround = -Math.atan2((hFL + hFR) / 2 - (hRL + hRR) / 2, 2.6);
+    const rollGround = Math.atan2((hFL + hRL) / 2 - (hFR + hRR) / 2, TW * 2);
+    const k = 1 - Math.exp(-dt * 16);
+    const pitchT = veh.air > 0.04 ? -Math.atan2(veh.vy, Math.max(6, veh.u)) * 0.8 : pitchGround - veh.ax * 0.002;
+    vis.pitch += (pitchT - vis.pitch) * k;
+    vis.roll += (rollGround + veh.ay * 0.0026 - vis.roll) * k;
+
+    let sx = 0, sy = 0;
+    if (shake > 0.01) {
+      shakeT += dt;
+      shake *= Math.exp(-dt * 3.2);
+      sx = Math.sin(shakeT * 70) * shake * 0.5;
+      sy = Math.cos(shakeT * 83) * shake * 0.35;
+    }
+    // výška karoserie: tlumená pružina (kritické tlumení ~ 0,85), po teleportu se přichytí
+    const target = (hFL + hFR + hRL + hRR) / 4 + 0.015 - RIDE_DROP;
+    const jumped = Math.hypot(pose.x - susp.px, pose.z - susp.pz) > 3;
+    susp.px = pose.x; susp.pz = pose.z;
+    if (isNaN(susp.y) || jumped || Math.abs(target - susp.y) > 1.2) { susp.y = target; susp.v = 0; for (let ti = 0; ti < 4; ti++) travel[ti] = 0; snapWheels = true; }
+    const w0 = 26, zeta = 1.0, h = Math.min(dt, 0.033);
+    susp.v += (-w0 * w0 * (susp.y - target) - 2 * zeta * w0 * susp.v) * h;
+    susp.y += susp.v * h;
+    carModel.root.position.set(pose.x, susp.y, pose.z);
+    carModel.root.rotation.set(vis.pitch, pose.th, vis.roll);
+    carModel.root.updateMatrixWorld(true);
+    // každé kolo drží povrch: zdvih -0,12 (propad) až +0,11 (stlačení, součástí je statické snížení); co nezvládne zdvih, doplní zvednutí karoserie
+    let lift = 0, maxNeed = -1e9;
+    const flying = veh.air > 0.05;
+    for (let wi = 0; wi < carModel.wheels.length; wi++) {
+      const w = carModel.wheels[wi];
+      w.pivot.position.y = 0.322;
+      w.pivot.updateMatrixWorld(true);
+      w.pivot.getWorldPosition(wheelPos);
+      const need = surfaceAt(wheelPos.x, wheelPos.z) + 0.006 - (wheelPos.y - 0.322);
+      maxNeed = Math.max(maxNeed, need);
+      let want = flying ? -0.08 : need;
+      if (need > 0.11 && !flying) lift = Math.max(lift, need - 0.11);
+      want = Math.max(-0.12, Math.min(0.11, want));
+      if (snapWheels) travel[wi] = want; else travel[wi] += (want - travel[wi]) * (1 - Math.exp(-Math.min(dt, 0.05) * 40));
+      w.pivot.position.y = 0.322 + travel[wi];
+    }
+    snapWheels = false;
+    const drop = flying ? 0 : Math.max(-0.5, Math.min(0, maxNeed + 0.12));
+    carModel.root.position.y += lift + drop + veh.air;
+    carModel.wheels.forEach(function (w) {
+      w.spin.rotation.x = w.front ? veh.spinF : veh.spinR;
+      if (w.front) w.pivot.rotation.y = veh.delta;
+    });
+    carModel.steerWheel.rotation.z = -veh.delta * 6;
+    if (camMode === 2 && carModel.gauges) {
+      const A0 = 225 * Math.PI / 180, SW = 270 * Math.PI / 180;
+      const kmh = Math.min(140, veh.speed * 3.6), krpm = Math.min(8, veh.rpm / 1000);
+      carModel.gauges.speed.needle.rotation.z = A0 - (kmh / 140) * SW - Math.PI / 2;
+      carModel.gauges.tach.needle.rotation.z = A0 - (krpm / 8) * SW - Math.PI / 2;
+    }
+    updateVisuals.shakeX = sx;
+    updateVisuals.shakeY = sy;
+
+    const brakeOn = (inp.brake && veh.u > 0.3) || inp.hand;
+    if (brakeOn !== lastBrake) {
+      lastBrake = brakeOn;
+      carModel.tailMats.forEach(function (m) { m.emissive.setHex(brakeOn ? 0xff2a1a : 0x3a0606); });
+    }
+  }
+  updateVisuals.shakeX = 0;
+  updateVisuals.shakeY = 0;
+
+  const camTarget = new THREE.Vector3();
+  const camLook = new THREE.Vector3();
+  function updateCamera(dt) {
+    const px = pose.x, pz = pose.z, py = carModel.root.position.y;
+    const speedFov = Math.min(12, veh.speed * 0.22);
+    if (camMode === 2) {
+      const fx = Math.sin(pose.th), fz = Math.cos(pose.th);
+      const lx = Math.cos(pose.th), lz = -Math.sin(pose.th);
+      camera.position.set(px + fx * 0.15 + lx * 0.36, py + 1.2, pz + fz * 0.15 + lz * 0.36);
+      camera.lookAt(px + fx * 40 + lx * 0.36, py + 1.05, pz + fz * 40 + lz * 0.36);
+      camera.fov = 70 + speedFov * 0.5;
+      camInitialized = false;
+    } else {
+      let dyaw = pose.th - camYaw;
+      dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+      camYaw += dyaw * (1 - Math.exp(-dt * 4.5));
+      const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
+      const D = camMode === 0 ? 8.5 : 16;
+      const H = camMode === 0 ? 3.4 : 6.5;
+      camTarget.set(px - fx * D, py + H, pz - fz * D);
+      const floor = heightAt(camTarget.x, camTarget.z) + 1.5;
+      if (camTarget.y < floor) camTarget.y = floor;
+      if (!camInitialized) { camera.position.copy(camTarget); camInitialized = true; }
+      camera.position.lerp(camTarget, 1 - Math.exp(-dt * 7));
+      camLook.set(px + fx * 4, py + 1.1, pz + fz * 4);
+      camera.lookAt(camLook);
+      camera.fov += ((60 + speedFov) - camera.fov) * (1 - Math.exp(-dt * 3));
+    }
+    camera.position.x += updateVisuals.shakeX;
+    camera.position.y += updateVisuals.shakeY;
+    camera.updateProjectionMatrix();
+    sun.position.set(px + SUN_DIR.x * 200, SUN_DIR.y * 200, pz + SUN_DIR.z * 200);
+    sun.target.position.set(px, 0, pz);
+  }
+
+  let hudAcc = 0;
+  function updateHud(dt) {
+    hudAcc += dt;
+    if (hudAcc < 0.08) return;
+    hudAcc = 0;
+    el.spd.textContent = Math.round(veh.speed * 3.6) + ' km/h';
+    el.gear.textContent = veh.reverse ? 'R' : String(veh.gear);
+    el.rev.style.width = Math.min(100, Math.max(0, (veh.rpm - 900) / (Physics.SPEC.redline - 900) * 100)) + '%';
+    el.rev.classList.toggle('hot', veh.rpm > 6200);
+    el.time.textContent = formatTime(simT);
+  }
+
+  function resize() {
+    const w = Math.max(1, frame.clientWidth);
+    const h = Math.max(1, frame.clientHeight);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  function setQuality(q) { quality = q; renderer.setPixelRatio(q); resize(); }
+
+  let emaMs = 16.7;
+  let qualityCool = 0;
+  function adaptQuality(frameMs) {
+    emaMs += (frameMs - emaMs) * 0.05;
+    if (qualityCool > 0) { qualityCool--; return; }
+    if (emaMs > 24 && quality > 0.6) { setQuality(Math.max(0.6, quality - 0.15)); qualityCool = 120; }
+    else if (emaMs < 13 && quality < QUALITY_CAP) { setQuality(Math.min(QUALITY_CAP, quality + 0.1)); qualityCool = 120; }
+  }
+
+  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(frame);
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Odpočet: tma, červená (3), červená (2), červená a žlutá (1), zelená
+  const SEQ = [
+    { t: 0.0, stage: 0, text: 'START', big: '', f: 0 },
+    { t: 0.8, stage: 1, text: '  3  ', big: '3', f: 520 },
+    { t: 1.8, stage: 1, text: '  2  ', big: '2', f: 520 },
+    { t: 2.8, stage: 2, text: '  1  ', big: '1', f: 520 },
+    { t: 3.8, stage: 3, text: ' JEĎ! ', big: 'JEĎ!', f: 880 }
+  ];
+  let seqIdx = -1;
+  function runCountdown(dt) {
+    countdown += dt;
+    let idx = 0;
+    for (let i = 0; i < SEQ.length; i++) if (countdown >= SEQ[i].t) idx = i;
+    if (idx !== seqIdx) {
+      seqIdx = idx;
+      const s = SEQ[idx];
+      START.setStage(s.stage, s.text);
+      if (s.big) showCount(s.big, s.stage === 3 ? 1100 : 900, s.stage === 3);
+      if (s.f) beep(s.f, s.stage === 3 ? 0.55 : 0.18, 0.07);
+      if (s.stage === 3) { haptic('LIGHT'); racing = true; acc = 0; simT = 0; }
+    }
+  }
+
+  startPose();
+  START.setStage(0, 'START');
+  el.cp.textContent = '0 / ' + CHECKPOINTS.length;
+  interpolatePose(1);
+  updateVisuals(0);
+  updateCamera(1);
+  Board.init();
+  renderBoard();
+
+  if (location.hash === '#debug') {
+    window.__g = { scene: scene, camera: camera, renderer: renderer, veh: veh, THREE: THREE, ROAD: ROAD, CHECKPOINTS: CHECKPOINTS, carModel: carModel, START: START, Board: Board, inp: inp, keys: keys,
+      place: function (idx, back) { const a = ROAD[idx - 1], b = ROAD[idx + 1]; Physics.resetVehicle(veh, ROAD[idx].x, ROAD[idx].z, Math.atan2(b.x - a.x, b.z - a.z)); prev.x = veh.x; prev.z = veh.z; camYaw = veh.th; camInitialized = false; started = true; racing = true; },
+      state: function () { return { started: started, racing: racing, finished: finished, passed: passed, simT: simT, lights: seqIdx }; },
+      step: function (n) { for (let i = 0; i < n; i++) stepOnce(); } };
+  }
+
+  let last = performance.now();
+  let shellShown = false;
+  function frameLoop(now) {
+    const frameMs = Math.max(0, now - last);
+    const dt = Math.min(0.05, frameMs / 1000);
+    last = now;
+    readInput();
+    missCool -= dt;
+    let alpha = 1;
+    if (started && !finished) {
+      if (!racing) {
+        runCountdown(dt);
+        if (!racing) { Physics.hold(veh, inp, dt); prev.x = veh.x; prev.z = veh.z; prev.th = veh.th; }
+      }
+      if (racing) {
+        acc += dt;
+        let n = 0;
+        while (acc >= STEP && n < 40 && !finished) { stepOnce(); acc -= STEP; n++; }
+        if (n >= 40) acc = 0;
+        alpha = finished ? 1 : Math.min(1, acc / STEP);
+      }
+    } else if (finished) {
+      // po dojezdu auto dobrzdí samo
+      Physics.step(veh, { left: false, right: false, gas: false, brake: true, hand: false }, Math.min(dt, 0.02), ENV);
+      Physics.collide(veh, OBSTACLES, null);
+      prev.x = veh.x; prev.z = veh.z; prev.th = veh.th;
+    }
+    interpolatePose(alpha);
+    updateVisuals(dt);
+    updateLamps(dt);
+    if (started && !finished) Sound.update(veh, inp, dt, roadDistAt(veh.x, veh.z) < 5.6); else Sound.silence();
+    updateCamera(dt);
+    updateHud(dt);
+    adaptQuality(frameMs);
+    renderer.render(scene, camera);
+    if (!shellShown && window.ZLIN_SHELL) { shellShown = true; window.ZLIN_SHELL.ready(); }
+    requestAnimationFrame(frameLoop);
+  }
+  requestAnimationFrame(frameLoop);
+})();

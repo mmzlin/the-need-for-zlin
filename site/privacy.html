@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Soukromí · the need for zlin</title>
+<meta name="description" content="Jak the need for zlin zachází se jménem v tabulce časů a co zůstává jen v zařízení.">
+<meta name="theme-color" content="#ece8df">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="doc.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="./" target="_top">Zpět do hry</a></p>
+<h1>Soukromí</h1>
+<p class="lead">the need for zlin™ je závod, který běží ve vašem zařízení. Tady je, jaké údaje u toho vzniknou a kam se nedostanou.</p>
+
+<h2>Vydavatel</h2>
+<p>Správce osobních údajů je vydavatel hry:</p>
+<p id="publisher" class="missing">Doplňte jméno a adresu vydavatele do config.js, pole publisher. Bez toho stránku nezveřejňujte.</p>
+<p>Kontakt pro žádosti o přístup nebo výmaz:</p>
+<p id="contact" class="missing">Doplňte e-mail vydavatele do config.js, pole contact. Bez toho stránku nezveřejňujte.</p>
+<p class="note">Do Google Play a App Store patří adresa téhle stránky na veřejném https. Než ji tam vložíte, obě pole v config.js vyplňte a datum dole aktualizujte.</p>
+
+<h2>Hra bez účtu</h2>
+<p>Není účet, heslo, reklama ani měření návštěvnosti. Hra nečte polohu, kontakty, fotky, kameru ani mikrofon a nesleduje vás napříč jinými aplikacemi.</p>
+<p>Když zapíšete čas, v zařízení zůstane jméno o délce nejvýše 16 znaků, čas jízdy, mezičasy a poznámka, které časy jsou vaše. Drží je úložiště prohlížeče nebo aplikace. Smaže se s daty stránky, odinstalací, nebo na tomto zařízení pětinásobným stiskem Shift, když tabulka není sdílená.</p>
+<p>Náklon pro řízení se počítá jen v telefonu a nikam se neposílá. Zapne se, až v jízdě klepnete na Řízení.</p>
+
+<h2>Aplikace z obchodu</h2>
+<p>Android a iOS mají soubory hry uvnitř balíčku a umí jet bez sítě. Tabulka se ptá jen té adresy, ze které hra běží. V aplikaci je to telefon sám, požadavek nikam ven nejde a čas zůstane v něm. Jakmile pole api v config.js začíná na https://, jméno a čas odcházejí na tu adresu i z aplikace. Než to zapnete, upravte tuhle stránku a údaje v obchodech.</p>
+
+<h2>Web a sdílená tabulka</h2>
+<p>Když hru otevřete z webu, kde tabulka běží, a klepnete na Uložit čas, server dostane jméno, které jste napsali, čas jízdy v sekundách a okamžik uložení. V tabulce je nejvýše sedm nejlepších jízd. Jméno vidí ostatní hráči na tom webu. Nepište do něj občanské jméno, když ho nemají vidět.</p>
+<p>Z požadavku si server na pár sekund pamatuje IP adresu, aby z jedné adresy nepřijal víc než jeden čas za osm sekund. IP se nezapisuje do tabulky a po restartu serveru zmizí.</p>
+<p>Jméno a čas se ukládají proto, že jste o tabulku požádali tlačítkem Uložit čas. Právní základ je čl. 6 odst. 1 písm. b) nařízení (EU) 2016/679. Krátké použití IP má základ v čl. 6 odst. 1 písm. f) téhož nařízení: oprávněný zájem, aby jediná adresa tabulku nezahltily. Souhlas k tomu neshromažďujeme.</p>
+
+<h2>Jak dlouho a komu</h2>
+<p>Na zařízení údaje zůstanou, dokud je nesmažete vy. Na serveru zůstanou, dokud je nesmaže vydavatel nebo dokud o výmaz nepožádáte. Dostane je vydavatel a hosting, na kterém server běží. Neprodávají se. Reklamní ani analytická firma je nedostane.</p>
+<p>V které zemi server stojí, záleží na hostingu vydavatele. Než sdílenou tabulku zapnete, napište to sem. Dokud pole api není nastavené, údaje z zařízení neodcházejí.</p>
+
+<h2>Vaše práva</h2>
+<p>Můžete chtít přístup, opravu, výmaz, omezení zpracování a můžete vznést námitku proti zpracování opřenému o oprávněný zájem. Stížnost patří Úřadu pro ochranu osobních údajů, Pplk. Sochora 27, 170 00 Praha 7, posta@uoou.gov.cz, uoou.gov.cz.</p>
+<p>Žádost pošlete na kontakt vydavatele. Bez vyplněného e-mailu ji nemá kdo přijmout.</p>
+
+<h2>Děti</h2>
+<p>Hra se na věk neptá. Sdílená tabulka není určená dětem mladším 15 let. V Česku v tom věku teprve vzniká způsobilost udělit souhlas se zpracováním údajů u služby informační společnosti, § 7 zákona č. 110/2019 Sb. Tabulku o souhlas neopíráme, přesto do ní jméno dítěte nepište. Hra v jednom zařízení jméno nikam neposílá.</p>
+
+<h2>Když se stránka změní</h2>
+<p>Účinné od 6. 12. 2026. Než přibude účet, reklama, měření nebo povinné přihlášení, tahle stránka se upraví. Datum pak změňte.</p>
+
+<div class="en">
+<h2>English, for store review</h2>
+<p>the need for zlin is a driving game that runs on the device. There is no account, no ads and no analytics. The store builds ask for the leaderboard only on the app’s own address, so the nickname and lap times stay on the device. A nickname is sent off the device only when config.js sets api to an https address, or when the website is hosted together with its times server. That server receives the nickname the player typed, the lap time and the save timestamp. It keeps the IP address in memory for about eight seconds to rate-limit posts and does not write it into the leaderboard. The publisher’s name and contact in config.js must be filled in before this page is used as the store privacy URL.</p>
+</div>
+</main>
+<script src="config.js"></script>
+<script src="legal.js"></script>
+</body>
+</html>
