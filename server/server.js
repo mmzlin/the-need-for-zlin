@@ -1,7 +1,7 @@
 // the need for zlin: malý server bez závislostí. Servíruje hru ze složky ../public a ukládá tabulku top časů.
 //   node server/server.js                      (port z PORT, výchozí 8080)
 // Proměnné prostředí: PORT, DATA_FILE (výchozí ./data/times.json), ADMIN_TOKEN (pro vynulování), MIN_SECONDS (výchozí 20).
-// Rozhraní:  GET /api/times        -> [{id,name,ms,ts}] nejlepších 7 (ms = čas v sekundách)
+// Rozhraní:  GET /api/times        -> [{id,name,ms,ts}] nejlepších 50 (ms = čas v sekundách)
 //            POST /api/times       {name, ms} -> {id, rows}
 //            DELETE /api/times     hlavička Authorization: Bearer <ADMIN_TOKEN> -> vynuluje tabulku
 // Poznámka: čas posílá prohlížeč, server proto kontroluje jen rozumné meze a četnost. Před podvodem nechrání.
@@ -15,8 +15,14 @@ const PUBLIC = path.join(__dirname, '..', 'public');
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, '..', 'data', 'times.json');
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 const MIN_SECONDS = Number(process.env.MIN_SECONDS) || 20;
-const TOP = 7;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png' };
+const TOP = 50;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET,POST,DELETE,OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Max-Age': '86400'
+};
 const SECURITY = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
@@ -49,38 +55,45 @@ function readBody(req) {
 }
 function clean(name) { return String(name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || 'Hráč'; }
 
+function sendApi(res, code, body, headers) {
+  send(res, code, body, Object.assign({}, CORS, headers));
+}
+
 async function api(req, res) {
-  if (req.method === 'GET') return send(res, 200, rows);
+  if (req.method === 'GET') return sendApi(res, 200, rows);
   if (req.method === 'POST') {
     const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
     const now = Date.now();
-    if (now - (lastPost.get(ip) || 0) < 8000) return send(res, 429, { error: 'moc rychle' });
+    if (now - (lastPost.get(ip) || 0) < 8000) return sendApi(res, 429, { error: 'moc rychle' });
     lastPost.set(ip, now);
     let data;
-    try { data = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: 'chybný požadavek' }); }
+    try { data = JSON.parse(await readBody(req)); } catch { return sendApi(res, 400, { error: 'chybný požadavek' }); }
     const ms = Number(data && data.ms);
-    if (!Number.isFinite(ms) || ms < MIN_SECONDS || ms > 3600) return send(res, 400, { error: 'nepřijatelný čas' });
+    if (!Number.isFinite(ms) || ms < MIN_SECONDS || ms > 3600) return sendApi(res, 400, { error: 'nepřijatelný čas' });
     const entry = { id: crypto.randomBytes(6).toString('hex'), name: clean(data.name), ms: Math.round(ms * 1000) / 1000, ts: now };
     rows.push(entry);
     rows.sort(function (a, b) { return a.ms - b.ms || a.ts - b.ts; });
     rows = rows.slice(0, TOP);
     persist();
-    return send(res, 200, { id: entry.id, rows: rows });
+    return sendApi(res, 200, { id: entry.id, rows: rows });
   }
   if (req.method === 'DELETE') {
     const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     const ok = ADMIN_TOKEN && given.length === ADMIN_TOKEN.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(ADMIN_TOKEN));
-    if (!ok) return send(res, 403, { error: 'zakázáno' });
+    if (!ok) return sendApi(res, 403, { error: 'zakázáno' });
     rows = [];
     persist();
-    return send(res, 200, { ok: true });
+    return sendApi(res, 200, { ok: true });
   }
-  send(res, 405, { error: 'metoda není povolena' });
+  sendApi(res, 405, { error: 'metoda není povolena' });
 }
 
 http.createServer(function (req, res) {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
-  if (url === '/api/times') return api(req, res).catch(function () { send(res, 500, { error: 'chyba serveru' }); });
+  if (url === '/api/times') {
+    if (req.method === 'OPTIONS') return sendApi(res, 204, '');
+    return api(req, res).catch(function () { sendApi(res, 500, { error: 'chyba serveru' }); });
+  }
   const rel = url === '/' ? '/index.html' : url;
   const file = path.join(PUBLIC, path.normalize(rel));
   if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'Nenalezeno', { 'Content-Type': 'text/plain; charset=utf-8' });

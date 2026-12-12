@@ -54,7 +54,7 @@ function buildLamps(scene) {
     scene.add(g);
     const rec = { group: g, amp: 0, t: 0, dx: -f.pz * side, dz: f.px * side };
     LAMPS.push(rec);
-    OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.2, lamp: rec });
+    OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.11, lamp: rec });
   }
 }
 
@@ -73,7 +73,7 @@ function addSign(scene, tex, w, h, idx, off, poleH, round) {
   plane.position.set(x, y + poleH - h / 2 + 0.05, z);
   plane.rotation.y = f.yaw + Math.PI;
   scene.add(plane);
-  OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.08 });
+  OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.04 });
 }
 
 function curveDirection(i) {
@@ -114,7 +114,7 @@ function buildBusStop(scene, idx, name) {
   g.add(bench);
   g.traverse(function (m) { if (m.isMesh) m.castShadow = false; });
   scene.add(g);
-  OBSTACLES.push({ type: 'box', cx: cx, cz: cz, ux: f.tx, uz: f.tz, hw: 1.8, hd: 0.8 });
+  OBSTACLES.push({ type: 'box', cx: cx, cz: cz, ux: f.tx, uz: f.tz, hw: 1.8, hd: 0.75 });
   addSign(scene, makeRoadSignTexture('stop'), 0.9, 0.9, idx - 3, 5.6, 2.6);
   addSign(scene, makeStreetSignTexture(name, 'zastávka'), 1.5, 0.375, idx - 3, 5.6, 2.1);
 }
@@ -139,7 +139,7 @@ function buildTrolleyWires(scene) {
     arm.position.set(x - f.px * 2.5, y + 6.5, z - f.pz * 2.5);
     arm.rotation.y = Math.atan2(f.pz, -f.px);
     scene.add(arm);
-    OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.2 });
+    OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.15 });
     if (k < poles.length - 1) {
       const j = poles[k + 1];
       for (let side = -1; side <= 1; side += 2) {

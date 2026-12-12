@@ -110,6 +110,7 @@
   let started = false, racing = false, finished = false;
   let countdown = 0;
   let simT = 0, acc = 0, passed = 0;
+  const CP_N = CHECKPOINTS.filter(function (c) { return !c.finish; }).length;
   let toastTimer = 0, countTimer = 0, missCool = 0;
   let camMode = 0, camYaw = 0, camInitialized = false, shake = 0, shakeT = 0;
   let lastBrake = false;
@@ -331,13 +332,13 @@
         ol.appendChild(li);
       });
     });
-    const note = st === 'shared' ? 'Sdílená tabulka' : st === 'loading' ? 'Načítám sdílenou tabulku…' :
-      st === 'slow' ? 'Sdílená tabulka se zatím nenačetla' : 'Tabulka jen v tomto prohlížeči';
+    const note = st === 'shared' ? 'Sdílená tabulka všech hráčů' : st === 'loading' ? 'Načítám tabulku všech hráčů…' :
+      'Tabulka jen v tomto zařízení. Sdílení potřebuje server hry.';
     document.querySelectorAll('.board-note').forEach(function (n) { n.textContent = note; });
   }
   Board.onChange(renderBoard);
 
-  // Tajný signál pro správce: pětkrát za sebou Shift (do 3 s) vynuluje tabulku. Ve sdíleném režimu to smí jen vlastník.
+  // Pětkrát Shift (do 3 s) vynuluje místní tabulku. Sdílenou tabulku na serveru to nemění.
   const shiftTaps = [];
   window.addEventListener('keydown', function (e) {
     if (e.code !== 'ShiftLeft' && e.code !== 'ShiftRight') return;
@@ -384,7 +385,7 @@
     el.start.hidden = true;
     el.boardOv.hidden = true;
     setLegal(false);
-    el.cp.textContent = '0 / ' + CHECKPOINTS.length;
+    el.cp.textContent = '0 / ' + CP_N;
     try { bestSplits = JSON.parse(localStorage.getItem('zlin-js-splits-v2') || 'null'); } catch { bestSplits = null; }
     showToast('Připravte se', 1200);
   }
@@ -403,26 +404,32 @@
   function onGatePass(c) {
     haptic('LIGHT');
     setGatePassed(c, true);
+    if (c.finish) {
+      try { if (!Sound.cue('go', 0.45)) beep(880, 0.18, 0.07); } catch { /* bez pípnutí */ }
+      finish();
+      return;
+    }
     passed++;
     splits.push(simT);
-    el.cp.textContent = passed + ' / ' + CHECKPOINTS.length;
+    el.cp.textContent = passed + ' / ' + CP_N;
     let delta = '';
     if (bestSplits && typeof bestSplits[passed - 1] === 'number') {
       const d = simT - bestSplits[passed - 1];
       delta = ' · ' + (d <= 0 ? '−' : '+') + Math.abs(d).toFixed(2) + ' s';
     }
-    if (passed === CHECKPOINTS.length) finish();
-    else showToast('Kontrolní bod ' + passed + ' z ' + (CHECKPOINTS.length - 1) + ' · ' + formatTime(simT) + delta);
+    try { if (!Sound.cue('gate', 0.4)) beep(620, 0.12, 0.08); } catch { /* bez pípnutí */ }
+    showToast('Kontrolní bod ' + passed + ' z ' + CP_N + ' · ' + formatTime(simT) + delta);
   }
 
   function checkGates(x0, z0, x1, z1) {
-    if (passed >= CHECKPOINTS.length) return;
+    if (finished) return;
     const c = CHECKPOINTS[passed];
+    if (!c) return;
     const r = crossedGate(c, x0, z0, x1, z1);
     if (r === 'pass') onGatePass(c);
     else if (r === 'miss' && missCool <= 0) {
       missCool = 2;
-      showToast('Bránu ' + c.label + ' jste minuli. Vraťte se a projeďte mezi sloupy.', 2600);
+      showToast((c.finish ? 'Cíl' : 'Bránu ' + c.label) + ' jste minuli. Vraťte se a projeďte mezi sloupy.', 2600);
     }
   }
 
@@ -709,7 +716,7 @@
 
   startPose();
   START.setStage(0, 'START');
-  el.cp.textContent = '0 / ' + CHECKPOINTS.length;
+  el.cp.textContent = '0 / ' + CP_N;
   interpolatePose(1);
   updateVisuals(0);
   updateCamera(1);
@@ -717,8 +724,8 @@
   renderBoard();
 
   if (location.hash === '#debug') {
-    window.__g = { scene: scene, camera: camera, renderer: renderer, veh: veh, THREE: THREE, ROAD: ROAD, CHECKPOINTS: CHECKPOINTS, carModel: carModel, START: START, Board: Board, inp: inp, keys: keys,
-      place: function (idx, back) { const a = ROAD[idx - 1], b = ROAD[idx + 1]; Physics.resetVehicle(veh, ROAD[idx].x, ROAD[idx].z, Math.atan2(b.x - a.x, b.z - a.z)); prev.x = veh.x; prev.z = veh.z; camYaw = veh.th; camInitialized = false; started = true; racing = true; },
+    window.__g = { scene: scene, camera: camera, renderer: renderer, veh: veh, THREE: THREE, ROAD: ROAD, CHECKPOINTS: CHECKPOINTS, OBSTACLES: OBSTACLES, carModel: carModel, START: START, Board: Board, inp: inp, keys: keys,
+      place: function (idx) { const a = ROAD[idx - 1], b = ROAD[idx + 1]; Physics.resetVehicle(veh, ROAD[idx].x, ROAD[idx].z, Math.atan2(b.x - a.x, b.z - a.z)); prev.x = veh.x; prev.z = veh.z; camYaw = veh.th; camInitialized = false; started = true; racing = true; },
       state: function () { return { started: started, racing: racing, finished: finished, passed: passed, simT: simT, lights: seqIdx }; },
       step: function (n) { for (let i = 0; i < n; i++) stepOnce(); } };
   }

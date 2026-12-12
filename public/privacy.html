@@ -31,7 +31,7 @@
 <p>Android a iOS mají soubory hry uvnitř balíčku a umí jet bez sítě. Tabulka se ptá jen té adresy, ze které hra běží. V aplikaci je to telefon sám, požadavek nikam ven nejde a čas zůstane v něm. Jakmile pole api v config.js začíná na https://, jméno a čas odcházejí na tu adresu i z aplikace. Než to zapnete, upravte tuhle stránku a údaje v obchodech.</p>
 
 <h2>Web a sdílená tabulka</h2>
-<p>Když hru otevřete z webu, kde tabulka běží, a klepnete na Uložit čas, server dostane jméno, které jste napsali, čas jízdy v sekundách a okamžik uložení. V tabulce je nejvýše sedm nejlepších jízd. Jméno vidí ostatní hráči na tom webu. Nepište do něj občanské jméno, když ho nemají vidět.</p>
+<p>Když hru otevřete z webu, kde tabulka běží, a klepnete na Uložit čas, server dostane jméno, které jste napsali, čas jízdy v sekundách a okamžik uložení. V tabulce je nejvýše padesát nejlepších jízd ze všech zařízení, která hru hrají na stejném serveru. Jméno vidí ostatní hráči. Nepište do něj občanské jméno, když ho nemají vidět.</p>
 <p>Z požadavku si server na pár sekund pamatuje IP adresu, aby z jedné adresy nepřijal víc než jeden čas za osm sekund. IP se nezapisuje do tabulky a po restartu serveru zmizí.</p>
 <p>Jméno a čas se ukládají proto, že jste o tabulku požádali tlačítkem Uložit čas. Právní základ je čl. 6 odst. 1 písm. b) nařízení (EU) 2016/679. Krátké použití IP má základ v čl. 6 odst. 1 písm. f) téhož nařízení: oprávněný zájem, aby jediná adresa tabulku nezahltily. Souhlas k tomu neshromažďujeme.</p>
 
@@ -47,11 +47,11 @@
 <p>Hra se na věk neptá. Sdílená tabulka není určená dětem mladším 15 let. V Česku v tom věku teprve vzniká způsobilost udělit souhlas se zpracováním údajů u služby informační společnosti, § 7 zákona č. 110/2019 Sb. Tabulku o souhlas neopíráme, přesto do ní jméno dítěte nepište. Hra v jednom zařízení jméno nikam neposílá.</p>
 
 <h2>Když se stránka změní</h2>
-<p>Účinné od 6. 12. 2026. Než přibude účet, reklama, měření nebo povinné přihlášení, tahle stránka se upraví. Datum pak změňte.</p>
+<p>Účinné od 12. 12. 2026. Než přibude účet, reklama, měření nebo povinné přihlášení, tahle stránka se upraví. Datum pak změňte.</p>
 
 <div class="en">
 <h2>English, for store review</h2>
-<p>the need for zlin is a driving game that runs on the device. There is no account, no ads and no analytics. The store builds ask for the leaderboard only on the app’s own address, so the nickname and lap times stay on the device. A nickname is sent off the device only when config.js sets api to an https address, or when the website is hosted together with its times server. That server receives the nickname the player typed, the lap time and the save timestamp. It keeps the IP address in memory for about eight seconds to rate-limit posts and does not write it into the leaderboard. The publisher’s name and contact in config.js must be filled in before this page is used as the store privacy URL.</p>
+<p>the need for zlin is a driving game that runs on the device. There is no account, no ads and no analytics. The store builds ask for the leaderboard only on the app’s own address, so the nickname and lap times stay on the device. A nickname is sent off the device only when config.js sets api to an https address, or when the website is hosted together with its times server. That server receives the nickname the player typed, the lap time and the save timestamp, and keeps up to fifty best runs for every player on that host. It keeps the IP address in memory for about eight seconds to rate-limit posts and does not write it into the leaderboard. The publisher’s name and contact in config.js must be filled in before this page is used as the store privacy URL.</p>
 </div>
 </main>
 <script src="config.js"></script>

@@ -446,6 +446,7 @@ function buildTower(scene, mats, tx, tz) {
     core.position.set(tx + dx, base - 1 + (H + 8) / 2, tz - D / 2 - 2.5);
     core.castShadow = true;
     scene.add(core);
+    OBSTACLES.push({ type: 'box', cx: tx + dx, cz: tz - D / 2 - 2.5, ux: 1, uz: 0, hw: 2.5, hd: 2.5 });
   });
 
   OBSTACLES.push({ type: 'box', cx: tx, cz: tz, ux: 1, uz: 0, hw: W / 2, hd: D / 2 });
@@ -507,7 +508,7 @@ function buildTrees(scene, mats) {
       coneH: 6 + rnd() * 3,
       tint: rnd()
     });
-    OBSTACLES.push({ type: 'circle', x: x, z: z, r: 1.1 });
+    OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.3 * list[list.length - 1].s });
   }
   const nDecid = list.filter(function (t) { return !t.conifer; }).length;
   const nCon = list.length - nDecid;

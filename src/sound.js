@@ -1,14 +1,16 @@
-// Zvuk: syntetický V8 (cross-plane) se dvěma výfuky. Každá řada válců je vlastní zdroj s nerovnoměrným
-// sledem výbuchů (z toho vzniká typické V8 "bublání"), levý a pravý výfuk jsou v panoramatu rozdělené.
-// Dále: nasávání, hluk větru, pískání pneumatik, doznívání s lupáním při puštění plynu, rány při nárazu a dopadu.
-// AudioContext v Chromiu (včetně Dia) vzniká ve stavu suspended, dokud ho ve stejném gestu nespustí resume().
+// Zvuk: WAV smyčky přes HTMLAudio (Dia a Chromium často nechají AudioContext ve suspended)
+// a syntetický V8 jako záloha, když soubory chybí. Odemčení musí být ve stejném gestu jako klepnutí.
 const Sound = (function () {
   let ac = null, master = null, ready = false, muted = false, unlocking = false, watched = false;
   const banks = [];
   let wind = null, squeal = null, intake = null, noiseBuf = null;
   let lastThr = 0, popCool = 0, lastGear = 1;
-  const MASTER = 0.55;
+  const MASTER = 0.6;
   const listeners = [];
+  const tags = {};
+  const LOOP_NAMES = ['idle', 'on'];
+  const SHOT_NAMES = ['beep', 'go', 'hit', 'gate'];
+  let samplesOk = false, sampleLive = false, tagsTried = false;
 
   function emit() {
     listeners.forEach(function (fn) { try { fn(); } catch { /* posluchač nesmí rozbít zvuk */ } });
@@ -31,14 +33,13 @@ const Sound = (function () {
     for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(x * k) / Math.tanh(k); }
     return c;
   }
-  // Perioda = dva otáčky klikového hřídele; pulzy vybuchů v dané řadě (zlomek periody).
   function pulseWave(positions) {
     const N = 64;
     const re = new Float32Array(N + 1), im = new Float32Array(N + 1);
     for (let n = 1; n <= N; n++) {
       let r = 0, q = 0;
       positions.forEach(function (p) { r += Math.cos(2 * Math.PI * n * p); q -= Math.sin(2 * Math.PI * n * p); });
-      const env = 1 / (1 + Math.pow(n / 9, 2));     // měkký, zaoblený pulz
+      const env = 1 / (1 + Math.pow(n / 9, 2));
       re[n] = r * env / n * 2.2;
       im[n] = q * env / n * 2.2;
     }
@@ -53,7 +54,6 @@ const Sound = (function () {
     }
   }
 
-  // Krátký tichý buffer v tom samém gestu: některé Chromium forky (Dia) Web Audio pustí až po start() na zdroji.
   function tick() {
     if (!ac) return;
     try {
@@ -82,6 +82,88 @@ const Sound = (function () {
       p.pan.value = value;
       return p;
     } catch { return null; }
+  }
+
+  function makeTag(file, loop) {
+    const a = new Audio(file);
+    a.preload = 'auto';
+    a.loop = !!loop;
+    a.playsInline = true;
+    a.setAttribute('playsinline', '');
+    a.setAttribute('webkit-playsinline', '');
+    a.volume = 0;
+    a.style.display = 'none';
+    try { document.body.appendChild(a); } catch { /* bez DOM */ }
+    return a;
+  }
+
+  function loadTags() {
+    if (tagsTried) return;
+    tagsTried = true;
+    try {
+      LOOP_NAMES.forEach(function (k) { tags[k] = makeTag('audio/engine-' + k + '.wav', true); });
+      SHOT_NAMES.forEach(function (k) { tags[k] = makeTag('audio/' + k + '.wav', false); });
+      samplesOk = true;
+    } catch {
+      samplesOk = false;
+    }
+  }
+
+  function unlockTags() {
+    if (!samplesOk) return;
+    if (sampleLive) {
+      if (muted) return;
+      LOOP_NAMES.forEach(function (k) {
+        if (tags[k] && tags[k].paused) {
+          const p = tags[k].play();
+          if (p && p.catch) p.catch(function () {});
+        }
+      });
+      return;
+    }
+    LOOP_NAMES.concat(SHOT_NAMES).forEach(function (k) {
+      const a = tags[k];
+      if (!a) return;
+      try {
+        a.muted = true;
+        const p = a.play();
+        if (p && p.then) {
+          p.then(function () {
+            sampleLive = true;
+            if (LOOP_NAMES.indexOf(k) >= 0) {
+              a.muted = !!muted;
+            } else {
+              a.pause();
+              try { a.currentTime = 0; } catch { /* iOS */ }
+              a.muted = !!muted;
+            }
+            emit();
+          }).catch(function () { /* autoplay */ });
+        } else {
+          sampleLive = true;
+          a.muted = !!muted;
+        }
+      } catch { /* bez HTMLAudio */ }
+    });
+  }
+
+  function cue(name, vol) {
+    return playOne(name, vol);
+  }
+
+  function playOne(name, vol) {
+    if (muted || !samplesOk || !tags[name]) return false;
+    const src = tags[name];
+    try {
+      const a = src.cloneNode();
+      a.loop = false;
+      a.muted = false;
+      a.volume = Math.max(0, Math.min(1, vol == null ? 0.35 : vol));
+      const p = a.play();
+      if (p && p.catch) p.catch(function () { /* gesto */ });
+      sampleLive = true;
+      return true;
+    } catch { return false; }
   }
 
   function buildBanks() {
@@ -140,7 +222,7 @@ const Sound = (function () {
     intake.n.connect(intake.f); intake.f.connect(intake.g); intake.g.connect(master); intake.n.start();
   }
 
-  function ensure() {
+  function ensureSynth() {
     if (ac && ac.state !== 'closed') {
       kick();
       if (!ready && !unlocking) {
@@ -193,6 +275,13 @@ const Sound = (function () {
     return ac;
   }
 
+  function ensure() {
+    loadTags();
+    unlockTags();
+    ensureSynth();
+    return ac;
+  }
+
   function burst(dur, vol, freq, q) {
     if (!ready) return;
     const t = ac.currentTime;
@@ -205,6 +294,7 @@ const Sound = (function () {
   }
 
   function thud(vol) {
+    if (playOne('hit', Math.min(1, 0.35 + (vol || 0.2)))) return;
     if (!ready) return;
     const t = ac.currentTime;
     const o = ac.createOscillator(); o.type = 'sine';
@@ -216,6 +306,8 @@ const Sound = (function () {
 
   function beep(freq, dur, vol) {
     ensure();
+    const v = vol || 0.07;
+    if (playOne(freq >= 700 ? 'go' : 'beep', Math.min(1, v * 6))) return;
     if (!ac) return;
     const play = function () {
       if (!ac || ac.state === 'closed') return;
@@ -223,7 +315,6 @@ const Sound = (function () {
         const o = ac.createOscillator();
         const g = ac.createGain();
         const t = ac.currentTime;
-        const v = vol || 0.07;
         o.type = 'square';
         o.frequency.value = freq;
         g.gain.setValueAtTime(0.0001, t);
@@ -244,24 +335,47 @@ const Sound = (function () {
     play();
   }
 
-  // v: vozidlo, inp: vstupy, dt, onRoad: jede po vozovce
+  function setTag(name, vol, rate) {
+    const a = tags[name];
+    if (!a) return;
+    const v = muted ? 0 : Math.max(0, Math.min(1, vol));
+    const r = Math.max(0.6, Math.min(1.8, rate || 1));
+    try {
+      a.muted = muted || v < 0.002;
+      a.volume = v;
+      a.playbackRate = r;
+      if (v > 0.002 && a.paused) {
+        const p = a.play();
+        if (p && p.catch) p.catch(function () {});
+      }
+    } catch { /* HTMLAudio */ }
+  }
+
   function update(v, inp, dt, onRoad) {
-    if (!ready) { ensure(); if (!ready) return; }
-    if (ac.state === 'suspended' || ac.state === 'interrupted') kick();
-    const t = ac.currentTime;
+    ensure();
     const thr = inp.gas ? 1 : 0;
     const rpm = Math.max(800, v.rpm);
-    const cyc = rpm / 120;                       // kmitočet periody (dvě otáčky)
+    if (samplesOk) {
+      const idleVol = 0.16 + 0.14 * (1 - thr) * Math.min(1, rpm / 2800);
+      const onVol = 0.04 + 0.52 * thr * Math.min(1, rpm / 4200);
+      setTag('idle', idleVol, 0.82 + (rpm - 800) / 5200);
+      setTag('on', onVol, 0.72 + (rpm - 800) / 3800);
+    }
+    if (!ready) return;
+    if (ac.state === 'suspended' || ac.state === 'interrupted') kick();
+    const t = ac.currentTime;
+    const cyc = rpm / 120;
     const load = thr * 0.75 + 0.25;
+    const synthMul = samplesOk ? 0.18 : 1;
     banks.forEach(function (b, i) {
       b.osc.frequency.setTargetAtTime(cyc, t, 0.03);
       if (b.body !== b.osc) b.body.frequency.setTargetAtTime(cyc * 4, t, 0.03);
       b.lp.frequency.setTargetAtTime(380 + rpm * 0.55 + thr * 1400, t, 0.05);
       b.drive.gain.setTargetAtTime(0.9 + thr * 1.6, t, 0.06);
-      b.out.gain.setTargetAtTime((0.1 + 0.25 * load + (rpm - 900) / 6000 * 0.12) * (i ? 1 : 0.97), t, 0.05);
+      b.out.gain.setTargetAtTime((0.1 + 0.25 * load + (rpm - 900) / 6000 * 0.12) * (i ? 1 : 0.97) * synthMul, t, 0.05);
       if (b.nf && b.ng && b.nf.frequency) {
         b.nf.frequency.setTargetAtTime(600 + rpm * 0.45, t, 0.05);
-        b.ng.gain.setTargetAtTime(0.012 + 0.05 * thr * (rpm / 7000), t, 0.05);
+        b.ng.gain.setTargetAtTime((0.012 + 0.05 * thr * (rpm / 7000)) * synthMul, t, 0.05);
       }
     });
     if (!wind) return;
@@ -291,10 +405,17 @@ const Sound = (function () {
   function setMuted(m) {
     muted = m;
     if (master && ac) master.gain.setTargetAtTime(m ? 0 : MASTER, ac.currentTime, 0.05);
+    LOOP_NAMES.forEach(function (k) {
+      if (!tags[k]) return;
+      tags[k].muted = m;
+      if (m) tags[k].volume = 0;
+    });
     emit();
   }
   function toggle() { ensure(); setMuted(!muted); return muted; }
   function silence() {
+    setTag('idle', 0, 1);
+    setTag('on', 0, 1);
     if (!ready) return;
     const t = ac.currentTime;
     banks.forEach(function (b) { b.out.gain.setTargetAtTime(0, t, 0.1); if (b.ng) b.ng.gain.setTargetAtTime(0, t, 0.1); });
@@ -303,15 +424,26 @@ const Sound = (function () {
 
   function blocked() {
     if (muted) return false;
+    if (sampleLive) return false;
     return !!(ac && (ac.state === 'suspended' || ac.state === 'interrupted'));
   }
 
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) kick();
+    if (!document.hidden) {
+      kick();
+      if (samplesOk && !muted) {
+        LOOP_NAMES.forEach(function (k) {
+          if (tags[k] && tags[k].paused && tags[k].volume > 0.002) {
+            const p = tags[k].play();
+            if (p && p.catch) p.catch(function () {});
+          }
+        });
+      }
+    }
   });
 
   return {
-    ensure: ensure, update: update, thud: thud, burst: burst, beep: beep, toggle: toggle, silence: silence,
+    ensure: ensure, update: update, thud: thud, burst: burst, beep: beep, cue: cue, toggle: toggle, silence: silence,
     isMuted: function () { return muted; }, ctx: function () { return ac; }, blocked: blocked,
     onChange: function (fn) { listeners.push(fn); }, state: function () { return ac ? ac.state : 'none'; }
   };

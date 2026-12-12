@@ -46,7 +46,7 @@ function buildGates(scene) {
       p.position.set(s * 4.6 * -1, py + 3.1, 0);
       p.castShadow = true;
       grp.add(p);
-      OBSTACLES.push({ type: 'circle', x: px, z: pz, r: 0.26 });
+      OBSTACLES.push({ type: 'circle', x: px, z: pz, r: 0.24 });
     });
     const beam = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.45, 0.45), beamMat);
     beam.position.set(0, 6.1, 0);
@@ -116,7 +116,7 @@ function buildStartGantry(scene) {
     p.position.set(x, y + 3.5, z);
     p.castShadow = true;
     scene.add(p);
-    OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.26 });
+    OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.24 });
   });
   const beam = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.55, 0.55), dark);
   beam.rotation.y = f.yaw;

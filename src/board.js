@@ -1,26 +1,17 @@
-// Tabulka top časů. Tři zdroje, v tomto pořadí:
-//  1. runtime schopnost db (publikace jako Artifact): kolekce "times", jeden dokument na hráče, reset smí jen vlastník;
-//  2. vlastní server: window.ZLIN_CONFIG.api = adresa API (viz server/server.js v nasazovacím balíčku);
-//  3. jen tento prohlížeč (localStorage).
-// Při chybě sdílené varianty se hra vrací k lokální tabulce. Pole "ms" nese čas v sekundách.
+// Tabulka časů (až 50 jízd). Nejdřív server z window.ZLIN_CONFIG.api, jinak jen toto zařízení.
+// Při chybě sdílené tabulky se hra vrací k localStorage. Pole "ms" nese čas v sekundách.
 
 const Board = (function () {
   const KEY = 'zlin-js-top-v2';
   const NAME_KEY = 'zlin-js-name';
   const IDS_KEY = 'zlin-js-ids';
-  const TOP = 7;
+  const TOP = 50;
   let local = [];
-  let docs = {};            // uid -> { name, runs: [{ms, ts}] }
-  let db = null;
-  let uid = null;
-  let owner = false;
-  let sharedLive = false;   // přišel první snímek sdílených dat
-  let sharedFailed = false; // zápis nebo čtení selhalo, použije se lokální tabulka
-  let api = null;           // adresa vlastního serveru (volitelně)
-  let remoteRows = null;    // poslední seznam ze serveru
-  let myIds = [];           // ID mých časů na serveru (zvýraznění)
-  let loadTimer = 0;
-  let slow = false;
+  let sharedFailed = false;
+  let api = null;
+  let remoteRows = null;
+  let myIds = [];
+  let poll = 0;
   const listeners = [];
 
   function emit() { listeners.forEach(function (fn) { try { fn(); } catch { /* posluchač nesmí rozbít tabulku */ } }); }
@@ -41,11 +32,15 @@ const Board = (function () {
     return s || 'Hráč';
   }
 
-  function sharedMode() { return !!(db && uid && !sharedFailed); }
   function remoteMode() { return !!(api && !sharedFailed); }
 
+  function stopPoll() {
+    if (poll) { clearInterval(poll); poll = 0; }
+  }
+
   function remoteFetch(path, opts) {
-    return fetch(api + path, opts).then(function (r) {
+    const o = Object.assign({ cache: 'no-store' }, opts || {});
+    return fetch(api + path, o).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     });
@@ -53,21 +48,21 @@ const Board = (function () {
   function remoteLoad() {
     return remoteFetch('/times').then(function (d) {
       remoteRows = Array.isArray(d) ? d : [];
+      sharedFailed = false;
       emit();
-    }).catch(function () { if (remoteRows === null) { sharedFailed = true; emit(); } });
+    }).catch(function () {
+      if (remoteRows === null) {
+        sharedFailed = true;
+        stopPoll();
+      }
+      emit();
+    });
   }
 
   function rows() {
-    let list = [];
+    let list;
     if (remoteMode() && remoteRows) {
       list = remoteRows.map(function (r) { return { name: cleanName(r.name), ms: r.ms, ts: r.ts || 0, mine: myIds.indexOf(r.id) >= 0 }; });
-    } else if (sharedMode()) {
-      Object.keys(docs).forEach(function (id) {
-        const d = docs[id];
-        (d.runs || []).forEach(function (r) {
-          if (r && typeof r.ms === 'number') list.push({ name: cleanName(r.name || d.name), ms: r.ms, ts: r.ts || 0, mine: id === uid });
-        });
-      });
     } else {
       list = local.map(function (r) { return { name: cleanName(r.name), ms: r.ms, ts: r.ts || 0, mine: true }; });
     }
@@ -94,92 +89,41 @@ const Board = (function () {
         return at >= 0 ? at + 1 : 0;
       } catch {
         sharedFailed = true;
+        stopPoll();
       }
     }
-    if (sharedMode()) {
-      try {
-        const ref = db.collection('times').doc(uid);
-        const own = docs[uid] && docs[uid].runs ? docs[uid].runs.slice() : [];
-        own.push({ ms: ms, ts: ts, name: nm });
-        own.sort(function (a, b) { return a.ms - b.ms; });
-        await ref.set({ name: nm, runs: own.slice(0, TOP), upd: ts });
-        docs[uid] = { name: nm, runs: own.slice(0, TOP) };
-        emit();
-      } catch {
-        sharedFailed = true;
-      }
-    }
-    if (!sharedMode()) {
-      local.push({ name: nm, ms: ms, ts: ts });
-      local.sort(function (a, b) { return a.ms - b.ms || a.ts - b.ts; });
-      local = local.slice(0, TOP);
-      saveLocal();
-      emit();
-    }
+    local.push({ name: nm, ms: ms, ts: ts });
+    local.sort(function (a, b) { return a.ms - b.ms || a.ts - b.ts; });
+    local = local.slice(0, TOP);
+    saveLocal();
+    emit();
     const list = rows();
     for (let i = 0; i < list.length; i++) if (list[i].ts === ts && list[i].ms === ms) return i + 1;
     return 0;
   }
 
-  function canReset() { return remoteMode() ? false : sharedMode() ? owner : true; }
+  function canReset() { return !remoteMode(); }
 
   async function reset() {
     local = [];
     saveLocal();
-    if (sharedMode() && owner) {
-      const ids = Object.keys(docs);
-      for (let i = 0; i < ids.length; i++) {
-        try { await db.collection('times').doc(ids[i]).delete(); } catch { break; }
-      }
-    }
     emit();
   }
 
   function status() {
     if (remoteMode()) return remoteRows ? 'shared' : 'loading';
-    if (sharedMode()) return sharedLive ? 'shared' : (slow ? 'slow' : 'loading');
     return 'local';
   }
 
   async function init() {
     loadLocal();
     emit();
-    if (!window.claude || typeof window.claude.use !== 'function') {
-      const cfg = window.ZLIN_CONFIG;
-      if (cfg && typeof cfg.api === 'string' && cfg.api) {
-        api = cfg.api.replace(/\/+$/, '');
-        try { myIds = JSON.parse(localStorage.getItem(IDS_KEY) || '[]'); } catch { myIds = []; }
-        await remoteLoad();
-        setInterval(remoteLoad, 60000);
-      }
-      return;
-    }
-    try {
-      const user = await window.claude.use('user');
-      db = await window.claude.use('db');
-      if (!db || !user) { db = null; return; }
-      uid = await user.id();
-      owner = !!(await user.isOwner());
-      if (!uid) { db = null; return; }
-      loadTimer = setTimeout(function () { slow = true; emit(); }, 10000);
-      db.collection('times').onSnapshot(function (snap) {
-        clearTimeout(loadTimer);
-        slow = false;
-        sharedLive = true;
-        docs = {};
-        snap.docs.forEach(function (d) {
-          const data = d.data();
-          if (data && typeof data === 'object') docs[d.id] = { name: data.name, runs: Array.isArray(data.runs) ? data.runs : [] };
-        });
-        emit();
-      }, function () {
-        clearTimeout(loadTimer);
-        sharedFailed = true;
-        emit();
-      });
-      emit();
-    } catch {
-      db = null;
+    const cfg = window.ZLIN_CONFIG;
+    if (cfg && typeof cfg.api === 'string' && cfg.api) {
+      api = cfg.api.replace(/\/+$/, '');
+      try { myIds = JSON.parse(localStorage.getItem(IDS_KEY) || '[]'); } catch { myIds = []; }
+      await remoteLoad();
+      if (!sharedFailed) poll = setInterval(remoteLoad, 15000);
     }
   }
 

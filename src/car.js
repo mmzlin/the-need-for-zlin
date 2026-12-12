@@ -162,7 +162,6 @@ function makeCar() {
     inner.position.set(s * 0.46, 0.37, -2.06);
     root.add(pipe, inner);
   });
-  // difuzor pod zadním nárazníkem a kachní ocásek na víku kufru
   const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.05, 0.22), trim);
   diffuser.position.set(0, 0.3, -2.0);
   const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.035, 0.16), paint);

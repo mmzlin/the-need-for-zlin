@@ -166,35 +166,70 @@ const Physics = (function () {
     v.rpm += (t - v.rpm) * (1 - Math.exp(-dt * 6));
   }
 
-  // Kolize: kruh o poloměru 1 m kolem středu proti kruhům a kvádrům, náraz zpomalí auto na 40 %.
+  // Kolize: půdorys auta je obdélník karoserie (šířka 1,82 m, délka 4,20 m), překážka má jen svůj vizuál.
+  // Kruh = sloup/kmen, kvádr = dům. Náraz zpomalí auto na 40 %.
+  const CAR_HW = 0.91;
+  const CAR_HL = 2.10;
+
   function collide(v, obstacles, onHit) {
-    const CAR_R = 1.0;
+    const fx = Math.sin(v.th), fz = Math.cos(v.th);
+    const rx = Math.cos(v.th), rz = -Math.sin(v.th);
+    const cA = [[rx, rz], [fx, fz]];
+    const hA = [CAR_HW, CAR_HL];
     let hit = null;
     const sp = v.speed;
     for (let i = 0; i < obstacles.length; i++) {
       const o = obstacles[i];
       if (o.type === 'circle') {
-        const dx = v.x - o.x, dz = v.z - o.z;
-        if (Math.abs(dx) > 8 || Math.abs(dz) > 8) continue;
-        const d = Math.hypot(dx, dz);
-        const minD = o.r + CAR_R;
-        if (d < minD && d > 0.0001) {
-          v.x = o.x + dx / d * minD;
-          v.z = o.z + dz / d * minD;
+        const dx = o.x - v.x, dz = o.z - v.z;
+        if (Math.abs(dx) > 10 || Math.abs(dz) > 10) continue;
+        const lx = dx * rx + dz * rz;
+        const lz = dx * fx + dz * fz;
+        const qx = Math.max(-CAR_HW, Math.min(CAR_HW, lx));
+        const qz = Math.max(-CAR_HL, Math.min(CAR_HL, lz));
+        const ex = lx - qx, ez = lz - qz;
+        const d = Math.hypot(ex, ez);
+        if (d < 1e-8) {
+          const gapX = CAR_HW - Math.abs(lx), gapZ = CAR_HL - Math.abs(lz);
+          let nx, nz, pen;
+          if (gapX < gapZ) { nx = Math.sign(lx || 1); nz = 0; pen = o.r + gapX; }
+          else { nx = 0; nz = Math.sign(lz || 1); pen = o.r + gapZ; }
+          v.x -= (nx * rx + nz * fx) * pen;
+          v.z -= (nx * rz + nz * fz) * pen;
+          hit = o;
+        } else if (d < o.r) {
+          const pen = o.r - d, inv = 1 / d;
+          const wx = ex * rx + ez * fx, wz = ex * rz + ez * fz;
+          v.x -= wx * inv * pen;
+          v.z -= wz * inv * pen;
           hit = o;
         }
       } else {
-        const dx = v.x - o.cx, dz = v.z - o.cz;
-        const lx = dx * o.ux + dz * o.uz;
-        const lz = -dx * o.uz + dz * o.ux;
-        const penX = o.hw + 1.3 - Math.abs(lx);
-        const penZ = o.hd + 1.3 - Math.abs(lz);
-        if (penX > 0 && penZ > 0) {
-          let nlx = lx, nlz = lz;
-          if (penX < penZ) nlx = lx + Math.sign(lx || 1) * penX;
-          else nlz = lz + Math.sign(lz || 1) * penZ;
-          v.x = o.cx + nlx * o.ux - nlz * o.uz;
-          v.z = o.cz + nlx * o.uz + nlz * o.ux;
+        const dx = o.cx - v.x, dz = o.cz - v.z;
+        if (Math.abs(dx) > o.hw + o.hd + 6 || Math.abs(dz) > o.hw + o.hd + 6) continue;
+        const cB = [[o.ux, o.uz], [-o.uz, o.ux]];
+        const hB = [o.hw, o.hd];
+        const axes = [cA[0], cA[1], cB[0], cB[1]];
+        let minPen = Infinity, nx = 0, nz = 0, overlap = true;
+        for (let a = 0; a < 4; a++) {
+          const x = axes[a][0], z = axes[a][1];
+          let rA = 0, rB = 0;
+          for (let k = 0; k < 2; k++) {
+            rA += hA[k] * Math.abs(cA[k][0] * x + cA[k][1] * z);
+            rB += hB[k] * Math.abs(cB[k][0] * x + cB[k][1] * z);
+          }
+          const proj = dx * x + dz * z;
+          const pen = rA + rB - Math.abs(proj);
+          if (pen <= 0) { overlap = false; break; }
+          if (pen < minPen) {
+            minPen = pen;
+            const s = proj < 0 ? 1 : -1;
+            nx = s * x; nz = s * z;
+          }
+        }
+        if (overlap) {
+          v.x += nx * minPen;
+          v.z += nz * minPen;
           hit = o;
         }
       }

@@ -18,6 +18,7 @@ if (!fs.existsSync(path.join(WEB, 'icon-512.png'))) {
 }
 
 fs.mkdirSync(OUT, { recursive: true });
+fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 const joined = ORDER.map(function (n) { return fs.readFileSync(path.join(SRC, n + '.js'), 'utf8'); }).join('\n;\n');
 const tmp = path.join(__dirname, '.joined.js');
 fs.writeFileSync(tmp, joined);
@@ -96,4 +97,13 @@ fs.writeFileSync(path.join(OUT, '_headers'), [
 fs.readdirSync(WEB).forEach(function (name) {
   fs.copyFileSync(path.join(WEB, name), path.join(OUT, name));
 });
+const AUD = path.join(__dirname, 'assets', 'audio');
+if (fs.existsSync(AUD)) {
+  const dest = path.join(OUT, 'audio');
+  fs.mkdirSync(dest, { recursive: true });
+  fs.readdirSync(AUD).forEach(function (name) {
+    if (name.startsWith('.')) return;
+    fs.copyFileSync(path.join(AUD, name), path.join(dest, name));
+  });
+}
 console.log('hotovo:', fs.readdirSync(OUT).join(', '));

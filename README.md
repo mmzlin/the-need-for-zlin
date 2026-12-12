@@ -4,7 +4,7 @@ Hra online: https://mmzlin.github.io/the-need-for-zlin/
 
 Jedna hra, tři místa, kde se hraje. Prohlížeč, Android a iOS berou stejnou složku `public/`.
 
-Časovka z ulice Okružní po Jižních svazích do centra Zlína. Semafor, šest bran, cíl u Baťova mrakodrapu. Mapa je stylizovaná, není to navigace. Účet, reklama ani měření návštěvnosti tu nejsou.
+Časovka z ulice Okružní po Jižních svazích do centra Zlína. Semafor, pět kontrolních bran, cíl u Baťova mrakodrapu. Mapa je stylizovaná, není to navigace. Účet, reklama ani měření návštěvnosti tu nejsou.
 
 ## Kam s tím
 
@@ -95,7 +95,7 @@ Vynulování: `curl -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" https://va
 
 Za reverzní proxy předejte `X-Forwarded-For`, jinak se limit počítá z adresy proxy. Čas měří prohlížeč. Server hlídá meze a četnost, podvodu nezabrání. Pětinásobný Shift maže jen místní tabulku. Tabulku na serveru maže jen příkaz výše.
 
-Když hra a API nejsou na stejné doméně, dejte do `config.js` celou adresu a na server doplňte CORS. Ve výchozím serveru CORS není, schválně.
+Když hra a API nejsou na stejné doméně, dejte do `config.js` celou adresu `https://…`. Výchozí server posílá CORS `*`. Na GitHub Pages tabulka zůstane v zařízení: statický hosting `/api` nemá.
 
 ## Vývoj
 

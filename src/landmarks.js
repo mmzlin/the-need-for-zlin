@@ -57,7 +57,6 @@ function buildPark(scene) {
     disc.rotation.x = -Math.PI / 2;
     disc.position.set(p.x, lvl + 0.18, p.z);
     scene.add(disc);
-    OBSTACLES.push({ type: 'circle', x: p.x, z: p.z, r: p.r + 0.7 });
   });
 
   // kamenné zídky na okraji (instance po obvodu, mimo druhé jezírko)
@@ -85,6 +84,8 @@ function buildPark(scene) {
     pos.set(s.x, lvl + 0.27, s.z);
     m.compose(pos, q, sc);
     wall.setMatrixAt(i, m);
+    const ang = -s.a + Math.PI / 2;
+    OBSTACLES.push({ type: 'box', cx: s.x, cz: s.z, ux: Math.cos(ang), uz: -Math.sin(ang), hw: 0.95, hd: 0.325 });
   });
   wall.castShadow = true;
   wall.receiveShadow = true;
@@ -178,7 +179,7 @@ function buildPark(scene) {
   rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ropeVerts), 3));
   pyr.add(new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xd2552e })));
   scene.add(pyr);
-  OBSTACLES.push({ type: 'circle', x: gx, z: gz, r: 0.6 });
+  OBSTACLES.push({ type: 'circle', x: gx, z: gz, r: 0.14 });
 
   // břízy a javory v parku
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.2, 5, 6), new THREE.MeshLambertMaterial({ color: 0xe6e2d6 }), 26);
@@ -201,7 +202,7 @@ function buildPark(scene) {
     pos.set(x, y + 6 * s, z);
     m.compose(pos, q, sc);
     crowns.setMatrixAt(tn, m);
-    OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.5 });
+    OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.2 * s });
     tn++;
   }
   trunks.count = tn;
@@ -251,7 +252,8 @@ function buildHobbitHouses(scene) {
     chim.position.set(1.4, 3.0, -0.5);
     g.add(chim);
     scene.add(g);
-    OBSTACLES.push({ type: 'circle', x: x - f.px * 0.0, z: z, r: 4.6 });
+    const yaw = Math.atan2(-f.px, -f.pz);
+    OBSTACLES.push({ type: 'box', cx: x, cz: z, ux: Math.cos(yaw), uz: -Math.sin(yaw), hw: 5.6, hd: 4.8 });
   }
 }
 
@@ -277,7 +279,7 @@ function buildBataDistrict(scene, mats) {
   const band = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.4, 1.2, 14), new THREE.MeshLambertMaterial({ color: 0xd9d3c4 }));
   band.position.set(kx, heightAt(kx, kz) + 50.5, kz);
   scene.add(band);
-  OBSTACLES.push({ type: 'circle', x: kx, z: kz, r: 2.3 });
+  OBSTACLES.push({ type: 'circle', x: kx, z: kz, r: 2.1 });
 
   // Baťovy domky: dvoupodlažní cihlové kostky s plochou střechou
   const houseWall = new THREE.MeshLambertMaterial({ map: makeBataHouseTexture() });
