@@ -128,25 +128,17 @@
     camInitialized = false;
   }
 
-  // Zvuk: krátká pípnutí semaforu (až po kliknutí uživatele)
   function beep(freq, dur, vol) {
-    try {
-      const audio = Sound.ensure();
-      if (!audio) return;
-      const o = audio.createOscillator();
-      const g = audio.createGain();
-      const t = audio.currentTime;
-      o.type = 'square';
-      o.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(vol || 0.07, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g);
-      g.connect(audio.destination);
-      o.start(t);
-      o.stop(t + dur + 0.02);
-    } catch { /* zvuk není k dispozici */ }
+    try { Sound.beep(freq, dur, vol); } catch { /* zvuk není k dispozici */ }
   }
+
+  function showSoundState() {
+    if (!el.sndVal) return;
+    if (Sound.isMuted()) el.sndVal.textContent = 'Vypnuto';
+    else if (Sound.blocked()) el.sndVal.textContent = 'Klepněte';
+    else el.sndVal.textContent = 'Zapnuto';
+  }
+  Sound.onChange(showSoundState);
 
   function haptic(style) {
     try { if (window.ZLIN_SHELL) window.ZLIN_SHELL.haptic(style); } catch { /* bez vibrací */ }
@@ -154,9 +146,13 @@
 
   function toggleSound() {
     Sound.ensure();
-    const m = Sound.toggle();
-    if (el.sndVal) el.sndVal.textContent = m ? 'Vypnuto' : 'Zapnuto';
+    Sound.toggle();
+    showSoundState();
   }
+
+  ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) {
+    window.addEventListener(ev, function () { Sound.ensure(); }, { capture: true });
+  });
 
   // Ovládání
   function typing(e) { return e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName); }
@@ -392,9 +388,15 @@
     try { bestSplits = JSON.parse(localStorage.getItem('zlin-js-splits-v2') || 'null'); } catch { bestSplits = null; }
     showToast('Připravte se', 1200);
   }
+  el.go.addEventListener('pointerdown', function () { Sound.ensure(); });
   el.go.addEventListener('click', function () {
+    Sound.ensure();
     el.go.blur(); beep(440, 0.05, 0.02); keepAwake(); restart();
     if (hasTouch && window.innerHeight > window.innerWidth) showToast('Lépe se hraje na šířku', 2600);
+    else setTimeout(function () {
+      showSoundState();
+      if (Sound.blocked()) showToast('Zvuk prohlížeč zablokoval. Klepněte na Zvuk, nebo vypněte ztlumení karty.', 4200);
+    }, 500);
   });
   el.again.addEventListener('click', function () { el.again.blur(); restart(); });
 
