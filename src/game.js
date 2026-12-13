@@ -405,7 +405,7 @@
     haptic('LIGHT');
     setGatePassed(c, true);
     if (c.finish) {
-      try { if (!Sound.cue('go', 0.45)) beep(880, 0.18, 0.07); } catch { /* bez pípnutí */ }
+      try { beep(880, 0.18, 0.07); } catch { /* bez pípnutí */ }
       finish();
       return;
     }
@@ -417,7 +417,7 @@
       const d = simT - bestSplits[passed - 1];
       delta = ' · ' + (d <= 0 ? '−' : '+') + Math.abs(d).toFixed(2) + ' s';
     }
-    try { if (!Sound.cue('gate', 0.4)) beep(620, 0.12, 0.08); } catch { /* bez pípnutí */ }
+    try { beep(620, 0.12, 0.08); } catch { /* bez pípnutí */ }
     showToast('Kontrolní bod ' + passed + ' z ' + CP_N + ' · ' + formatTime(simT) + delta);
   }
 

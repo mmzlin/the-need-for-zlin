@@ -1,5 +1,5 @@
 // Mezipaměť pro prohlížeč: nejdřív síť, při výpadku poslední uložená verze. Obchody ji nepoužívají, hra je v balíčku.
-var CACHE = 'nfz-2026-12-12-v2';
+var CACHE = 'nfz-2026-12-13-synth';
 var ASSETS = [
   './',
   './index.html',
@@ -15,13 +15,7 @@ var ASSETS = [
   './privacy.html',
   './support.html',
   './doc.css',
-  './legal.js',
-  './audio/engine-idle.wav',
-  './audio/engine-on.wav',
-  './audio/beep.wav',
-  './audio/go.wav',
-  './audio/hit.wav',
-  './audio/gate.wav'
+  './legal.js'
 ];
 
 self.addEventListener('install', function (event) {
