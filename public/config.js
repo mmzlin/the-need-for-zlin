@@ -1,9 +1,9 @@
 // Nasazení.
-// api: "/api" = jedna tabulka pro všechny hráče na stejném serveru (node server/server.js).
-// api: "" = tabulka jen v zařízení. api: "https://…" = tabulka na cizí adrese, i z aplikace v obchodě. Pak upravte soukromí a formuláře obchodů.
-// publisher a contact vyplňte před zveřejněním.
+// api: adresa REST tabulky. Na webu i v aplikaci je to sdílená tabulka všech hráčů.
+// publisher a contact vyplňte před zveřejněním do obchodu.
 window.ZLIN_CONFIG = {
-  api: "/api",
-  publisher: "",
-  contact: ""
+  api: 'https://eaedjaoybhuzoimqzdlx.supabase.co/rest/v1',
+  anon: 'sb_publishable_sZlV7a-CsLkwYbMPdO2t9w_8DxbdMPh',
+  publisher: '',
+  contact: ''
 };

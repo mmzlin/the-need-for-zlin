@@ -21,7 +21,7 @@ Identifikátor aplikace je `cz.needforzlin.game`. Po prvním odeslání do obcho
 ## Než to uvidí někdo jiný
 
 1. V `public/config.js` vyplňte `publisher` (jméno a adresa) a `contact` (e-mail). Stránky Soukromí a Podpora je samy vypíšou. Bez toho je do obchodu nedávejte.
-2. `api` nechte `"/api"`, dokud nechcete tabulku na cizí adrese. V aplikaci z obchodu takový požadavek zůstane v telefonu. Adresa začínající na `https://` posílá jméno a čas ven i z aplikace. Pak upravte `site/privacy.html`, datum, a formuláře obchodů.
+2. Veřejný web i aplikace berou sdílenou tabulku z `site/config.js` (build ji zkopíruje do `public/config.js`). Pole `anon` je veřejný klíč; mazání drží pravidla na serveru. `publisher` a `contact` doplňte před obchodem.
 3. `npm run build` a teprve potom nahrávejte `public/` nebo balíte aplikaci.
 4. Název je označení hry, ne zapsaná ochranná známka. Než půjdou ven placené kampaně, projděte si kolizi se známými závodními značkami. Do textu v obchodě tu cizí značku nepište.
 
@@ -35,7 +35,7 @@ npm start
 
 Hra je na `http://localhost:8080`. Na veřejný web nahrajte obsah `public/` (Netlify, Cloudflare Pages nebo jiný https). Prohlížeč ji nabídne k instalaci, když má manifest s ikonou 192 a 512 a běží na https. Ikona je v manifestu schválně jako PNG, samotné SVG Chrome na Androidu nestačí.
 
-`public/config.js` s `api: "/api"` patří k serveru níže. Když server na hostingu není, tabulka spadne zpátky do zařízení a hra jede dál.
+`public/config.js` míří na jednu sdílenou tabulku (Supabase, Frankfurt). Telefon, počítač i GitHub Pages vidí stejných padesát časů. Bez sítě hra jede dál, zápis do tabulky počká na spojení.
 
 Zvuk a celá obrazovka na telefonu chtějí https. Místní `localhost` to má taky.
 
@@ -65,13 +65,12 @@ Ikony do šuplíku a úvodní obrazovky po `native:add` vygenerujte z `assets/ic
 
 ### Co v konzoli zaškrtnout
 
-Obchodní formuláře podle výchozího balíčku, ve kterém `api` není cizí https adresa:
+Obchodní formuláře, když `config.js` posílá časy na sdílenou tabulku:
 
 - Cena: zdarma. Bez nákupů v aplikaci a bez reklam.
 - Kategorie: závody / racing.
-- Věk: bez násilí na postavách, bez strachu, sexu, sprostých slov, drog, hazardu a bez prohlížeče webu. Hráči si v aplikaci navzájem jména nevidí.
-- Data safety (Play) a privacy nutrition (Apple): data se nesbírají a nesdílejí. Jméno a časy zůstávají v zařízení. Šablona Capacitoru má oprávnění INTERNET. Samo nic neposílá. Formulář se ptá na údaje, ne na tohle oprávnění.
-- Jakmile `api` ukazuje na https server, už to neplatí. Sbírá se jméno, které hráč sám napíše, a čas jízdy. IP se na serveru drží jen v paměti kvůli limitu jeden zápis za 8 sekund a do tabulky se nezapisuje. Formulář upravte před vydáním té verze. Na webu se serverem to platí hned, stránka Soukromí to říká.
+- Věk: bez násilí na postavách, bez strachu, sexu, sprostých slov, drog, hazardu a bez prohlížeče webu.
+- Data safety (Play) a privacy nutrition (Apple): hráč může uložit přezdívku a čas jízdy do sdílené tabulky. Jméno vidí ostatní hráči. IP se do tabulky nezapisuje. Šablona Capacitoru má oprávnění INTERNET.
 - Odkaz na soukromí: `https://vaše-doména/privacy.html`. Podpora: `https://vaše-doména/support.html`.
 - Snímky obrazovky: `assets/store/01-start.jpg` (start, 3840×2160) a `assets/store/02-green-light.jpg` (zelená, užší okno). Jsou ze skutečné hry na tomhle počítači, se zapnutým místním serverem, proto tabulka píše „Sdílená“. Grafika výpisu je `assets/feature-graphic.png`.
 
@@ -79,7 +78,7 @@ Play u nahraného balíčku ještě hlídá zarovnání nativních knihoven na 1
 
 ## Server se sdílenou tabulkou
 
-Volitelný. Bez něj má každý hráč tabulku u sebe.
+Veřejná hra už tabulku sdílí. Níže je volitelný vlastní Node server, kdybyste tabulku hostovali sami a v `site/config.js` dali `api: "/api"`.
 
 ```
 node server/server.js
@@ -95,7 +94,7 @@ Vynulování: `curl -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" https://va
 
 Za reverzní proxy předejte `X-Forwarded-For`, jinak se limit počítá z adresy proxy. Čas měří prohlížeč. Server hlídá meze a četnost, podvodu nezabrání. Pětinásobný Shift maže jen místní tabulku. Tabulku na serveru maže jen příkaz výše.
 
-Když hra a API nejsou na stejné doméně, dejte do `config.js` celou adresu `https://…`. Výchozí server posílá CORS `*`. Na GitHub Pages tabulka zůstane v zařízení: statický hosting `/api` nemá.
+Veřejný web má v `public/config.js` adresu sdílené tabulky (Supabase, Frankfurt). Telefon, počítač i GitHub Pages čtou a zapisují stejných padesát časů. `anon` je veřejný klíč; přístup k řádkům drží RLS (čtení a vklad platného času, ne mazání).
 
 ## Vývoj
 

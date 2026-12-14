@@ -8,6 +8,7 @@ const { execFileSync } = require('child_process');
 const SRC = path.resolve(process.argv[2] || 'src');
 const OUT = path.join(__dirname, 'public');
 const SITE = path.join(__dirname, 'site');
+const BUILD_ID = '20261214v9';
 const WEB = path.join(__dirname, 'assets', 'web');
 const THREE = process.argv[3] || path.join(__dirname, 'vendor', 'three.min.js');
 const ORDER = ['textures', 'textures2', 'world', 'landmarks', 'signs', 'gates', 'car', 'physics', 'sound', 'board', 'shell', 'game'];
@@ -46,14 +47,18 @@ const page = '<!doctype html>\n<html lang="cs">\n<head>\n<meta charset="utf-8">\
   '<link rel="apple-touch-icon" href="apple-touch-icon.png">\n' +
   '<link rel="manifest" href="manifest.webmanifest">\n' +
   '<style>\nhtml,body{margin:0;height:100%}\n' + style.trim() + '\n</style>\n</head>\n<body>\n' + body + '\n' +
-  '<script src="config.js"></script>\n<script src="three.min.js"></script>\n<script src="game.min.js"></script>\n</body>\n</html>\n';
+  '<script src="config.js?v=' + BUILD_ID + '"></script>\n<script src="three.min.js"></script>\n<script src="game.min.js?v=' + BUILD_ID + '"></script>\n</body>\n</html>\n';
 fs.writeFileSync(path.join(OUT, 'index.html'), page);
 
-if (!fs.existsSync(path.join(OUT, 'config.js'))) {
-  fs.writeFileSync(path.join(OUT, 'config.js'),
-    '// api "/api" = tabulka na stejné adrese. api "" = jen zařízení. api "https://…" odchází i z aplikace.\n' +
+const cfgSrc = path.join(SITE, 'config.js');
+const cfgOut = path.join(OUT, 'config.js');
+if (fs.existsSync(cfgSrc)) {
+  fs.copyFileSync(cfgSrc, cfgOut);
+} else if (!fs.existsSync(cfgOut)) {
+  fs.writeFileSync(cfgOut,
+    '// api "" = jen zařízení. api "https://…" je sdílená tabulka všech hráčů.\n' +
     '// publisher a contact vyplňte před zveřejněním.\n' +
-    'window.ZLIN_CONFIG = {\n  api: "/api",\n  publisher: "",\n  contact: ""\n};\n');
+    'window.ZLIN_CONFIG = {\n  api: "",\n  anon: "",\n  publisher: "",\n  contact: ""\n};\n');
 }
 fs.writeFileSync(path.join(OUT, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#b5492b"/><g transform="translate(0 18) scale(1)"><path fill="#fff" d="M4 31c0-2 1-3 3-3.5l8-1.6 9-6.5c1-.7 2-1 3.2-1h9c1.4 0 2.6.5 3.6 1.4L43 23l11 2.2c3 .6 5 2.2 5 4.8v1c0 .6-.4 1-1 1H55a6 6 0 0 0-12 0H22a6 6 0 0 0-12 0H5c-.6 0-1-.4-1-1z" transform="translate(0 -14)"/></g></svg>\n');
 fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), JSON.stringify({

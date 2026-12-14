@@ -332,7 +332,10 @@
         ol.appendChild(li);
       });
     });
-    const note = st === 'shared' ? 'Sdílená tabulka všech hráčů' : st === 'loading' ? 'Načítám tabulku všech hráčů…' :
+    const note = st === 'shared' ? 'Sdílená tabulka všech hráčů' :
+      st === 'stale' ? 'Sdílená tabulka všech hráčů · poslední stažení, zkouším znovu' :
+      st === 'loading' ? 'Načítám tabulku všech hráčů…' :
+      st === 'error' ? 'Tabulku teď nejde stáhnout. Zkouším znovu.' :
       'Tabulka jen v tomto zařízení. Sdílení potřebuje server hry.';
     document.querySelectorAll('.board-note').forEach(function (n) { n.textContent = note; });
   }
@@ -360,7 +363,10 @@
 
   function setBoard(open) {
     el.boardOv.hidden = !open;
-    if (open) renderBoard();
+    if (open) {
+      renderBoard();
+      Board.refresh();
+    }
   }
   function toggleBoard() { setBoard(el.boardOv.hidden); }
   el.sndBtn.addEventListener('click', function () { el.sndBtn.blur(); toggleSound(); });

@@ -1,5 +1,5 @@
-// Zvuk: syntetický šestiválec boxer se dvěma výfuky. Každá řada (3 válce) je vlastní zdroj,
-// výbuchy se střídají L–P po 120° kliky, levý a pravý výfuk jsou v panoramatu rozdělené.
+// Zvuk: syntetický V8 (cross-plane) se dvěma výfuky. Každá řada válců je vlastní zdroj s nerovnoměrným
+// sledem výbuchů (z toho vzniká typické V8 "bublání"), levý a pravý výfuk jsou v panoramatu rozdělené.
 // Dále: nasávání, hluk větru, pískání pneumatik, doznívání s lupáním při puštění plynu, rány při nárazu a dopadu.
 // AudioContext v Chromiu (včetně Dia) vzniká ve stavu suspended, dokud ho ve stejném gestu nespustí resume().
 const Sound = (function () {
@@ -85,7 +85,7 @@ const Sound = (function () {
   }
 
   function buildBanks() {
-    const L = [0, 1 / 3, 2 / 3], R = [1 / 6, 0.5, 5 / 6];
+    const L = [0, 0.25, 0.375, 0.75], R = [0.125, 0.5, 0.625, 0.875];
     [[L, -0.65], [R, 0.65]].forEach(function (cfg) {
       const osc = ac.createOscillator();
       try { osc.setPeriodicWave(pulseWave(cfg[0])); } catch { osc.type = 'sawtooth'; }

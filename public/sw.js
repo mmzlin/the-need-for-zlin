@@ -1,5 +1,5 @@
 // Mezipaměť pro prohlížeč: nejdřív síť, při výpadku poslední uložená verze. Obchody ji nepoužívají, hra je v balíčku.
-var CACHE = 'nfz-2026-12-13-synth';
+var CACHE = 'nfz-2026-12-14-v9';
 var ASSETS = [
   './',
   './index.html',

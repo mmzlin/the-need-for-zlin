@@ -15,3 +15,9 @@ ios/DerivedData/
 .DS_Store
 *.log
 .cursor/
+.supabase-db-password
+.supabase/
+supabase/
+.env
+.env.*
+!.env.example
