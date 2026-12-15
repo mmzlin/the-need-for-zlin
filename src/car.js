@@ -72,16 +72,29 @@ function splitRoof(geo) {
   return geo;
 }
 
-function makeCar() {
+function makeCar(envMap) {
+  const env = envMap || null;
   const root = new THREE.Group();
   root.rotation.order = 'YXZ';
-  const paint = new THREE.MeshPhongMaterial({ color: 0xa1141c, specular: 0x3a3a3a, shininess: 70, side: THREE.DoubleSide });
-  const glass = new THREE.MeshPhongMaterial({ color: 0x121b23, specular: 0xbbccdd, shininess: 160 });
-  const tireMat = new THREE.MeshLambertMaterial({ color: 0x1b1b1c });
-  const rimMat = new THREE.MeshPhongMaterial({ color: 0x5a5f64, specular: 0x333333, shininess: 40 });
-  const trim = new THREE.MeshLambertMaterial({ color: 0x131415 });
-  const headMat = new THREE.MeshPhongMaterial({ color: 0xfff1c4, emissive: 0x6b5a28, shininess: 150, specular: 0xffffff });
-  const tailMat = new THREE.MeshPhongMaterial({ color: 0x8a1212, emissive: 0x3a0606, shininess: 100 });
+  const paint = new THREE.MeshPhysicalMaterial({
+    color: 0xff3a32, metalness: 0.06, roughness: 0.42,
+    clearcoat: 0.7, clearcoatRoughness: 0.24,
+    envMap: env, envMapIntensity: 0.4, side: THREE.DoubleSide
+  });
+  const glass = new THREE.MeshStandardMaterial({
+    color: 0x243844, metalness: 0.12, roughness: 0.08, envMap: env, envMapIntensity: 0.7
+  });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1b, metalness: 0, roughness: 0.94 });
+  const rimMat = new THREE.MeshStandardMaterial({
+    color: 0x9aa1a8, metalness: 0.42, roughness: 0.38, envMap: env, envMapIntensity: 0.45
+  });
+  const trim = new THREE.MeshStandardMaterial({ color: 0x1c1e20, metalness: 0.04, roughness: 0.62 });
+  const headMat = new THREE.MeshStandardMaterial({
+    color: 0xfff1c4, emissive: 0xffe7a8, emissiveIntensity: 1.35, metalness: 0.05, roughness: 0.22
+  });
+  const tailMat = new THREE.MeshStandardMaterial({
+    color: 0x8a1212, emissive: 0x3a0606, emissiveIntensity: 1, metalness: 0.15, roughness: 0.38
+  });
 
   const bodyGeo = loftGeometry([
     { z: -2.10, w: 0.56, yb: 0.50, yt: 0.72 },
@@ -100,7 +113,7 @@ function makeCar() {
     const t = Math.min(1, Math.max(0, (bp.getY(vi) - 0.24) / 0.5));
     const sm = t * t * (3 - 2 * t);
     const end = Math.min(1, Math.abs(bp.getZ(vi)) / 2.1);
-    const f = (0.42 + 0.58 * sm) * (1 - 0.18 * end * end);
+    const f = (0.74 + 0.26 * sm) * (1 - 0.08 * end * end);
     cols[vi * 3] = cols[vi * 3 + 1] = cols[vi * 3 + 2] = f;
   }
   bodyGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
@@ -151,7 +164,7 @@ function makeCar() {
   plateR.position.set(0, 0.62, -2.13);
   plateR.rotation.y = Math.PI;
   root.add(plateF, plateR);
-  const chrome = new THREE.MeshPhongMaterial({ color: 0xc9ccd0, specular: 0xffffff, shininess: 140 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xd5d8dc, metalness: 0.55, roughness: 0.28, envMap: env, envMapIntensity: 0.55 });
   const dark = new THREE.MeshBasicMaterial({ color: 0x050505 });
   [-1, 1].forEach(function (s) {
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.14, 14, 1, true), chrome);
@@ -373,5 +386,9 @@ function makeCar() {
       if (m.emissive) m.emissive.convertSRGBToLinear();
     });
   });
-  return { root: root, cabin: cabin, roof: new THREE.Group(), wheels: wheels, tailMats: [tailMat], cockpit: cockpit, steerWheel: wheelGroup, gauges: gauges };
+  return {
+    root: root, cabin: cabin, roof: new THREE.Group(), wheels: wheels, tailMats: [tailMat],
+    cockpit: cockpit, steerWheel: wheelGroup, gauges: gauges,
+    exhaust: [{ x: -0.46, y: 0.37, z: -2.18 }, { x: 0.46, y: 0.37, z: -2.18 }]
+  };
 }

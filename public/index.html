@@ -86,7 +86,9 @@ canvas {
   left: 12px;
   right: 12px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 8px;
   pointer-events: none;
 }
@@ -111,7 +113,7 @@ canvas {
 }
 .toast {
   position: absolute;
-  top: 96px;
+  top: 118px;
   left: 50%;
   transform: translateX(-50%);
   padding: 8px 16px;
@@ -339,13 +341,81 @@ button.link {
 .logo span { color: var(--fg); }
 .logo-car { width: 54px; height: 24px; flex: none; }
 .mark{font-size:.38em;vertical-align:super;margin-left:.15em;font-weight:600}
+#hitwash {
+  position: absolute;
+  top: 0; right: 0; bottom: 0; left: 0;
+  pointer-events: none;
+  z-index: 4;
+  background: radial-gradient(ellipse at 50% 62%, rgba(255, 60, 20, 0) 42%, rgba(140, 18, 8, 0.55) 100%);
+  opacity: 0;
+}
+.cluster, .objective {
+  pointer-events: none;
+  color: #f6f1e8;
+  background: rgba(16, 14, 12, 0.78);
+  border: 1px solid rgba(232, 196, 150, 0.22);
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+.cluster { padding: 6px 10px 8px; min-width: 0; flex: 0 1 auto; }
+.cluster .top { display: flex; align-items: flex-end; gap: 8px; }
+.cluster .spd {
+  font-size: clamp(22px, 4.2vw, 36px);
+  font-weight: 700;
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+  min-width: 3ch;
+  text-align: right;
+}
+.cluster .unit { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.72; margin-bottom: 2px; }
+.cluster .gear { background: #f3eadf; color: #1a1612; font-size: 16px; min-width: 1.5em; }
+.cluster .gear.shift { background: #e0724f; color: #fff; }
+.tach { position: relative; height: 8px; margin-top: 8px; border-radius: 2px; background: #2a2622; overflow: hidden; }
+.tach i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #f0e2c8 0%, #e0724f 70%, #e02323 100%); }
+.tach .zone { position: absolute; top: 0; right: 0; bottom: 0; width: 16%; background: repeating-linear-gradient(90deg, transparent 0 3px, rgba(224, 35, 35, 0.45) 3px 4px); }
+.slip-row { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.8; }
+.slip { flex: 1; height: 6px; border-radius: 2px; background: #2c2824; overflow: hidden; }
+.slip i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center; background: #e0a04a; }
+.cluster.sliding .slip i { background: #e23b2b; }
+.objective { padding: 6px 8px 7px; min-width: 0; flex: 0 1 auto; }
+.obj-row { display: flex; gap: 14px; }
+.objective .label { color: rgba(246, 241, 232, 0.62); }
+.objective .val { font-size: 18px; min-width: 5.2ch; }
+.objective .delta { min-height: 1.1em; font-size: 12px; font-variant-numeric: tabular-nums; color: #e7c07a; }
+.objective .delta.up { color: #8ddec0; }
+.objective .delta.down { color: #ff8d7a; }
+.route { height: 4px; margin-top: 7px; border-radius: 2px; background: #2c2824; overflow: hidden; }
+.route i { display: block; height: 100%; width: 0; background: #e0724f; }
+.hud-tools { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.tool {
+  position: relative;
+  pointer-events: auto;
+  min-width: 44px;
+  min-height: 36px;
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: rgba(16, 14, 12, 0.78);
+  color: #f6f1e8;
+  border: 1px solid rgba(232, 196, 150, 0.22);
+  text-align: left;
+}
+.tool:hover { border-color: rgba(232, 196, 150, 0.5); }
+.tool:active { transform: translateY(1px); }
+.tool .label { color: rgba(246, 241, 232, 0.62); font-size: 10px; }
+.tool .val { color: #f6f1e8; font-size: 13px; font-weight: 600; }
+@media (pointer: coarse) {
+  .tool { min-height: 44px; }
+}
 @media (max-width: 560px) {
   .hud { top: 8px; left: 8px; right: 8px; gap: 5px; }
+  .tool .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .chip { padding: 3px 8px; border-radius: 8px; }
   .label { font-size: 9px; }
   .val { font-size: 15px; }
   .gear { font-size: 12px; }
-  .toast { top: 130px; }
+  .toast { top: 148px; }
+  .cluster .spd { font-size: 28px; }
+  .objective { min-width: 0; }
   .touch { padding: 0 8px; }
   .touch .grp { gap: 6px; }
   .card { padding: 16px; }
@@ -357,14 +427,37 @@ button.link {
   <canvas id="c" aria-label="the need for zlin: trojrozměrná scéna sídliště Jižní svahy ve Zlíně"></canvas>
 
   <div class="hud">
-    <div class="chip"><div class="label">Rychlost</div><div class="val sub"><span id="spd">0 km/h</span><span class="gear" id="gear" title="Převodový stupeň">1</span></div><div class="revbar"><i id="rev"></i></div></div>
-    <div class="chip"><div class="label">Čas</div><div class="val" id="time">0:00.0</div></div>
-    <div class="chip"><div class="label">Kontrolní body</div><div class="val" id="cp">0 / 5</div></div>
-    <div class="chip"><div class="label">Pohled</div><div class="val" id="cam">Za autem</div></div>
-    <button class="chip btn" id="sndBtn" type="button" style="color:var(--fg);background:var(--panel)"><div class="label">Zvuk (M)</div><div class="val" id="sndVal">Zapnuto</div></button>
-    <button class="chip btn touch-only" id="ctlBtn" type="button" style="color:var(--fg);background:var(--panel)"><div class="label">Řízení</div><div class="val" id="ctlVal">Tlačítka</div></button>
-    <button class="chip btn" id="boardBtn" type="button" style="color:var(--fg);background:var(--panel)"><div class="label">Tabulka (T)</div><div class="val">Top časy</div></button>
+    <div class="cluster" id="cluster">
+      <div class="top">
+        <span class="spd" id="spd">0</span>
+        <span class="unit">km/h</span>
+        <span class="gear" id="gear" title="Převodový stupeň">1</span>
+      </div>
+      <div class="tach" aria-hidden="true"><i id="rev"></i><span class="zone"></span></div>
+      <div class="slip-row"><span>Smyk</span><div class="slip"><i id="slip"></i></div></div>
+    </div>
+    <div class="objective">
+      <div class="obj-row">
+        <div>
+          <div class="label">Čas</div>
+          <div class="val" id="time">0:00.0</div>
+          <div class="delta" id="delta">—</div>
+        </div>
+        <div>
+          <div class="label">Brány</div>
+          <div class="val" id="cp">0 / 5</div>
+        </div>
+      </div>
+      <div class="route" aria-hidden="true"><i id="route"></i></div>
+    </div>
+    <div class="hud-tools">
+      <button class="tool" id="camBtn" type="button"><span class="label">Pohled</span><span class="val" id="cam">Blízko</span></button>
+      <button class="tool" id="sndBtn" type="button"><span class="label">Zvuk</span><span class="val" id="sndVal">Zapnuto</span></button>
+      <button class="tool touch-only" id="ctlBtn" type="button"><span class="label">Řízení</span><span class="val" id="ctlVal">Tlačítka</span></button>
+      <button class="tool" id="boardBtn" type="button"><span class="label">Tabulka</span><span class="val">Top</span></button>
+    </div>
   </div>
+  <div id="hitwash"></div>
 
   <div class="count" id="count" hidden></div>
   <div class="toast" id="toast" hidden></div>
@@ -436,8 +529,8 @@ button.link {
     </div>
   </div>
 </div>
-<script src="config.js?v=20261214v9"></script>
+<script src="config.js?v=20261215v4"></script>
 <script src="three.min.js"></script>
-<script src="game.min.js?v=20261214v9"></script>
+<script src="game.min.js?v=20261215v4"></script>
 </body>
 </html>

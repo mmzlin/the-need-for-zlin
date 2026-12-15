@@ -7,6 +7,7 @@
   const frame = $('frame');
   const el = {
     spd: $('spd'), gear: $('gear'), rev: $('rev'), time: $('time'), cp: $('cp'), cam: $('cam'),
+    cluster: $('cluster'), slip: $('slip'), delta: $('delta'), route: $('route'), hitwash: $('hitwash'),
     toast: $('toast'), count: $('count'), start: $('start'), done: $('done'), result: $('result'),
     go: $('go'), again: $('again'), touch: $('touch'), boardBtn: $('boardBtn'), boardOv: $('boardOv'),
     sndBtn: $('sndBtn'), sndVal: $('sndVal'), boardClose: $('boardClose'), nameRow: $('nameRow'), nameIn: $('nameIn'), saveBtn: $('saveBtn'), rankLine: $('rankLine'),
@@ -44,10 +45,13 @@
   }
 
   const MAX_QUALITY = Math.min(window.devicePixelRatio || 1, 2);
-  const QUALITY_CAP = Math.min(MAX_QUALITY, 1.5);
+  const COARSE = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  const QUALITY_CAP = Math.min(MAX_QUALITY, COARSE ? 1.25 : 2);
   let quality = QUALITY_CAP;
   renderer.setPixelRatio(quality);
   renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -78,20 +82,52 @@
     scene.add(sky);
   })();
 
-  scene.add(new THREE.HemisphereLight(0xcfe3f2, 0x6b5a48, 0.85));
-  const sun = new THREE.DirectionalLight(0xffd6a0, 1.75);
+  scene.add(new THREE.HemisphereLight(0xcfe3f2, 0x6b5a48, 0.95));
+  const sun = new THREE.DirectionalLight(0xffd6a0, 2.05);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(COARSE ? 1024 : 2048, COARSE ? 1024 : 2048);
   const sc = sun.shadow.camera;
-  sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 20; sc.far = 420;
+  sc.left = -38; sc.right = 38; sc.top = 38; sc.bottom = -38; sc.near = 20; sc.far = 380;
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.03;
   scene.add(sun);
   scene.add(sun.target);
+  const rim = new THREE.DirectionalLight(0xb7d4ea, 0.42);
+  rim.position.set(-SUN_DIR.x * 30, 18, -SUN_DIR.z * 30);
+  scene.add(rim);
 
   const START = buildWorld(scene);
-  const carModel = makeCar();
+  const carModel = makeCar(null);
   scene.add(carModel.root);
+  [-1, 1].forEach(function (s) {
+    const spot = new THREE.SpotLight(0xfff3d0, 0.22, 26, 0.38, 0.65, 1.4);
+    spot.position.set(s * 0.56, 0.64, 1.9);
+    spot.target.position.set(s * 0.12, 0.05, 16);
+    carModel.root.add(spot);
+    carModel.root.add(spot.target);
+  });
+  const contact = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.65, 3.05),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+  );
+  contact.rotation.order = 'YXZ';
+  contact.rotation.x = -Math.PI / 2;
+  contact.renderOrder = 1;
+  scene.add(contact);
+  Fx.create(scene);
+  (function sharpen() {
+    const maxA = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const seen = new Set();
+    scene.traverse(function (o) {
+      if (!o.material) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach(function (m) {
+        if (!m.map || seen.has(m.map)) return;
+        seen.add(m.map);
+        m.map.anisotropy = maxA;
+      });
+    });
+  })();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1500);
 
   // Stav
@@ -105,14 +141,16 @@
   const touch = { left: false, right: false, gas: false, brake: false, hand: false };
   const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
   const STEP = 1 / 240;
-  const CAM_LABELS = ['Za autem', 'Dál za autem', 'Z kabiny'];
+  const CAM_LABELS = ['Blízko', 'Dál', 'Kabina'];
 
   let started = false, racing = false, finished = false;
   let countdown = 0;
   let simT = 0, acc = 0, passed = 0;
   const CP_N = CHECKPOINTS.filter(function (c) { return !c.finish; }).length;
   let toastTimer = 0, countTimer = 0, missCool = 0;
-  let camMode = 0, camYaw = 0, camInitialized = false, shake = 0, shakeT = 0;
+  let camMode = 0, camYaw = 0, camInitialized = false, shakeTime = 0;
+  let trauma = 0, hitstop = 0, fovKick = 0, squash = 1, impactT = 0;
+  let shownGear = '1', gearTimer = 0;
   let lastBrake = false;
   let splits = [];
   let bestSplits = null;
@@ -143,6 +181,16 @@
 
   function haptic(style) {
     try { if (window.ZLIN_SHELL) window.ZLIN_SHELL.haptic(style); } catch { /* bez vibrací */ }
+  }
+
+  function noise1(t, s) {
+    const x = Math.sin(t * 12.9898 + s * 78.233) * 43758.5453;
+    return (x - Math.floor(x)) * 2 - 1;
+  }
+  function addTrauma(amount) { trauma = Math.min(1, trauma + amount); }
+  function punch(amount, flash) {
+    addTrauma(amount);
+    if (flash) impactT = Math.max(impactT, flash);
   }
 
   function toggleSound() {
@@ -177,7 +225,10 @@
     keys[e.code] = false;
     if (e.code === 'Space') e.preventDefault();
   });
-  window.addEventListener('blur', function () { Object.keys(keys).forEach(function (k) { keys[k] = false; }); });
+  window.addEventListener('blur', function () {
+    Object.keys(keys).forEach(function (k) { keys[k] = false; });
+    Object.keys(touch).forEach(function (k) { touch[k] = false; });
+  });
 
   el.touch.querySelectorAll('button[data-k]').forEach(function (btn) {
     const k = btn.getAttribute('data-k');
@@ -185,8 +236,18 @@
       btn.addEventListener('pointerdown', function (e) { e.preventDefault(); cycleCam(); });
       return;
     }
-    btn.addEventListener('pointerdown', function (e) { e.preventDefault(); touch[k] = true; });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { btn.addEventListener(ev, function () { touch[k] = false; }); });
+    btn.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      touch[k] = true;
+      try { btn.setPointerCapture(e.pointerId); } catch (err) { /* starší prohlížeč */ }
+    });
+    function releaseTouch(e) {
+      touch[k] = false;
+      if (e && e.pointerId != null) { try { btn.releasePointerCapture(e.pointerId); } catch (err) { /* už uvolněno */ } }
+    }
+    btn.addEventListener('pointerup', releaseTouch);
+    btn.addEventListener('pointercancel', releaseTouch);
+    btn.addEventListener('lostpointercapture', function () { touch[k] = false; });
   });
 
   // Dotyková zařízení: tlačítka nebo řízení náklonem (iOS i Android)
@@ -279,6 +340,7 @@
     carModel.cabin.visible = camMode !== 2;
     carModel.cockpit.visible = camMode === 2;
   }
+  $('camBtn').addEventListener('click', function () { $('camBtn').blur(); cycleCam(); });
 
   function showToast(text, ms) {
     el.toast.textContent = text;
@@ -386,6 +448,14 @@
     simT = 0; acc = 0; countdown = 0;
     racing = false; finished = false; started = true;
     seqIdx = -1;
+    squash = 1; trauma = 0; hitstop = 0; fovKick = 0; impactT = 0;
+    shownGear = '1';
+    el.gear.textContent = '1';
+    el.gear.classList.remove('shift');
+    el.delta.textContent = '—';
+    el.delta.className = 'delta';
+    el.hitwash.style.opacity = '0';
+    Fx.reset();
     START.setStage(0, 'START');
     el.done.hidden = true;
     el.start.hidden = true;
@@ -421,7 +491,10 @@
     let delta = '';
     if (bestSplits && typeof bestSplits[passed - 1] === 'number') {
       const d = simT - bestSplits[passed - 1];
-      delta = ' · ' + (d <= 0 ? '−' : '+') + Math.abs(d).toFixed(2) + ' s';
+      const txt = (d <= 0 ? '−' : '+') + Math.abs(d).toFixed(2) + ' s';
+      delta = ' · ' + txt;
+      el.delta.textContent = txt;
+      el.delta.className = 'delta ' + (d <= 0 ? 'up' : 'down');
     }
     try { beep(620, 0.12, 0.08); } catch { /* bez pípnutí */ }
     showToast('Kontrolní bod ' + passed + ' z ' + CP_N + ' · ' + formatTime(simT) + delta);
@@ -482,9 +555,12 @@
   function onHit(o, speed) {
     hitLamp(o, speed);
     Sound.thud(Math.min(0.55, 0.08 + speed / 30));
-    shake = Math.min(1, Math.max(shake, speed / 14));
-    shakeT = 0;
-    if (speed > 4) { haptic('HEAVY'); showToast('Náraz!', 900); }
+    punch(Math.min(0.62, speed / 20), Math.min(0.7, speed / 16));
+    if (speed > 7) hitstop = Math.max(hitstop, Math.min(0.06, 0.028 + speed / 500));
+    const hx = o.type === 'circle' ? o.x : o.cx;
+    const hz = o.type === 'circle' ? o.z : o.cz;
+    Fx.burst(hx, heightAt(hx, hz) + 0.45, hz, speed);
+    if (speed > 9) { haptic('HEAVY'); showToast('Náraz', 700); }
   }
 
   function stepOnce() {
@@ -495,8 +571,10 @@
     if (Math.abs(veh.x) > B) { veh.x = Math.sign(veh.x) * B; veh.vx *= 0.2; }
     if (Math.abs(veh.z) > B) { veh.z = Math.sign(veh.z) * B; veh.vz *= 0.2; }
     if (veh.landV > 2.2) {
-      shake = Math.min(1, Math.max(shake, veh.landV / 9));
-      shakeT = 0;
+      punch(Math.min(0.5, veh.landV / 14), Math.min(0.45, veh.landV / 12));
+      fovKick = Math.min(7, Math.max(fovKick, veh.landV * 0.55));
+      squash = Math.max(0.9, Math.min(squash, 1 - veh.landV * 0.012));
+      if (veh.landV > 5) hitstop = Math.max(hitstop, 0.04);
       Sound.thud(Math.min(0.5, 0.1 + veh.landV / 18));
     }
     simT += STEP;
@@ -568,13 +646,6 @@
     vis.pitch += (pitchT - vis.pitch) * k;
     vis.roll += (rollGround + veh.ay * 0.0026 - vis.roll) * k;
 
-    let sx = 0, sy = 0;
-    if (shake > 0.01) {
-      shakeT += dt;
-      shake *= Math.exp(-dt * 3.2);
-      sx = Math.sin(shakeT * 70) * shake * 0.5;
-      sy = Math.cos(shakeT * 83) * shake * 0.35;
-    }
     // výška karoserie: tlumená pružina (kritické tlumení ~ 0,85), po teleportu se přichytí
     const target = (hFL + hFR + hRL + hRR) / 4 + 0.015 - RIDE_DROP;
     const jumped = Math.hypot(pose.x - susp.px, pose.z - susp.pz) > 3;
@@ -616,8 +687,12 @@
       carModel.gauges.speed.needle.rotation.z = A0 - (kmh / 140) * SW - Math.PI / 2;
       carModel.gauges.tach.needle.rotation.z = A0 - (krpm / 8) * SW - Math.PI / 2;
     }
-    updateVisuals.shakeX = sx;
-    updateVisuals.shakeY = sy;
+    squash += (1 - squash) * (1 - Math.exp(-Math.min(dt, 0.05) * 14));
+    carModel.root.scale.set(1, squash, 1);
+    contact.position.set(pose.x, surfaceAt(pose.x, pose.z) + 0.04, pose.z);
+    contact.rotation.y = pose.th;
+    contact.material.opacity = veh.air > 0.35 ? 0.06 : 0.3;
+    contact.visible = veh.air < 1.4;
 
     const brakeOn = (inp.brake && veh.u > 0.3) || inp.hand;
     if (brakeOn !== lastBrake) {
@@ -625,20 +700,20 @@
       carModel.tailMats.forEach(function (m) { m.emissive.setHex(brakeOn ? 0xff2a1a : 0x3a0606); });
     }
   }
-  updateVisuals.shakeX = 0;
-  updateVisuals.shakeY = 0;
 
   const camTarget = new THREE.Vector3();
   const camLook = new THREE.Vector3();
   function updateCamera(dt) {
     const px = pose.x, pz = pose.z, py = carModel.root.position.y;
     const speedFov = Math.min(12, veh.speed * 0.22);
+    fovKick *= Math.exp(-dt * 5);
+    const kick = (inp.gas && racing ? 2.4 : 0) + fovKick;
     if (camMode === 2) {
       const fx = Math.sin(pose.th), fz = Math.cos(pose.th);
       const lx = Math.cos(pose.th), lz = -Math.sin(pose.th);
       camera.position.set(px + fx * 0.15 + lx * 0.36, py + 1.2, pz + fz * 0.15 + lz * 0.36);
       camera.lookAt(px + fx * 40 + lx * 0.36, py + 1.05, pz + fz * 40 + lz * 0.36);
-      camera.fov = 70 + speedFov * 0.5;
+      camera.fov = 70 + speedFov * 0.5 + kick;
       camInitialized = false;
     } else {
       let dyaw = pose.th - camYaw;
@@ -654,10 +729,21 @@
       camera.position.lerp(camTarget, 1 - Math.exp(-dt * 7));
       camLook.set(px + fx * 4, py + 1.1, pz + fz * 4);
       camera.lookAt(camLook);
-      camera.fov += ((60 + speedFov) - camera.fov) * (1 - Math.exp(-dt * 3));
+      camera.fov += ((60 + speedFov + kick) - camera.fov) * (1 - Math.exp(-dt * 3));
     }
-    camera.position.x += updateVisuals.shakeX;
-    camera.position.y += updateVisuals.shakeY;
+    trauma = Math.max(0, trauma - 1.35 * dt);
+    shakeTime += dt;
+    const sh = trauma * trauma;
+    if (sh > 0.0008) {
+      const f = shakeTime * 32;
+      camera.position.x += 0.28 * sh * noise1(f, 1);
+      camera.position.y += 0.16 * sh * noise1(f, 2);
+      camera.rotation.z += 0.035 * sh * noise1(f, 3);
+    }
+    if (impactT > 0) {
+      impactT = Math.max(0, impactT - dt * 2.4);
+      el.hitwash.style.opacity = String(impactT);
+    } else if (el.hitwash.style.opacity !== '0') el.hitwash.style.opacity = '0';
     camera.updateProjectionMatrix();
     sun.position.set(px + SUN_DIR.x * 200, SUN_DIR.y * 200, pz + SUN_DIR.z * 200);
     sun.target.position.set(px, 0, pz);
@@ -668,8 +754,22 @@
     hudAcc += dt;
     if (hudAcc < 0.08) return;
     hudAcc = 0;
-    el.spd.textContent = Math.round(veh.speed * 3.6) + ' km/h';
-    el.gear.textContent = veh.reverse ? 'R' : String(veh.gear);
+    el.spd.textContent = String(Math.max(0, Math.round(veh.speed * 3.6)));
+    const g = veh.reverse ? 'R' : String(veh.gear);
+    if (g !== shownGear) {
+      if (shownGear && racing) {
+        el.gear.classList.add('shift');
+        fovKick = Math.min(5, fovKick + 1.8);
+        clearTimeout(gearTimer);
+        gearTimer = setTimeout(function () { el.gear.classList.remove('shift'); }, 180);
+      }
+      shownGear = g;
+      el.gear.textContent = g;
+    }
+    const slipN = Math.max(inp.hand && veh.speed > 6 ? 0.5 : 0, Math.min(1, (Math.abs(veh.vl) - 1.1) / 5.2));
+    el.slip.style.transform = 'scaleX(' + slipN + ')';
+    el.cluster.classList.toggle('sliding', slipN > 0.42);
+    if (ROAD.length > 1) el.route.style.width = Math.max(0, Math.min(100, hintIdx / (ROAD.length - 1) * 100)) + '%';
     el.rev.style.width = Math.min(100, Math.max(0, (veh.rpm - 900) / (Physics.SPEC.redline - 900) * 100)) + '%';
     el.rev.classList.toggle('hot', veh.rpm > 6200);
     el.time.textContent = formatTime(simT);
@@ -751,7 +851,9 @@
         if (!racing) { Physics.hold(veh, inp, dt); prev.x = veh.x; prev.z = veh.z; prev.th = veh.th; }
       }
       if (racing) {
-        acc += dt;
+        if (hitstop > 0) hitstop -= dt;
+        const simDt = hitstop > 0 ? dt * 0.08 : dt;
+        acc += simDt;
         let n = 0;
         while (acc >= STEP && n < 40 && !finished) { stepOnce(); acc -= STEP; n++; }
         if (n >= 40) acc = 0;
@@ -765,6 +867,7 @@
     }
     interpolatePose(alpha);
     updateVisuals(dt);
+    Fx.update(dt, carModel, veh, inp, pose, surfaceAt, roadDistAt(pose.x, pose.z) < 5.6, started && !finished);
     updateLamps(dt);
     if (started && !finished) Sound.update(veh, inp, dt, roadDistAt(veh.x, veh.z) < 5.6); else Sound.silence();
     updateCamera(dt);
