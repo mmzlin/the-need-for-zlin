@@ -6,7 +6,7 @@ const Sound = (function () {
   let ac = null, master = null, ready = false, muted = false, unlocking = false, watched = false;
   const banks = [];
   let wind = null, squeal = null, intake = null, noiseBuf = null;
-  let lastThr = 0, popCool = 0, lastGear = 1;
+  let lastThr = 0, popCool = 0, lastGear = 1, rumbleCool = 0;
   const MASTER = 0.55;
   const listeners = [];
 
@@ -245,7 +245,7 @@ const Sound = (function () {
   }
 
   // v: vozidlo, inp: vstupy, dt, onRoad: jede po vozovce
-  function update(v, inp, dt, onRoad) {
+  function update(v, inp, dt, onRoad, edge) {
     if (!ready) { ensure(); if (!ready) return; }
     if (ac.state === 'suspended' || ac.state === 'interrupted') kick();
     const t = ac.currentTime;
@@ -266,7 +266,8 @@ const Sound = (function () {
     });
     if (!wind) return;
     const sp = v.speed || 0;
-    wind.g.gain.setTargetAtTime(Math.min(0.2, sp * sp * 0.00018), t, 0.15);
+    const dirt = onRoad ? 0 : Math.min(0.06, sp * 0.004);
+    wind.g.gain.setTargetAtTime(Math.min(0.22, sp * sp * 0.00018 + dirt), t, 0.15);
     wind.f.frequency.setTargetAtTime(500 + sp * 25, t, 0.2);
     intake.g.gain.setTargetAtTime(thr * 0.03 * (rpm / 6000), t, 0.06);
     intake.f.frequency.setTargetAtTime(300 + rpm * 0.5, t, 0.1);
@@ -281,6 +282,12 @@ const Sound = (function () {
     squeal.f.frequency.setTargetAtTime(1500 + sp * 20, t, 0.1);
 
     popCool -= dt;
+    rumbleCool -= dt;
+    const rim = edge || 0;
+    if (rim > 0.4 && sp > 6 && rumbleCool <= 0) {
+      burst(0.045, 0.045 * rim, 78, 0.55);
+      rumbleCool = 0.11;
+    }
     if (lastThr > 0.5 && thr === 0 && rpm > 3200) { burst(0.12, 0.35, 220, 1.2); popCool = 0.12; for (let k = 1; k <= 3; k++) setTimeout(function () { burst(0.08, 0.22 + Math.random() * 0.12, 180 + Math.random() * 200, 1.4); }, 90 * k + Math.random() * 60); }
     else if (thr === 0 && rpm > 3000 && sp > 6 && popCool <= 0 && Math.random() < dt * 5) { burst(0.07, 0.18, 200 + Math.random() * 250, 1.4); popCool = 0.15; }
     if (v.gear !== lastGear && thr > 0 && v.gear > lastGear) burst(0.1, 0.16, 260, 1);

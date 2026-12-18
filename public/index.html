@@ -113,7 +113,7 @@ canvas {
 }
 .toast {
   position: absolute;
-  top: 118px;
+  top: 172px;
   left: 50%;
   transform: translateX(-50%);
   padding: 8px 16px;
@@ -349,6 +349,14 @@ button.link {
   background: radial-gradient(ellipse at 50% 62%, rgba(255, 60, 20, 0) 42%, rgba(140, 18, 8, 0.55) 100%);
   opacity: 0;
 }
+#pace {
+  position: absolute;
+  top: 0; right: 0; bottom: 0; left: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: radial-gradient(ellipse at 50% 62%, rgba(8, 6, 4, 0) 48%, rgba(8, 6, 4, 0.55) 100%);
+  opacity: 0;
+}
 .cluster, .objective {
   pointer-events: none;
   color: #f6f1e8;
@@ -377,6 +385,29 @@ button.link {
 .slip { flex: 1; height: 6px; border-radius: 2px; background: #2c2824; overflow: hidden; }
 .slip i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center; background: #e0a04a; }
 .cluster.sliding .slip i { background: #e23b2b; }
+.cluster.shoulder { border-color: #e7c07a; }
+.cluster.offroad { border-color: #ffb089; }
+.surface {
+  margin-top: 6px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e7c07a;
+  font-weight: 700;
+}
+.surface.deep { color: #ffb089; }
+.guide { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.guide i, .bend i {
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 11px solid #f0e2c8;
+  transform-origin: 50% 65%;
+}
+.bend { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; color: #f0e2c8; }
+.bend.hard { color: #ffb089; }
+.bend.hard i { border-bottom-color: #ffb089; }
 .objective { padding: 6px 8px 7px; min-width: 0; flex: 0 1 auto; }
 .obj-row { display: flex; gap: 14px; }
 .objective .label { color: rgba(246, 241, 232, 0.62); }
@@ -401,7 +432,7 @@ button.link {
 }
 .tool:hover { border-color: rgba(232, 196, 150, 0.5); }
 .tool:active { transform: translateY(1px); }
-.tool .label { color: rgba(246, 241, 232, 0.62); font-size: 10px; }
+.tool .label { display: block; color: rgba(246, 241, 232, 0.62); font-size: 10px; }
 .tool .val { color: #f6f1e8; font-size: 13px; font-weight: 600; }
 @media (pointer: coarse) {
   .tool { min-height: 44px; }
@@ -413,7 +444,7 @@ button.link {
   .label { font-size: 9px; }
   .val { font-size: 15px; }
   .gear { font-size: 12px; }
-  .toast { top: 148px; }
+  .toast { top: 196px; }
   .cluster .spd { font-size: 28px; }
   .objective { min-width: 0; }
   .touch { padding: 0 8px; }
@@ -435,6 +466,7 @@ button.link {
       </div>
       <div class="tach" aria-hidden="true"><i id="rev"></i><span class="zone"></span></div>
       <div class="slip-row"><span>Smyk</span><div class="slip"><i id="slip"></i></div></div>
+      <div class="surface" id="surface" hidden>Mimo silnici</div>
     </div>
     <div class="objective">
       <div class="obj-row">
@@ -449,6 +481,8 @@ button.link {
         </div>
       </div>
       <div class="route" aria-hidden="true"><i id="route"></i></div>
+      <div class="guide" id="guide" hidden><i id="guideArrow"></i><span id="guideM">—</span></div>
+      <div class="bend" id="bend" hidden><i id="bendArrow"></i><span id="bendTxt">Zatáčka</span></div>
     </div>
     <div class="hud-tools">
       <button class="tool" id="camBtn" type="button"><span class="label">Pohled</span><span class="val" id="cam">Blízko</span></button>
@@ -457,6 +491,7 @@ button.link {
       <button class="tool" id="boardBtn" type="button"><span class="label">Tabulka</span><span class="val">Top</span></button>
     </div>
   </div>
+  <div id="pace"></div>
   <div id="hitwash"></div>
 
   <div class="count" id="count" hidden></div>
@@ -529,8 +564,8 @@ button.link {
     </div>
   </div>
 </div>
-<script src="config.js?v=20261215v4"></script>
+<script src="config.js?v=20261215v21"></script>
 <script src="three.min.js"></script>
-<script src="game.min.js?v=20261215v4"></script>
+<script src="game.min.js?v=20261215v21"></script>
 </body>
 </html>

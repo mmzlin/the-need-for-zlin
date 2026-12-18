@@ -151,7 +151,7 @@ function buildStartGantry(scene) {
       visor.position.set(0, it[1], 0.26);
       grp.add(visor);
       const s = new THREE.Sprite(glow[it[0]]);
-      s.scale.set(3.2, 3.2, 1);
+      s.scale.set(1.35, 1.35, 1);
       s.position.set(0, it[1], 0.55);
       grp.add(s);
     });
@@ -198,7 +198,7 @@ function buildStartGantry(scene) {
     const on = { red: stage === 1 || stage === 2, yellow: stage === 2, green: stage === 3 };
     ['red', 'yellow', 'green'].forEach(function (k) {
       lens[k].color.setHex(on[k] ? ON[k] : OFF[k]);
-      glow[k].opacity = on[k] ? 0.95 : 0;
+      glow[k].opacity = on[k] ? 0.42 : 0;
     });
     const col = stage === 3 ? '#37ff62' : stage === 0 ? '#ff9a1a' : '#ff3a2a';
     drawLed(text, col);

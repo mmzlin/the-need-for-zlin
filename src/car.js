@@ -252,7 +252,78 @@ function makeCar(envMap) {
   const badge = new THREE.Mesh(new THREE.CircleGeometry(0.045, 14), chrome);
   badge.rotation.x = -Math.PI / 2;
   badge.position.set(0, 0.945, 1.3);
-  root.add(badge);
+  const badgeR = badge.clone();
+  badgeR.rotation.set(0.4, Math.PI, 0);
+  badgeR.position.set(0, 0.9, -2.02);
+  root.add(badge, badgeR);
+
+  // záď, jak ji vidí kamera za autem: panel mezi výfuky, couvací světla, odrazky a třetí brzda
+  const valance = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.06), paint);
+  valance.position.set(0, 0.4, -2.06);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.22, 0.04), paint);
+  deck.position.set(0, 0.74, -2.02);
+  root.add(valance, deck);
+  const reverseMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f1ea, emissive: 0xc8c2b4, emissiveIntensity: 0.35, roughness: 0.4
+  });
+  const reflectorMat = new THREE.MeshStandardMaterial({
+    color: 0xffb15a, emissive: 0x8a3d12, emissiveIntensity: 0.4, roughness: 0.45
+  });
+  [-1, 1].forEach(function (s) {
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.04), trim);
+    housing.position.set(s * 0.58, 0.86, -2.01);
+    const rev = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.055, 0.025), reverseMat);
+    rev.position.set(s * 0.22, 0.7, -2.05);
+    const ref = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.045, 0.02), reflectorMat);
+    ref.position.set(s * 0.78, 0.52, -2.03);
+    root.add(housing, rev, ref);
+  });
+  const chmsl = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.045, 0.02), tailMat);
+  chmsl.position.set(0, 1.0, -1.95);
+  root.add(chmsl);
+  [-0.42, 0.42].forEach(function (x) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.1, 0.07), paint);
+    leg.position.set(x, 0.96, -1.8);
+    root.add(leg);
+  });
+  [-0.22, 0, 0.22].forEach(function (x) {
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.07, 0.16), trim);
+    fin.position.set(x, 0.3, -1.96);
+    root.add(fin);
+  });
+
+  // zadní okno: rám, vyhřívání a stěrač
+  const rearWin = new THREE.Group();
+  rearWin.position.set(0, 1.17, -1.15);
+  rearWin.rotation.x = -0.62;
+  const win = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.32), glass);
+  rearWin.add(win);
+  [[0.78, 0.018, 0, 0.155], [0.018, 0.32, -0.37, 0], [0.018, 0.32, 0.37, 0], [0.78, 0.018, 0, -0.155]].forEach(function (b) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(b[0], b[1], 0.01), trim);
+    bar.position.set(b[2], b[3], -0.006);
+    rearWin.add(bar);
+  });
+  for (let i = 0; i < 4; i++) {
+    const heat = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.004, 0.003), wiperMat);
+    heat.position.set(0, -0.08 + i * 0.055, 0.008);
+    rearWin.add(heat);
+  }
+  const rwiper = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.012, 0.008), wiperMat);
+  rwiper.position.set(0.06, -0.14, 0.012);
+  rwiper.rotation.z = 0.35;
+  rearWin.add(rwiper);
+  root.add(rearWin);
+  const shut = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.012, 0.012), lineMat);
+  shut.position.set(0, 0.98, -1.55);
+  root.add(shut);
+
+  // sklo zrcátka
+  [-1, 1].forEach(function (s) {
+    const mg = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.045), dark);
+    mg.position.set(s * 0.955, 1.03, 0.52);
+    mg.rotation.y = s * Math.PI / 2;
+    root.add(mg);
+  });
 
   // kola: pneumatika s oblým bokem, ráfek s pěti paprsky
   const tireGeo = new THREE.LatheGeometry([
@@ -299,7 +370,13 @@ function makeCar(envMap) {
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 10), trim);
     cap.rotation.z = Math.PI / 2;
     cap.position.x = w[0] * 0.105;
-    spin.add(cap);
+    const capFace = new THREE.Mesh(new THREE.CircleGeometry(0.028, 12), paint);
+    capFace.rotation.y = w[0] > 0 ? Math.PI / 2 : -Math.PI / 2;
+    capFace.position.x = w[0] * 0.128;
+    const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.007, 5, 18), new THREE.MeshBasicMaterial({ color: 0xe6e1d6 }));
+    stripe.rotation.y = Math.PI / 2;
+    stripe.position.x = w[0] * 0.07;
+    spin.add(cap, capFace, stripe);
     root.add(pivot);
     wheels.push({ pivot: pivot, spin: spin, front: w[2] });
   });

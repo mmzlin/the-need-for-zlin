@@ -68,9 +68,12 @@ function makeAsphaltTexture() {
     g.fillRect(w * 0.60, 0, w * 0.18, h);
     g.fillStyle = 'rgba(70,70,74,0.35)';
     g.fillRect(w * 0.62, h * 0.4, 46, 30);
-    g.fillStyle = '#e9e5d8';
-    g.fillRect(w * 0.035, 0, 5, h);
-    g.fillRect(w * 0.955 - 5, 0, 5, h);
+    g.fillStyle = '#f6f3ea';
+    g.fillRect(w * 0.02, 0, 8, h);
+    g.fillRect(w - w * 0.02 - 8, 0, 8, h);
+    g.fillStyle = 'rgba(18,16,14,0.55)';
+    g.fillRect(w * 0.02 + 8, 0, 3, h);
+    g.fillRect(w - w * 0.02 - 11, 0, 3, h);
     for (let y = 0; y < h; y += 128) {
       g.fillRect(w * 0.5 - 3, y, 6, 64);
     }

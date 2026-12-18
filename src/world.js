@@ -132,9 +132,10 @@ const HMR = new Float32Array(HM_N * HM_N);
       const k = j * HM_N + i;
       const raw = rawH(-WORLD_HALF + i * HM_CELL, -WORLD_HALF + j * HM_CELL);
       let h = raw;
+      let dRoad = 999;
       if (bestD2[k] < Infinity) {
-        const d = Math.sqrt(bestD2[k]);
-        const t = Math.min(1, Math.max(0, (d - 6) / 9));
+        dRoad = Math.sqrt(bestD2[k]);
+        const t = Math.min(1, Math.max(0, (dRoad - 6) / 9));
         const w = t * t * (3 - 2 * t);
         h = bestY[k] * (1 - w) + raw * w;
       }
@@ -142,7 +143,11 @@ const HMR = new Float32Array(HM_N * HM_N);
       if (dpk < PARK.flatR + PARK.blend) {
         const tp = Math.min(1, Math.max(0, (dpk - PARK.flatR) / PARK.blend));
         const wp = tp * tp * (3 - 2 * tp);
-        h = PARK.level * (1 - wp) + h * wp;
+        const parkH = PARK.level * (1 - wp) + h * wp;
+        // Plošina parku nesmí podkopat krajnici. Do 7 m od osy zůstává výška silnice, pak se terén svažuje do parku.
+        const shelf = Math.min(1, Math.max(0, (dRoad - 7) / 7));
+        const ss = shelf * shelf * (3 - 2 * shelf);
+        h = h * (1 - ss) + parkH * ss;
       }
       HM[k] = h;
       HMR[k] = bestD2[k] < Infinity ? Math.sqrt(bestD2[k]) : 999;
@@ -414,9 +419,164 @@ function buildBlocks(scene, facadeTex, roofMat, panelTex) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     scene.add(mesh);
+    addRoofAndBalconies(mesh, upper, side, W, D, total, floors, floorH, hi, top, bottom);
 
     OBSTACLES.push({ type: 'box', cx: cx, cz: cz, ux: f.tx, uz: f.tz, hw: W / 2, hd: D / 2 });
   }
+  flushBalconies(scene);
+}
+
+// Střechy paneláků mají strojovnu a anténu, baťovské domky komín. Balkony jsou jen u paneláků, nad autem.
+const BALCONY_SLABS = [];
+const BALCONY_RAILS = [];
+const roofConcrete = new THREE.MeshLambertMaterial({ color: 0xc9c3b6 });
+const roofMetal = new THREE.MeshLambertMaterial({ color: 0x5c6166 });
+const chimneyMat = new THREE.MeshLambertMaterial({ color: 0x8d4d3a });
+
+function addRoofAndBalconies(mesh, upper, side, W, D, total, floors, floorH, hi, top, bottom) {
+  if (upper) {
+    const core = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.5, 3.6), roofConcrete);
+    core.position.set(-W * 0.16, total / 2 + 1.25, 0);
+    core.castShadow = true;
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.8, 5), roofMetal);
+    mast.position.set(W * 0.28, total / 2 + 1.4, D * 0.1);
+    mast.castShadow = true;
+    const para = new THREE.Mesh(new THREE.BoxGeometry(W * 0.94, 0.42, 0.14), roofConcrete);
+    para.position.set(0, total / 2 + 0.21, -side * (D / 2 - 0.1));
+    mesh.add(core, mast, para);
+    mesh.updateMatrixWorld(true);
+    const baseY = hi - (top + bottom) / 2;
+    const zSlab = -side * (D / 2 + 0.55);
+    const zRail = -side * (D / 2 + 1.05);
+    for (let lx = -W * 0.34; lx <= W * 0.34; lx += 7.5) {
+      for (let fl = 1; fl < floors; fl++) {
+        const ly = baseY + fl * floorH - 0.15;
+        stampBalcony(mesh, BALCONY_SLABS, lx, ly, zSlab);
+        stampBalcony(mesh, BALCONY_RAILS, lx, ly + 0.38, zRail);
+      }
+    }
+  } else {
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.5, 0.7), chimneyMat);
+    chim.position.set(W * 0.18, total / 2 + 0.75, -D * 0.12);
+    chim.castShadow = true;
+    mesh.add(chim);
+  }
+}
+
+function stampBalcony(mesh, list, lx, ly, lz) {
+  const p = new THREE.Vector3(lx, ly, lz);
+  mesh.localToWorld(p);
+  list.push({ x: p.x, y: p.y, z: p.z, q: mesh.getWorldQuaternion(new THREE.Quaternion()) });
+}
+
+function flushBalconies(scene) {
+  function add(list, sx, sy, sz, mat) {
+    if (!list.length) return;
+    const geo = new THREE.BoxGeometry(sx, sy, sz);
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    const m = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    const sc = new THREE.Vector3(1, 1, 1);
+    list.forEach(function (it, i) {
+      pos.set(it.x, it.y, it.z);
+      m.compose(pos, it.q, sc);
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.needsUpdate = true;
+    scene.add(mesh);
+  }
+  add(BALCONY_SLABS, 2.6, 0.12, 1.15, roofConcrete);
+  add(BALCONY_RAILS, 2.6, 0.55, 0.08, roofMetal);
+}
+
+// Alej podél chodníku: menší listnáče v trávě mezi chodníkem a domy. Kmen má kolizi, koruna ne.
+function buildAvenue(scene, mats) {
+  const rnd = seededRandom(4401);
+  const list = [];
+  const n = ROAD.length;
+  for (let i = 18; i < n - 24; i += 18) {
+    [-1, 1].forEach(function (side) {
+      const f = roadFrame(Math.min(n - 2, i + (side < 0 ? 9 : 0)));
+      const lat = side * (7.35 + rnd() * 0.45);
+      const x = f.x + f.px * lat;
+      const z = f.z + f.pz * lat;
+      const d = roadDistAt(x, z);
+      if (d < 6.3 || d > 10.5 || inPark(x, z, 2) || inBoxes(x, z, 1.8)) return;
+      list.push({ x: x, z: z, y: heightAt(x, z), s: 0.82 + rnd() * 0.22, rot: rnd() * Math.PI, tint: rnd() });
+      OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.16 });
+    });
+  }
+  if (!list.length) return;
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.16, 2.6, 6), mats.bark, list.length);
+  const crowns = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), mats.leaves, list.length);
+  const shrubs = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 5), mats.shrub, list.length);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const pos = new THREE.Vector3();
+  const sc = new THREE.Vector3();
+  const col = new THREE.Color();
+  list.forEach(function (t, idx) {
+    q.setFromAxisAngle(up, t.rot);
+    sc.set(t.s, t.s, t.s);
+    pos.set(t.x, t.y + 1.3 * t.s, t.z);
+    m.compose(pos, q, sc);
+    trunks.setMatrixAt(idx, m);
+    sc.set(1.55 * t.s, 1.25 * t.s, 1.55 * t.s);
+    pos.set(t.x, t.y + 3.15 * t.s, t.z);
+    m.compose(pos, q, sc);
+    crowns.setMatrixAt(idx, m);
+    crowns.setColorAt(idx, col.setHSL(0.26 + t.tint * 0.06, 0.48, 0.32 + t.tint * 0.1));
+    sc.set(0.55 * t.s, 0.32 * t.s, 0.55 * t.s);
+    pos.set(t.x, t.y + 0.22, t.z);
+    m.compose(pos, q, sc);
+    shrubs.setMatrixAt(idx, m);
+    shrubs.setColorAt(idx, col.setHSL(0.28, 0.42, 0.28 + t.tint * 0.08));
+  });
+  [trunks, crowns, shrubs].forEach(function (mesh) {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    scene.add(mesh);
+  });
+}
+
+// Kanály v jízdní stopě. Leží na asfaltu, bez kolize.
+function buildCovers(scene) {
+  const spots = [];
+  for (let i = 24; i < ROAD.length - 24; i += 34) spots.push(i);
+  const geo = new THREE.RingGeometry(0.16, 0.4, 16);
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x2c2e32,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const pos = new THREE.Vector3();
+  const sc = new THREE.Vector3(1, 1, 1);
+  const e = new THREE.Euler(-Math.PI / 2, 0, 0, 'YXZ');
+  spots.forEach(function (i, k) {
+    const f = roadFrame(i);
+    const side = k % 2 ? 1 : -1;
+    pos.set(f.x + f.px * side * 1.15, f.y + 0.215, f.z + f.pz * side * 1.15);
+    e.y = f.yaw;
+    q.setFromEuler(e);
+    m.compose(pos, q, sc);
+    mesh.setMatrixAt(k, m);
+  });
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = false;
+  mesh.instanceMatrix.needsUpdate = true;
+  scene.add(mesh);
 }
 
 // Baťův mrakodrap: obdélníkový štíhlý blok se 16 podlažími, plochou střechou se zelenou terasou
@@ -651,6 +811,8 @@ function buildWorld(scene) {
   scene.add(makeRibbon(-5.6, -3.6, 0.3, mats.pavement, 4));
   buildLandmarks(scene, mats);
   buildBlocks(scene, makeFacadeTexture(), mats.roof, makePanelTexture());
+  buildAvenue(scene, mats);
+  buildCovers(scene);
   buildTower(scene, mats, 140, 345);
   buildCity(scene, mats);
   buildTrees(scene, mats);

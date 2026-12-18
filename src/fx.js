@@ -14,7 +14,7 @@ const Fx = (function () {
   const _v = new THREE.Vector3();
   const skidX = new Float32Array(6);
   const skidZ = new Float32Array(6);
-  let smoke, sparks, skid, skidCursor, exhaustAcc, tireAcc;
+  let smoke, sparks, skid, skidCursor, exhaustAcc, tireAcc, lastGear, lastGas;
   const lastSkid = [
     { x: 0, z: 0, on: false },
     { x: 0, z: 0, on: false }
@@ -159,8 +159,8 @@ const Fx = (function () {
   function writeSkid(slot, x, y, z, yaw, strength) {
     const hx = Math.cos(yaw) * 0.075;
     const hz = -Math.sin(yaw) * 0.075;
-    const fx = Math.sin(yaw) * 0.2;
-    const fz = Math.cos(yaw) * 0.2;
+    const fx = Math.sin(yaw) * 0.32;
+    const fz = Math.cos(yaw) * 0.32;
     const x0 = x - fx, z0 = z - fz, x1 = x + fx, z1 = z + fz;
     skidX[0] = x0 - hx; skidZ[0] = z0 - hz;
     skidX[1] = x0 + hx; skidZ[1] = z0 + hz;
@@ -189,6 +189,8 @@ const Fx = (function () {
     skidCursor = 0;
     exhaustAcc = 0;
     tireAcc = 0;
+    lastGear = 1;
+    lastGas = 0;
     return Fx;
   }
 
@@ -206,9 +208,33 @@ const Fx = (function () {
   function reset() {
     exhaustAcc = 0;
     tireAcc = 0;
+    lastGear = 1;
+    lastGas = 0;
     if (smoke) smoke.clear();
     if (sparks) sparks.clear();
     clearSkids();
+  }
+
+  function popExhaust(car, pose) {
+    if (!sparks || !car) return;
+    for (let e = 0; e < car.exhaust.length; e++) {
+      const p = car.exhaust[e];
+      _v.set(p.x, p.y, p.z);
+      car.root.localToWorld(_v);
+      const back = 2.2;
+      sparks.spawn(
+        _v.x, _v.y, _v.z,
+        -Math.sin(pose.th) * back, 0.35, -Math.cos(pose.th) * back,
+        1, 0.42, 0.12,
+        0.18, 0.14
+      );
+      smoke.spawn(
+        _v.x, _v.y, _v.z,
+        -Math.sin(pose.th) * 1.2, 0.4, -Math.cos(pose.th) * 1.2,
+        0.45, 0.28, 0.16,
+        0.34, 0.4
+      );
+    }
   }
 
   function burst(x, y, z, speed) {
@@ -279,7 +305,7 @@ const Fx = (function () {
           _v.x, _v.y, _v.z,
           fx + (rnd() - 0.5) * 0.35, 0.45 + rnd() * 0.35, fz + (rnd() - 0.5) * 0.35,
           warm, warm * 0.85, warm * 0.7,
-          0.16 + gas * 0.08,
+          0.28 + gas * 0.12,
           0.45 + rnd() * 0.35
         );
       }
@@ -325,13 +351,19 @@ const Fx = (function () {
       for (let w = 0; w < wheels.length; w++) {
         if (wheels[w].front) continue;
         wheels[w].pivot.getWorldPosition(_v);
-        dropSkid(which, _v.x, _v.z, surfaceAt(_v.x, _v.z) + 0.045, pose.th);
+        const travel = veh.speed > 1 ? Math.atan2(veh.vx, veh.vz) : pose.th;
+        dropSkid(which, _v.x, _v.z, surfaceAt(_v.x, _v.z) + 0.045, travel);
         which++;
       }
     } else {
       lastSkid[0].on = false;
       lastSkid[1].on = false;
     }
+
+    if (veh.gear > lastGear && gas && veh.speed > 6) popExhaust(car, pose);
+    else if (lastGas && !gas && veh.rpm > 3400 && veh.speed > 8) popExhaust(car, pose);
+    lastGear = veh.gear || 1;
+    lastGas = gas;
   }
 
   return { create: create, update: update, burst: burst, reset: reset };

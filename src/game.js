@@ -8,6 +8,8 @@
   const el = {
     spd: $('spd'), gear: $('gear'), rev: $('rev'), time: $('time'), cp: $('cp'), cam: $('cam'),
     cluster: $('cluster'), slip: $('slip'), delta: $('delta'), route: $('route'), hitwash: $('hitwash'),
+    surface: $('surface'), guide: $('guide'), guideArrow: $('guideArrow'), guideM: $('guideM'),
+    bend: $('bend'), bendArrow: $('bendArrow'), bendTxt: $('bendTxt'), pace: $('pace'),
     toast: $('toast'), count: $('count'), start: $('start'), done: $('done'), result: $('result'),
     go: $('go'), again: $('again'), touch: $('touch'), boardBtn: $('boardBtn'), boardOv: $('boardOv'),
     sndBtn: $('sndBtn'), sndVal: $('sndVal'), boardClose: $('boardClose'), nameRow: $('nameRow'), nameIn: $('nameIn'), saveBtn: $('saveBtn'), rankLine: $('rankLine'),
@@ -149,6 +151,7 @@
   const CP_N = CHECKPOINTS.filter(function (c) { return !c.finish; }).length;
   let toastTimer = 0, countTimer = 0, missCool = 0;
   let camMode = 0, camYaw = 0, camInitialized = false, shakeTime = 0;
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let trauma = 0, hitstop = 0, fovKick = 0, squash = 1, impactT = 0;
   let shownGear = '1', gearTimer = 0;
   let lastBrake = false;
@@ -642,9 +645,11 @@
     const pitchGround = -Math.atan2((hFL + hFR) / 2 - (hRL + hRR) / 2, 2.6);
     const rollGround = Math.atan2((hFL + hRL) / 2 - (hFR + hRR) / 2, TW * 2);
     const k = 1 - Math.exp(-dt * 16);
-    const pitchT = veh.air > 0.04 ? -Math.atan2(veh.vy, Math.max(6, veh.u)) * 0.8 : pitchGround - veh.ax * 0.002;
+    const dive = Math.max(-0.04, Math.min(0.05, -veh.ax * 0.005));
+    const lean = Math.max(-0.04, Math.min(0.04, veh.ay * 0.006));
+    const pitchT = veh.air > 0.04 ? -Math.atan2(veh.vy, Math.max(6, veh.u)) * 0.8 : pitchGround + dive;
     vis.pitch += (pitchT - vis.pitch) * k;
-    vis.roll += (rollGround + veh.ay * 0.0026 - vis.roll) * k;
+    vis.roll += (rollGround + lean - vis.roll) * k;
 
     // výška karoserie: tlumená pružina (kritické tlumení ~ 0,85), po teleportu se přichytí
     const target = (hFL + hFR + hRL + hRR) / 4 + 0.015 - RIDE_DROP;
@@ -744,6 +749,8 @@
       impactT = Math.max(0, impactT - dt * 2.4);
       el.hitwash.style.opacity = String(impactT);
     } else if (el.hitwash.style.opacity !== '0') el.hitwash.style.opacity = '0';
+    const pace = (!reduceMotion && started && !finished) ? Math.max(0, Math.min(1, (veh.speed - 12) / 18)) : 0;
+    el.pace.style.opacity = pace > 0.02 ? pace.toFixed(3) : '0';
     camera.updateProjectionMatrix();
     sun.position.set(px + SUN_DIR.x * 200, SUN_DIR.y * 200, pz + SUN_DIR.z * 200);
     sun.target.position.set(px, 0, pz);
@@ -770,6 +777,54 @@
     el.slip.style.transform = 'scaleX(' + slipN + ')';
     el.cluster.classList.toggle('sliding', slipN > 0.42);
     if (ROAD.length > 1) el.route.style.width = Math.max(0, Math.min(100, hintIdx / (ROAD.length - 1) * 100)) + '%';
+    const gate = CHECKPOINTS[passed];
+    const lateral = roadDistAt(pose.x, pose.z);
+    const offRoad = lateral > 6.2;
+    const shoulder = lateral > 3.7 && !offRoad;
+    const live = started && !finished;
+    el.cluster.classList.toggle('offroad', offRoad && live);
+    el.cluster.classList.toggle('shoulder', shoulder && live);
+    el.surface.hidden = !(live && (offRoad || shoulder));
+    el.surface.textContent = offRoad ? 'Mimo silnici' : 'Krajnice';
+    el.surface.classList.toggle('deep', offRoad);
+    if (live && (gate || offRoad || shoulder)) {
+      let gx, gz;
+      if (offRoad || shoulder) {
+        const j = Math.min(ROAD.length - 1, hintIdx + 12);
+        gx = ROAD[j].x;
+        gz = ROAD[j].z;
+      } else {
+        gx = gate.x;
+        gz = gate.z;
+      }
+      const dx = gx - pose.x;
+      const dz = gz - pose.z;
+      const dist = Math.hypot(dx, dz);
+      let rel = Math.atan2(dx, dz) - pose.th;
+      rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+      el.guideArrow.style.transform = 'rotate(' + (rel * 180 / Math.PI) + 'deg)';
+      el.guideM.textContent = (dist < 10 ? dist.toFixed(0) : String(Math.round(dist))) + ' m';
+      el.guide.hidden = false;
+    } else el.guide.hidden = true;
+    let bendAng = 0;
+    let bendAt = 0;
+    if (racing && !finished) {
+      for (let s = 10; s <= 34; s += 4) {
+        const i = hintIdx + s;
+        if (i < 8 || i > ROAD.length - 8) continue;
+        const a = roadFrame(i - 8);
+        const b = roadFrame(i + 8);
+        const ang = Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz);
+        if (Math.abs(ang) > Math.abs(bendAng)) { bendAng = ang; bendAt = s; }
+      }
+    }
+    if (Math.abs(bendAng) > 0.5) {
+      const left = bendAng > 0;
+      el.bendArrow.style.transform = 'rotate(' + (left ? -90 : 90) + 'deg)';
+      el.bendTxt.textContent = veh.speed > 16 && bendAt < 22 ? 'Brzdi' : (left ? 'Vlevo' : 'Vpravo');
+      el.bend.classList.toggle('hard', Math.abs(bendAng) > 0.85 || (veh.speed > 16 && bendAt < 22));
+      el.bend.hidden = false;
+    } else el.bend.hidden = true;
     el.rev.style.width = Math.min(100, Math.max(0, (veh.rpm - 900) / (Physics.SPEC.redline - 900) * 100)) + '%';
     el.rev.classList.toggle('hot', veh.rpm > 6200);
     el.time.textContent = formatTime(simT);
@@ -861,7 +916,8 @@
       }
     } else if (finished) {
       // po dojezdu auto dobrzdí samo
-      Physics.step(veh, { left: false, right: false, gas: false, brake: true, hand: false }, Math.min(dt, 0.02), ENV);
+      Physics.step(veh, { left: false, right: false, gas: false, brake: veh.u > 0.8, hand: false, axis: 0 }, Math.min(dt, 0.02), ENV);
+      if (veh.speed < 1.2) { veh.vx *= 0.8; veh.vz *= 0.8; }
       Physics.collide(veh, OBSTACLES, null);
       prev.x = veh.x; prev.z = veh.z; prev.th = veh.th;
     }
@@ -869,7 +925,11 @@
     updateVisuals(dt);
     Fx.update(dt, carModel, veh, inp, pose, surfaceAt, roadDistAt(pose.x, pose.z) < 5.6, started && !finished);
     updateLamps(dt);
-    if (started && !finished) Sound.update(veh, inp, dt, roadDistAt(veh.x, veh.z) < 5.6); else Sound.silence();
+    if (started && !finished) {
+      const lateral = roadDistAt(veh.x, veh.z);
+      const edge = lateral <= 3.6 ? 0 : lateral >= 6.4 ? 1 : (lateral - 3.6) / 2.8;
+      Sound.update(veh, inp, dt, lateral < 5.6, edge);
+    } else Sound.silence();
     updateCamera(dt);
     updateHud(dt);
     adaptQuality(frameMs);

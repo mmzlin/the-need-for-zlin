@@ -26,7 +26,7 @@ function hitLamp(o, speed) {
 
 function buildLamps(scene) {
   const pole = new THREE.MeshPhongMaterial({ color: 0x6c7075, shininess: 30 });
-  const headMat = new THREE.MeshLambertMaterial({ color: 0xfff0c8, emissive: 0x7a6630 });
+  const headMat = new THREE.MeshLambertMaterial({ color: 0xe4d2a4, emissive: 0x3d3214 });
   const housing = new THREE.MeshPhongMaterial({ color: 0x4a4d52, shininess: 40 });
   const n = ROAD.length;
   for (let i = 10; i < n - 10; i += 34) {
@@ -185,4 +185,82 @@ function buildStreetFurniture(scene, mats) {
 
   buildBusStop(scene, 96, 'Okružní');
   buildBusStop(scene, 592, 'Dlouhá');
+  buildBrakeBars(scene);
+  buildApexKerbs(scene);
+}
+
+// Příčné pruhy před ostrou zatáčkou. Říkají, kde sundat nohu z plynu, dřív než je vrchol zatáčky v záběru.
+function buildBrakeBars(scene) {
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xff5a3c,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4
+  });
+  const n = ROAD.length;
+  function bend(i) {
+    const a = roadFrame(Math.max(2, i - 14));
+    const b = roadFrame(Math.min(n - 3, i + 14));
+    return Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz);
+  }
+  let last = -100;
+  for (let i = 50; i < n - 50; i += 6) {
+    const a = Math.abs(bend(i));
+    if (a < 0.62) continue;
+    if (a < Math.abs(bend(i - 12)) || a < Math.abs(bend(i + 12))) continue;
+    if (i - last < 46) continue;
+    last = i;
+    const at = Math.max(8, i - 20);
+    for (let k = 0; k < 3; k++) {
+      const mesh = makeRibbonRange(at + k * 6, at + k * 6 + 4, -2.7, 2.7, 0.27, mat, 1);
+      mesh.receiveShadow = false;
+      mesh.castShadow = false;
+      mesh.renderOrder = 3;
+      scene.add(mesh);
+    }
+  }
+}
+
+// Červeno-bílé krajnice v ostré zatáčce, na vnitřní straně. Leží na asfaltu, bez kolize.
+function buildApexKerbs(scene) {
+  const red = new THREE.MeshBasicMaterial({
+    color: 0xe23b2b,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -6
+  });
+  const white = new THREE.MeshBasicMaterial({
+    color: 0xf4f1ea,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -6
+  });
+  const n = ROAD.length;
+  function bend(i) {
+    const a = roadFrame(Math.max(2, i - 14));
+    const b = roadFrame(Math.min(n - 3, i + 14));
+    return Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz);
+  }
+  let last = -100;
+  for (let i = 50; i < n - 50; i += 6) {
+    const a = Math.abs(bend(i));
+    if (a < 0.62) continue;
+    if (a < Math.abs(bend(i - 12)) || a < Math.abs(bend(i + 12))) continue;
+    if (i - last < 46) continue;
+    last = i;
+    const left = bend(i) > 0;
+    const h0 = left ? -3.32 : 2.5;
+    const h1 = left ? -2.5 : 3.32;
+    const at = Math.max(8, i - 2);
+    for (let k = 0; k < 8; k++) {
+      const mesh = makeRibbonRange(at + k * 2, at + k * 2 + 1, h0, h1, 0.23, k % 2 ? white : red, 1);
+      mesh.receiveShadow = false;
+      mesh.castShadow = false;
+      mesh.renderOrder = 3;
+      scene.add(mesh);
+    }
+  }
 }
