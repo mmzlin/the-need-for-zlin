@@ -4,6 +4,6 @@
 window.ZLIN_CONFIG = {
   api: 'https://eaedjaoybhuzoimqzdlx.supabase.co/rest/v1',
   anon: 'sb_publishable_sZlV7a-CsLkwYbMPdO2t9w_8DxbdMPh',
-  publisher: '',
-  contact: ''
+  publisher: 'mmzlin',
+  contact: 'mmzlin@seznam.cz'
 };
