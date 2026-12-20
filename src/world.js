@@ -244,42 +244,7 @@ function inBoxes(x, z, margin) {
 
 // Pás podél silnice. hA a hB jsou odsazení od osy, yOff je výška nad terénem.
 function makeRibbon(hA, hB, yOff, material, uvScale) {
-  const n = ROAD.length;
-  const pos = new Float32Array(n * 2 * 3);
-  const uv = new Float32Array(n * 2 * 2);
-  let dist = 0;
-  for (let i = 0; i < n; i++) {
-    const r = ROAD[i];
-    const a = ROAD[Math.max(0, i - 1)];
-    const b = ROAD[Math.min(n - 1, i + 1)];
-    let tx = b.x - a.x;
-    let tz = b.z - a.z;
-    const L = Math.hypot(tx, tz) || 1;
-    tx /= L;
-    tz /= L;
-    const px = -tz;
-    const pz = tx;
-    if (i > 0) dist += Math.hypot(r.x - ROAD[i - 1].x, r.z - ROAD[i - 1].z);
-    const y = r.y + yOff;
-    pos.set([r.x + px * hA, y, r.z + pz * hA, r.x + px * hB, y, r.z + pz * hB], i * 6);
-    uv.set([0, dist / uvScale, 1, dist / uvScale], i * 4);
-  }
-  const idx = [];
-  for (let i = 0; i < n - 1; i++) {
-    const a = 2 * i;
-    const b = 2 * i + 1;
-    const c = 2 * i + 2;
-    const d = 2 * i + 3;
-    idx.push(a, c, b, b, c, d);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.receiveShadow = true;
-  return mesh;
+  return makeRibbonRange(0, ROAD.length - 1, hA, hB, yOff, material, uvScale);
 }
 
 // Úsek pásu podél silnice mezi vzorky i0 a i1 (přechody, značení). Souřadnice v: vzdálenost od i0 dělená vScale.
@@ -329,6 +294,29 @@ function roadFrame(i) {
   tz /= L;
   // (px, pz) je pravá strana ve směru jízdy
   return { x: ROAD[i].x, y: ROAD[i].y, z: ROAD[i].z, tx: tx, tz: tz, px: -tz, pz: tx, yaw: Math.atan2(tx, tz) };
+}
+
+// Úhel mezi směry silnice ve dvou vzorcích, kladný = doleva.
+function roadTurn(i0, i1) {
+  const a = roadFrame(i0);
+  const b = roadFrame(i1);
+  return Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz);
+}
+
+// Vrcholy ostrých zatáček. Podle nich stojí svodidla, brzdné pruhy i krajnice.
+function sharpBends() {
+  const n = ROAD.length;
+  const bend = function (i) { return roadTurn(Math.max(2, i - 14), Math.min(n - 3, i + 14)); };
+  const out = [];
+  let last = -100;
+  for (let i = 50; i < n - 50; i += 6) {
+    const angle = bend(i);
+    const size = Math.abs(angle);
+    if (size < 0.62 || size < Math.abs(bend(i - 12)) || size < Math.abs(bend(i + 12)) || i - last < 46) continue;
+    last = i;
+    out.push({ i: i, angle: angle });
+  }
+  return out;
 }
 
 function smoothBand(a, b, x) {
@@ -916,7 +904,7 @@ function buildTrees(scene, mats) {
   list.forEach(function (t, idx) {
     q.setFromAxisAngle(up, t.rot);
     sc.set(t.s, t.s * (t.conifer ? 1.15 : 1), t.s);
-    pos.set(t.x, t.y + (t.conifer ? 1.85 : 1.85) * t.s, t.z);
+    pos.set(t.x, t.y + 1.85 * t.s, t.z);
     m.compose(pos, q, sc);
     trunks.setMatrixAt(idx, m);
     sc.set(t.s, t.s, t.s);
@@ -1010,7 +998,7 @@ function buildShrubs(scene, mats) {
   scene.add(mesh);
 }
 
-// Okolí trati: živé ploty, lavičky a nízký plot na vnější straně ostrých zatáček.
+// Trs trávy ze tří zkřížených plošek.
 function makeGrassClump() {
   const pos = [];
   const idx = [];
@@ -1031,6 +1019,7 @@ function makeGrassClump() {
   return geo;
 }
 
+// Okolí trati: živé ploty, lavičky a nízký plot na vnější straně ostrých zatáček.
 function buildRoadside(scene, mats) {
   const rnd = seededRandom(2601);
   const hedges = [];
@@ -1188,19 +1177,9 @@ function buildRoadside(scene, mats) {
   }
 
   const railMat = new THREE.MeshLambertMaterial({ color: 0xb7b1a4 });
-  function bend(i) {
-    const a = roadFrame(Math.max(2, i - 14));
-    const b = roadFrame(Math.min(n - 3, i + 14));
-    return Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz);
-  }
-  let last = -100;
-  for (let i = 50; i < n - 50; i += 6) {
-    const a = Math.abs(bend(i));
-    if (a < 0.62) continue;
-    if (a < Math.abs(bend(i - 12)) || a < Math.abs(bend(i + 12))) continue;
-    if (i - last < 46) continue;
-    last = i;
-    const outside = bend(i) > 0 ? 1 : -1;
+  sharpBends().forEach(function (turn) {
+    const i = turn.i;
+    const outside = turn.angle > 0 ? 1 : -1;
     for (let k = -8; k <= 10; k += 2) {
       const f = roadFrame(Math.max(4, Math.min(n - 5, i + k)));
       const x = f.x + f.px * outside * 6.15;
@@ -1222,7 +1201,7 @@ function buildRoadside(scene, mats) {
       rail.rotation.y = Math.atan2(x1 - x0, z1 - z0);
       scene.add(rail);
     }
-  }
+  });
 }
 
 // Vzdálené kopce v kruhu kolem města, zakrývají okraj světa.
@@ -1321,10 +1300,12 @@ function buildWorld(scene) {
   buildCity(scene, mats);
   buildTrees(scene, mats);
   buildShrubs(scene, mats);
-  buildStreetFurniture(scene, mats);
+  buildStreetFurniture(scene);
   buildRoadside(scene, mats);
   buildGates(scene);
   buildHorizon(scene, mats.horizon);
   buildClouds(scene, mats.cloud);
-  return buildStartGantry(scene);
+  const start = buildStartGantry(scene);
+  batchStatic(scene);
+  return start;
 }

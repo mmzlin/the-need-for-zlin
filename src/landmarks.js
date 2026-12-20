@@ -52,7 +52,7 @@ function buildPark(scene, mats) {
   ring.receiveShadow = true;
   scene.add(ring);
 
-  PARK.ponds.forEach(function (p, pi) {
+  PARK.ponds.forEach(function (p) {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(p.r, 48), water);
     disc.rotation.x = -Math.PI / 2;
     disc.position.set(p.x, lvl + 0.18, p.z);
@@ -238,9 +238,9 @@ function buildPark(scene, mats) {
   OBSTACLES.push({ type: 'circle', x: gx, z: gz, r: 0.14 });
 
   // břízy a javory v parku
-  const birchMat = (mats && mats.birch) || new THREE.MeshLambertMaterial({ map: makeBirchTexture() });
-  const leafMat = (mats && mats.leaves) || new THREE.MeshLambertMaterial({ map: makeLeafTexture(96) });
-  const barkMat = (mats && mats.bark) || new THREE.MeshLambertMaterial({ map: makeBarkTexture() });
+  const birchMat = mats.birch;
+  const leafMat = mats.leaves;
+  const barkMat = mats.bark;
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.1, 0.18, 5.4, 10), birchMat, 26);
   const roots = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.24, 0.34, 0.24, 8), barkMat, 26);
   const branches = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.07, 1, 6), barkMat, 78);
@@ -360,7 +360,7 @@ function buildHobbitHouses(scene) {
 }
 
 // Baťovy továrny (železobetonový skelet 6,15 m s cihlovou výplní) a komín, řada Baťových domků.
-function buildBataDistrict(scene, mats) {
+function buildBataDistrict(scene) {
   const factoryWall = new THREE.MeshLambertMaterial({ map: makeBataFactoryTexture() });
   const roofDark = new THREE.MeshLambertMaterial({ color: 0x5d5650 });
   [628, 664, 698].forEach(function (idx, k) {
@@ -368,7 +368,7 @@ function buildBataDistrict(scene, mats) {
     const W = 6.15 * (k === 1 ? 6 : 5);
     const D = 6.15 * 2;
     const floors = k === 1 ? 5 : 4;
-    const built = addTexturedBox(scene, f.x + f.px * 34, f.z + f.pz * 34, f.tx, f.tz, W, D, floors * 4.2, factoryWall, roofDark, 6.15, 4.2);
+    addTexturedBox(scene, f.x + f.px * 34, f.z + f.pz * 34, f.tx, f.tz, W, D, floors * 4.2, factoryWall, roofDark, 6.15, 4.2);
     const face = 34 - D / 2 - 0.08;
     const dx = f.x + f.px * face;
     const dz = f.z + f.pz * face;
@@ -408,7 +408,6 @@ function buildBataDistrict(scene, mats) {
         scene.add(crate2);
       }
     });
-    built.mesh.userData.dock = true;
   });
   // potrubí mezi továrnami a vodojem u komína
   const pipeMat = new THREE.MeshLambertMaterial({ color: 0x6d675f });
@@ -453,7 +452,6 @@ function buildBataDistrict(scene, mats) {
 
   // Baťovy domky: dvoupodlažní cihlové kostky s plochou střechou
   const houseWall = new THREE.MeshLambertMaterial({ map: makeBataHouseTexture() });
-  const rnd = seededRandom(1936);
   for (let k = 0; k < 8; k++) {
     const idx = 584 + k * 12;
     const f = roadFrame(idx);
@@ -474,7 +472,7 @@ function buildBataDistrict(scene, mats) {
 }
 
 function buildLandmarks(scene, mats) {
-  buildBataDistrict(scene, mats);
+  buildBataDistrict(scene);
   buildHobbitHouses(scene);
   buildPark(scene, mats);
 }

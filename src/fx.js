@@ -20,22 +20,6 @@ const Fx = (function () {
     { x: 0, z: 0, on: false }
   ];
 
-  function makeCloud() {
-    const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 64;
-    const g = c.getContext('2d');
-    const grd = g.createRadialGradient(32, 32, 2, 32, 32, 30);
-    grd.addColorStop(0, 'rgba(255,255,255,0.9)');
-    grd.addColorStop(0.45, 'rgba(255,255,255,0.35)');
-    grd.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grd;
-    g.fillRect(0, 0, 64, 64);
-    const tex = new THREE.CanvasTexture(c);
-    tex.needsUpdate = true;
-    return tex;
-  }
-
   function makeSystem(count, blending, gravity) {
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);

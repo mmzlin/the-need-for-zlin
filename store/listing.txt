@@ -8,11 +8,11 @@ Sjezd z Okružní po Jižních svazích do centra Zlína. Semafor, brány a čas
 --- Play, celý popis ---
 the need for zlin je časovka autem z ulice Okružní serpentinami po Jižních svazích do centra Zlína.
 
-Start řídí semafor. Projeďte pěti kontrolními branami až k cíli u Baťova mrakodrapu. Mimo silnici auto zpomalí. Lampy a sloupy jsou pevné. Po dojezdu můžete zapsat přezdívku do tabulky časů v tomto zařízení.
+Start řídí semafor. Projeďte pěti kontrolními branami až k cíli u Baťova mrakodrapu. Mimo silnici auto zpomalí. Lampy a sloupy jsou pevné. Po dojezdu můžete zapsat přezdívku do tabulky časů, kterou sdílejí všichni hráči.
 
 Na telefonu jsou tlačítka, nebo řízení náklonem. Na počítači šipky nebo W A S D, ruční brzda a tři pohledy kamery.
 
-Hra běží v zařízení. Účet, reklama ani připojení nejsou potřeba. Mapa je stylizovaná a není to navigace po skutečném Zlíně.
+Jet se dá i bez připojení, síť potřebuje jen sdílená tabulka. Hra nemá účet ani reklamu. Mapa je stylizovaná a není to navigace po skutečném Zlíně.
 
 Jedna etapa. Zdarma.
 
@@ -20,7 +20,7 @@ Jedna etapa. Zdarma.
 Závod po Jižních svazích
 
 --- App Store, propagační text (limit 170) ---
-Sjeďte z ulice Okružní serpentinami po Jižních svazích až k Baťovu mrakodrapu. Semafor, pět bran, cíl a váš čas. Hra běží v telefonu, bez účtu a bez sítě.
+Sjeďte z ulice Okružní serpentinami po Jižních svazích až k Baťovu mrakodrapu. Semafor, pět bran, cíl a váš čas v tabulce všech hráčů. Bez účtu a bez reklam.
 
 --- App Store, klíčová slova (limit 100, čárka bez mezery, bez slov z názvu) ---
 závod,jízda,auto,časomíra,brána,jižní,svahy,baťa,arcade,driving
@@ -28,11 +28,11 @@ závod,jízda,auto,časomíra,brána,jižní,svahy,baťa,arcade,driving
 --- App Store, popis ---
 the need for zlin je časovka autem z ulice Okružní serpentinami po Jižních svazích do centra Zlína.
 
-Start řídí semafor. Projeďte pěti kontrolními branami až k cíli u Baťova mrakodrapu. Mimo silnici auto zpomalí. Lampy a sloupy jsou pevné. Po dojezdu můžete zapsat přezdívku do tabulky časů v tomto zařízení.
+Start řídí semafor. Projeďte pěti kontrolními branami až k cíli u Baťova mrakodrapu. Mimo silnici auto zpomalí. Lampy a sloupy jsou pevné. Po dojezdu můžete zapsat přezdívku do tabulky časů, kterou sdílejí všichni hráči.
 
 Na telefonu jsou tlačítka, nebo řízení náklonem. Na počítači šipky nebo W A S D, ruční brzda a tři pohledy kamery.
 
-Hra běží v zařízení. Účet, reklama ani připojení nejsou potřeba. Mapa je stylizovaná a není to navigace po skutečném Zlíně.
+Jet se dá i bez připojení, síť potřebuje jen sdílená tabulka. Hra nemá účet ani reklamu. Mapa je stylizovaná a není to navigace po skutečném Zlíně.
 
 Jedna etapa. Zdarma.
 
@@ -42,11 +42,11 @@ From Okružní down Jižní Svahy into Zlín. Lights, gates, your time.
 --- English, full description (Play and App Store) ---
 the need for zlin is a time trial from Okružní street, down the bends of Jižní Svahy, into the centre of Zlín.
 
-A traffic light starts the run. Drive through five checkpoint gates to the finish at the Baťa skyscraper. Grass slows the car. Lamps and poles are solid. At the finish you can save a nickname on this device.
+A traffic light starts the run. Drive through five checkpoint gates to the finish at the Baťa skyscraper. Grass slows the car. Lamps and poles are solid. At the finish you can save a nickname and your time to a leaderboard shared by all players.
 
 Phone controls are buttons or tilt. On a computer, use the arrows or W A S D, a handbrake, and three cameras.
 
-The game runs on the device. No account, no ads, no connection. The city is stylised. It is not a navigation map of the real Zlín. The interface is in Czech.
+You can drive offline; only the shared leaderboard needs a connection. No account, no ads. The city is stylised. It is not a navigation map of the real Zlín. The interface is in Czech.
 
 One stage. Free.
 
@@ -54,7 +54,7 @@ One stage. Free.
 A drive through Zlín
 
 --- English, promotional text (limit 170) ---
-From Okružní down Jižní Svahy to the Baťa skyscraper. Five gates, the finish, and your time, on the device, no account. The interface is in Czech.
+From Okružní down Jižní Svahy to the Baťa skyscraper. Five gates, the finish, and your time on a shared leaderboard, no account. The interface is in Czech.
 
 --- English keywords (limit 100) ---
 race,drive,car,timetrial,bata,arcade,city,course,hills

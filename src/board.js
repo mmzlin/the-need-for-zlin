@@ -45,13 +45,9 @@ const Board = (function () {
 
   function remoteMode() { return !!api; }
 
-  function stopPoll() {
-    if (poll) { clearInterval(poll); poll = 0; }
-  }
-
   function startPoll() {
     if (!api || poll) return;
-    poll = setInterval(sync, POLL_MS);
+    poll = setInterval(function () { if (!document.hidden) sync(); }, POLL_MS);
     window.addEventListener('online', sync);
   }
 

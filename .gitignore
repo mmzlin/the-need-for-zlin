@@ -1,5 +1,4 @@
 node_modules/
-.joined.js
 data/*.json
 *.keystore
 *.jks
@@ -15,6 +14,7 @@ ios/DerivedData/
 .DS_Store
 *.log
 .cursor/
+.claude/
 .supabase-db-password
 .supabase/
 supabase/

@@ -52,12 +52,11 @@ const Physics = (function () {
     const brakeN = inp.brake && vf > 0.3 ? 1 : 0;
 
     // podélná dynamika
-    let a = 0;
+    let a;
     if (grounded) {
       a = -G * slope;
-      let aEng = 0;
       if (gas) {
-        aEng = 6.2 * (1 - Math.pow(Math.min(1, Math.max(0, vf) / vmax), 2.2)) + 2.4 * Math.max(0, 1 - vf / 9);
+        let aEng = 6.2 * (1 - Math.pow(Math.min(1, Math.max(0, vf) / vmax), 2.2)) + 2.4 * Math.max(0, 1 - vf / 9);
         const aTrac = 1.05 * G * (0.55 + 0.05 * clamp(aEng / G, 0, 1)) * (1 - 0.45 * off) * (1 - 0.25 * clamp(Math.abs(v.vl) / 4, 0, 1));
         if (aEng > aTrac) { v.wspin += (clamp((aEng - aTrac) / 3, 0, 1) - v.wspin) * Math.min(1, dt * 10); aEng = aTrac * 0.95; }
         else v.wspin += (0 - v.wspin) * Math.min(1, dt * 6);
@@ -69,7 +68,7 @@ const Physics = (function () {
       a -= 0.0013 * vf * Math.abs(vf);
       if (Math.abs(vf) > 0.01) a -= (0.12 + 1.0 * off) * Math.sign(vf);
     } else {
-      a -= 0.0013 * vf * Math.abs(vf);
+      a = -0.0013 * vf * Math.abs(vf);
       v.wspin += (0 - v.wspin) * Math.min(1, dt * 6);
     }
     let vfNew = Math.min(33.33, Math.max(-11, vf + a * dt));

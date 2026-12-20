@@ -1,0 +1,53 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+const { ROOT } = require('./helpers');
+
+const PORT = 18000 + process.pid % 1000;
+const BASE = 'http://127.0.0.1:' + PORT;
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zlin-'));
+let proc;
+
+function raw(p) {
+  return new Promise(function (resolve, reject) {
+    http.get({ port: PORT, host: '127.0.0.1', path: p }, function (r) { r.resume(); resolve(r.statusCode); }).on('error', reject);
+  });
+}
+function post(body, ip) {
+  return fetch(BASE + '/api/times', { method: 'POST', body: body, headers: { 'X-Forwarded-For': ip } });
+}
+
+test.before(async function () {
+  proc = spawn(process.execPath, [path.join(ROOT, 'server/server.js')], {
+    env: Object.assign({}, process.env, { PORT: String(PORT), DATA_FILE: path.join(dir, 'times.json'), ADMIN_TOKEN: 'test' })
+  });
+  await new Promise(function (resolve, reject) { proc.stdout.once('data', resolve); proc.once('exit', reject); });
+});
+test.after(function () { proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+test('vadná adresa server neshodí a ven ze složky se nedostane', async function () {
+  assert.strictEqual(await raw('/%'), 400);
+  assert.strictEqual(await raw('/..%2fpackage.json'), 404);
+  assert.strictEqual(await raw('/'), 200);
+});
+
+test('zápis hlídá meze, četnost a pořadí', async function () {
+  assert.strictEqual((await post('{"name":"A","ms":5}', '1.1.1.1')).status, 400);
+  assert.strictEqual((await post('nesmysl', '1.1.1.2')).status, 400);
+  assert.strictEqual((await post('{"name":"B","ms":50}', '1.1.1.3')).status, 200);
+  assert.strictEqual((await post('{"name":"B","ms":51}', '1.1.1.3')).status, 429);
+  assert.strictEqual((await post('{"name":"C","ms":40}', '1.1.1.4')).status, 200);
+  const rows = await (await fetch(BASE + '/api/times')).json();
+  assert.deepStrictEqual(rows.map(function (r) { return r.name; }), ['C', 'B']);
+});
+
+test('mazat jde jen se správným heslem', async function () {
+  const del = function (token) { return fetch(BASE + '/api/times', { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } }); };
+  assert.strictEqual((await del('spat')).status, 403);
+  assert.strictEqual((await del('test')).status, 200);
+  assert.deepStrictEqual(await (await fetch(BASE + '/api/times')).json(), []);
+});

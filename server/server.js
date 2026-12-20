@@ -16,7 +16,7 @@ const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, '..', 'data', 't
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 const MIN_SECONDS = Number(process.env.MIN_SECONDS) || 20;
 const TOP = 50;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg' };
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,POST,DELETE,OPTIONS',
@@ -38,6 +38,7 @@ function persist() {
   fs.writeFileSync(tmp, JSON.stringify(rows));
   fs.renameSync(tmp, DATA_FILE);
 }
+const POST_GAP_MS = 8000;
 const lastPost = new Map();
 
 function send(res, code, body, headers) {
@@ -64,7 +65,8 @@ async function api(req, res) {
   if (req.method === 'POST') {
     const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
     const now = Date.now();
-    if (now - (lastPost.get(ip) || 0) < 8000) return sendApi(res, 429, { error: 'moc rychle' });
+    if (lastPost.size > 1000) lastPost.forEach(function (t, key) { if (now - t >= POST_GAP_MS) lastPost.delete(key); });
+    if (now - (lastPost.get(ip) || 0) < POST_GAP_MS) return sendApi(res, 429, { error: 'moc rychle' });
     lastPost.set(ip, now);
     let data;
     try { data = JSON.parse(await readBody(req)); } catch { return sendApi(res, 400, { error: 'chybný požadavek' }); }
@@ -89,7 +91,8 @@ async function api(req, res) {
 }
 
 http.createServer(function (req, res) {
-  const url = decodeURIComponent((req.url || '/').split('?')[0]);
+  let url;
+  try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch { return send(res, 400, { error: 'chybná adresa' }); }
   if (url === '/api/times') {
     if (req.method === 'OPTIONS') return sendApi(res, 204, '');
     return api(req, res).catch(function () { sendApi(res, 500, { error: 'chyba serveru' }); });

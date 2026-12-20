@@ -6,6 +6,9 @@
   "scripts": {
     "start": "node server/server.js",
     "build": "node build.js src",
+    "test": "node --test test/*.test.js",
+    "release:check": "node scripts/release-check.js",
+    "publish:pages": "bash scripts/publish-pages.sh",
     "icons": "bash scripts/render-brand.sh",
     "native:add": "npx cap add android && npx cap add ios",
     "native:prepare": "node scripts/prepare-native.js",
@@ -24,6 +27,7 @@
     "@capacitor/status-bar": "8.0.4"
   },
   "devDependencies": {
-    "@capacitor/cli": "8.6.3"
+    "@capacitor/cli": "8.6.3",
+    "esbuild": "0.28.2"
   }
 }

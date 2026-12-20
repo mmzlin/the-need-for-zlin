@@ -1,5 +1,5 @@
 // Mezipaměť pro prohlížeč: nejdřív síť, při výpadku poslední uložená verze. Obchody ji nepoužívají, hra je v balíčku.
-var CACHE = 'nfz-2026-12-15-v92';
+var CACHE = 'nfz-db79c4235359';   // doplní build.js
 var ASSETS = [
   './',
   './index.html',
@@ -20,7 +20,8 @@ var ASSETS = [
 
 self.addEventListener('install', function (event) {
   event.waitUntil(caches.open(CACHE).then(function (cache) {
-    return cache.addAll(ASSETS);
+    // mimo mezipaměť prohlížeče, ať se neuloží stará verze
+    return cache.addAll(ASSETS.map(function (url) { return new Request(url, { cache: 'reload' }); }));
   }).then(function () { return self.skipWaiting(); }));
 });
 
@@ -43,7 +44,8 @@ self.addEventListener('fetch', function (event) {
     }
     return res;
   }).catch(function () {
-    return caches.match(req).then(function (hit) {
+    // skripty mají v adrese ?v=, v mezipaměti leží bez něj
+    return caches.match(req, { ignoreSearch: true }).then(function (hit) {
       if (hit) return hit;
       if (req.mode === 'navigate') return caches.match('./index.html');
       return Promise.reject(new Error('offline'));

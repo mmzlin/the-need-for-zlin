@@ -22,7 +22,7 @@ Identifikátor aplikace je `cz.needforzlin.game`. Po prvním odeslání do obcho
 
 1. V `public/config.js` vyplňte `publisher` (jméno a adresa) a `contact` (e-mail). Stránky Soukromí a Podpora je samy vypíšou. Bez toho je do obchodu nedávejte.
 2. Veřejný web i aplikace berou sdílenou tabulku z `site/config.js` (build ji zkopíruje do `public/config.js`). Pole `anon` je veřejný klíč; mazání drží pravidla na serveru. `publisher` a `contact` doplňte před obchodem.
-3. `npm run build` a teprve potom nahrávejte `public/` nebo balíte aplikaci.
+3. `npm run release:check` sestaví hru, pustí testy a vypíše, co ještě chybí. Teprve potom nahrávejte `public/` nebo balte aplikaci.
 4. Název je označení hry, ne zapsaná ochranná známka. Než půjdou ven placené kampaně, projděte si kolizi se známými závodními značkami. Do textu v obchodě tu cizí značku nepište.
 
 Texty k vložení do konzolí jsou v `store/listing.txt`. Obrázky: `assets/icon-only.png` (1024), `assets/feature-graphic.png` (1024×500), `assets/splash.png` (2732). Ikony do webu jsou v `assets/web/` a build je kopíruje do `public/`. Znovu: `npm run icons` (potřebuje ImageMagick).
@@ -36,6 +36,14 @@ npm start
 Hra je na `http://localhost:8080`. Na veřejný web nahrajte obsah `public/` (Netlify, Cloudflare Pages nebo jiný https). Prohlížeč ji nabídne k instalaci, když má manifest s ikonou 192 a 512 a běží na https. Ikona je v manifestu schválně jako PNG, samotné SVG Chrome na Androidu nestačí.
 
 `public/config.js` míří na jednu sdílenou tabulku (Supabase, Frankfurt). Telefon, počítač i GitHub Pages vidí stejných padesát časů. Bez sítě hra jede dál, zápis do tabulky počká na spojení.
+
+### Vydání na GitHub Pages
+
+```
+npm run publish:pages
+```
+
+Skript projde kontrolou výš, ukáže změny proti webu a nahraje `public/` na větev `gh-pages`, až když napíšete „ano“. Verzi není potřeba zvyšovat ručně: build ji počítá z obsahu a zapisuje ji do adres skriptů i do `sw.js`.
 
 Zvuk a celá obrazovka na telefonu chtějí https. Místní `localhost` to má taky.
 
@@ -98,7 +106,11 @@ Veřejný web má v `public/config.js` adresu sdílené tabulky (Supabase, Frank
 
 ## Vývoj
 
-`src/` jsou čitelné zdroje. `npm run build` z nich udělá `public/` (esbuild, cíl ES2019, Three.js r128 leží v `vendor/`, žádné CDN). `npm run icons` překreslí značku.
+`src/` jsou čitelné zdroje. `npm ci` nainstaluje nástroje, `npm run build` z nich udělá `public/` (esbuild, cíl ES2019, Three.js r128 leží v `vendor/`, žádné CDN). `npm test` ověří frontu časů, server, režim bez sítě a projede celou trať bez prohlížeče. `npm run icons` překreslí značku.
+
+Denní dobu a počasí losuje každá jízda. Na zkoušku je zamkne adresa: `?pocasi=` (jasno, polojasno, zatazeno, mlha, mrholeni, dest, bourka) a `?doba=` (rano, dopoledne, poledne, odpoledne, podvecer). `#debug` zpřístupní stav hry v konzoli jako `__g`.
+
+`npm start` čte `site/config.js`, takže i místní hra zapisuje do ostré tabulky. Na zkoušení dejte v `public/config.js` `api: "/api"`, další build to vrátí.
 
 Ovládání: šipky nebo WASD, mezerník ruční brzda, C pohled, T tabulka, M zvuk, R nová jízda. Na telefonu tlačítka, případně náklon. Nejlépe na šířku.
 

@@ -225,7 +225,7 @@
   // Ovládání
   function typing(e) { return e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName); }
   window.addEventListener('keydown', function (e) {
-    if (typing(e)) return;
+    if (typing(e) || e.metaKey || e.ctrlKey) return;   // Cmd+R a podobné patří prohlížeči
     if (GAME_KEYS.indexOf(e.code) !== -1) e.preventDefault();
     keys[e.code] = true;
     if (e.repeat) return;
@@ -425,7 +425,10 @@
     const waiting = Board.pending() ? ' · neodeslané časy: ' + Board.pending() : '';
     document.querySelectorAll('.board-note').forEach(function (n) { n.textContent = note + waiting; });
   }
-  Board.onChange(renderBoard);
+  // Za jízdy se skrytá tabulka nepřekresluje, seznam se obnoví při otevření.
+  Board.onChange(function () {
+    if (!el.start.hidden || !el.done.hidden || !el.boardOv.hidden) renderBoard();
+  });
 
   // Pětkrát Shift (do 3 s) vynuluje místní tabulku. Sdílenou tabulku na serveru to nemění.
   const shiftTaps = [];
@@ -508,7 +511,7 @@
     haptic('LIGHT');
     setGatePassed(c, true);
     if (c.finish) {
-      try { beep(880, 0.18, 0.07); } catch { /* bez pípnutí */ }
+      beep(880, 0.18, 0.07);
       finish();
       return;
     }
@@ -523,7 +526,7 @@
       el.delta.textContent = txt;
       el.delta.className = 'delta ' + (d <= 0 ? 'up' : 'down');
     }
-    try { beep(620, 0.12, 0.08); } catch { /* bez pípnutí */ }
+    beep(620, 0.12, 0.08);
     showToast('Kontrolní bod ' + passed + ' z ' + CP_N + ' · ' + formatTime(simT) + delta);
   }
 
@@ -630,7 +633,6 @@
   const wheelPos = new THREE.Vector3();
   // Skutečný povrch, po kterém kola jedou: vozovka leží 0,2 m a chodník 0,3 m nad výškovým polem terénu.
   let hintIdx = 0;
-  function sstep(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
   function roadLateral(x, z) {
     const n = ROAD.length;
     let best = Infinity, bi = hintIdx;
@@ -660,8 +662,8 @@
     const o = t > 0 ? q : r;
     const seg = Math.hypot(o.x - p.x, o.z - p.z) || 1;
     const yAxis = p.y + (o.y - p.y) * Math.min(1, Math.abs(t) / seg);
-    const lift = 0.2 + 0.1 * sstep(3.35, 3.75, d);
-    const w = 1 - sstep(5.55, 5.95, d);
+    const lift = 0.2 + 0.1 * smoothBand(3.35, 3.75, d);
+    const w = 1 - smoothBand(5.55, 5.95, d);
     return heightAt(x, z) * (1 - w) + (yAxis + lift) * w;
   }
   function groundAt(lx, lz) {
@@ -887,9 +889,7 @@
       for (let s = 10; s <= 34; s += 4) {
         const i = hintIdx + s;
         if (i < 8 || i > ROAD.length - 8) continue;
-        const a = roadFrame(i - 8);
-        const b = roadFrame(i + 8);
-        const ang = Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz);
+        const ang = roadTurn(i - 8, i + 8);
         if (Math.abs(ang) > Math.abs(bendAng)) { bendAng = ang; bendAt = s; }
       }
     }

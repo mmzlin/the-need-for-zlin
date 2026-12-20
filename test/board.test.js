@@ -1,0 +1,116 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const vm = require('vm');
+const { read, storage } = require('./helpers');
+
+// Server naoko: drží řádky, umí vypadnout, ztratit odpověď nebo odmítnout.
+function setup(opts) {
+  const o = opts || {};
+  const net = o.net || { rows: [], mode: 'ok', posts: 0 };
+  const clock = { now: 1e12 };
+  const store = o.store || storage();
+  const D = class extends Date { static now() { return clock.now; } };
+  const ticks = [];
+  const reply = function (status, body) {
+    return { ok: status < 400, status: status, headers: { get: function () { return 'application/json'; } }, json: async function () { return body; } };
+  };
+  const ctx = vm.createContext({
+    console: console, Date: D, AbortController: AbortController, setTimeout: setTimeout, clearTimeout: clearTimeout,
+    localStorage: store, navigator: {}, document: { hidden: false },
+    setInterval: function (fn) { ticks.push(fn); return 1; }, clearInterval: function () {},
+    fetch: async function (url, req) {
+      if (net.mode === 'offline') throw new TypeError('offline');
+      if (req.method !== 'POST') return reply(200, net.rows.slice().sort(function (a, b) { return a.ms - b.ms; }));
+      net.posts++;
+      if (net.mode === 'reject') return reply(400, {});
+      if (net.mode === 'down') return reply(503, {});
+      const row = Object.assign({ id: net.rows.length + 1 }, JSON.parse(req.body));
+      net.rows.push(row);
+      if (net.mode === 'lost') throw new TypeError('odpověď se ztratila');
+      return reply(201, [row]);
+    }
+  });
+  ctx.window = { ZLIN_CONFIG: o.local ? {} : { api: 'https://example.test', anon: 'k' }, addEventListener: function () {} };
+  vm.runInContext(read('src/board.js'), ctx);
+  const Board = vm.runInContext('Board', ctx);
+  const settle = function () { return new Promise(function (r) { setTimeout(r, 5); }); };
+  return {
+    Board: Board, net: net, store: store,
+    later: async function () { clock.now += 9000; ticks.forEach(function (fn) { fn(); }); await settle(); }
+  };
+}
+
+test('uložený čas vrátí pořadí', async function () {
+  const s = setup({ net: { rows: [{ id: 9, name: 'A', ms: 30, ts: 1 }], mode: 'ok', posts: 0 } });
+  await s.Board.init();
+  const out = await s.Board.submit('Martin', 45);
+  assert.deepStrictEqual([out.state, out.rank], ['saved', 2]);
+  assert.strictEqual(s.Board.pending(), 0);
+});
+
+test('čas při výpadku počká a odešle se právě jednou', async function () {
+  const s = setup();
+  await s.Board.init();
+  s.net.mode = 'offline';
+  assert.strictEqual((await s.Board.submit('A', 45)).state, 'queued');
+  await s.later();
+  assert.strictEqual(s.Board.pending(), 1);
+  s.net.mode = 'ok';
+  await s.later();
+  await s.later();
+  assert.strictEqual(s.Board.pending(), 0);
+  assert.strictEqual(s.net.rows.length, 1);
+});
+
+test('fronta přežije zavření hry', async function () {
+  const a = setup();
+  await a.Board.init();
+  a.net.mode = 'offline';
+  await a.Board.submit('A', 45);
+  a.net.mode = 'ok';
+  const b = setup({ store: a.store, net: a.net });
+  await b.Board.init();
+  assert.strictEqual(a.net.rows.length, 1);
+  assert.strictEqual(b.Board.pending(), 0);
+});
+
+test('ztracená odpověď nevytvoří dvojí zápis', async function () {
+  const s = setup();
+  await s.Board.init();
+  s.net.mode = 'lost';
+  assert.strictEqual((await s.Board.submit('A', 45)).state, 'queued');
+  s.net.mode = 'ok';
+  await s.later();
+  assert.strictEqual(s.net.rows.length, 1);
+  assert.strictEqual(s.Board.pending(), 0);
+});
+
+test('dva rychlé zápisy po sobě dorazí oba', async function () {
+  const s = setup();
+  await s.Board.init();
+  assert.strictEqual((await s.Board.submit('A', 45)).state, 'saved');
+  assert.strictEqual((await s.Board.submit('A', 46)).state, 'queued');
+  await s.later();
+  assert.strictEqual(s.net.rows.length, 2);
+});
+
+test('odmítnutý čas se neopakuje, chyba serveru ano', async function () {
+  const s = setup();
+  await s.Board.init();
+  assert.strictEqual((await s.Board.submit('A', 5)).state, 'rejected');
+  assert.strictEqual(s.net.posts, 0);
+  s.net.mode = 'reject';
+  assert.strictEqual((await s.Board.submit('A', 45)).state, 'rejected');
+  assert.strictEqual(s.Board.pending(), 0);
+  await s.later();
+  s.net.mode = 'down';
+  assert.strictEqual((await s.Board.submit('A', 45)).state, 'queued');
+});
+
+test('bez serveru zůstane tabulka v zařízení', async function () {
+  const s = setup({ local: true });
+  await s.Board.init();
+  const out = await s.Board.submit('<b>Dlouhé jméno hráče</b>', 45);
+  assert.deepStrictEqual([out.state, out.rank], ['saved', 1]);
+  assert.ok(s.Board.rows()[0].name.length <= 16 && !/[<>]/.test(s.Board.rows()[0].name));
+});

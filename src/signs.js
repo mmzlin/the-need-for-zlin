@@ -61,7 +61,7 @@ function buildLamps(scene) {
 }
 
 // Značka nebo cedule na sloupku vedle silnice. off: vzdálenost od osy (kladně vpravo).
-function addSign(scene, tex, w, h, idx, off, poleH, round) {
+function addSign(scene, tex, w, h, idx, off, poleH) {
   const f = roadFrame(idx);
   const x = f.x + f.px * off;
   const z = f.z + f.pz * off;
@@ -79,9 +79,7 @@ function addSign(scene, tex, w, h, idx, off, poleH, round) {
 }
 
 function curveDirection(i) {
-  const a = roadFrame(i - 10);
-  const b = roadFrame(i + 10);
-  return a.tx * b.tz - a.tz * b.tx > 0 ? 'curveL' : 'curveR';
+  return roadTurn(i - 10, i + 10) > 0 ? 'curveL' : 'curveR';
 }
 
 function buildZebra(scene, i0, mat) {
@@ -162,7 +160,7 @@ function buildTrolleyWires(scene) {
   scene.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x1e2124 })));
 }
 
-function buildStreetFurniture(scene, mats) {
+function buildStreetFurniture(scene) {
   buildLamps(scene);
   buildTrolleyWires(scene);
 
@@ -200,19 +198,8 @@ function buildBrakeBars(scene) {
     polygonOffsetFactor: -4,
     polygonOffsetUnits: -4
   });
-  const n = ROAD.length;
-  function bend(i) {
-    const a = roadFrame(Math.max(2, i - 14));
-    const b = roadFrame(Math.min(n - 3, i + 14));
-    return Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz);
-  }
-  let last = -100;
-  for (let i = 50; i < n - 50; i += 6) {
-    const a = Math.abs(bend(i));
-    if (a < 0.62) continue;
-    if (a < Math.abs(bend(i - 12)) || a < Math.abs(bend(i + 12))) continue;
-    if (i - last < 46) continue;
-    last = i;
+  sharpBends().forEach(function (turn) {
+    const i = turn.i;
     const at = Math.max(8, i - 20);
     for (let k = 0; k < 3; k++) {
       const mesh = makeRibbonRange(at + k * 4, at + k * 4 + 1, -2.55, 2.55, 0.27, mat, 1);
@@ -221,7 +208,7 @@ function buildBrakeBars(scene) {
       mesh.renderOrder = 3;
       scene.add(mesh);
     }
-  }
+  });
 }
 
 // Červeno-bílé krajnice v ostré zatáčce, na vnitřní straně. Souvislý pás sleduje oblouk, bez kolize.
@@ -234,19 +221,9 @@ function buildApexKerbs(scene) {
     polygonOffsetUnits: -6
   });
   const n = ROAD.length;
-  function bend(i) {
-    const a = roadFrame(Math.max(2, i - 14));
-    const b = roadFrame(Math.min(n - 3, i + 14));
-    return Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz);
-  }
-  let last = -100;
-  for (let i = 50; i < n - 50; i += 6) {
-    const a = Math.abs(bend(i));
-    if (a < 0.62) continue;
-    if (a < Math.abs(bend(i - 12)) || a < Math.abs(bend(i + 12))) continue;
-    if (i - last < 46) continue;
-    last = i;
-    const left = bend(i) > 0;
+  sharpBends().forEach(function (turn) {
+    const i = turn.i;
+    const left = turn.angle > 0;
     const h0 = left ? -3.42 : 2.42;
     const h1 = left ? -2.42 : 3.42;
     const i0 = Math.max(8, i - 16);
@@ -256,5 +233,5 @@ function buildApexKerbs(scene) {
     mesh.castShadow = false;
     mesh.renderOrder = 3;
     scene.add(mesh);
-  }
+  });
 }
