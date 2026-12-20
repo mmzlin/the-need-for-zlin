@@ -538,15 +538,33 @@
     btn.addEventListener('click', function () { btn.blur(); ACTIONS[btn.getAttribute('data-act')](); });
   });
 
-  // Klávesnice telefonu překryje spodek obrazovky: karta se zkrátí, aby jméno i tlačítko zůstaly vidět.
+  // Klávesnice telefonu překryje spodek obrazovky a Safari navíc posune výřez stránky dolů.
+  // Karta se proto drží jen viditelné části; když je nízká, zůstane v ní samotné jméno s tlačítkem.
+  let noRoom = 0;
   function fitKeyboard() {
+    clearTimeout(noRoom);
     const vv = window.visualViewport;
-    const typingName = document.activeElement === el.nameIn;
-    const kb = vv && typingName ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
-    frame.style.setProperty('--keyboard', kb > 60 ? Math.round(kb) + 'px' : '0px');
-    if (typingName && hasTouch) el.nameRow.scrollIntoView({ block: 'center' });
+    const typing = !!vv && hasTouch && document.activeElement === el.nameIn;
+    const below = typing ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+    const above = typing ? Math.max(0, vv.offsetTop) : 0;
+    frame.style.setProperty('--keyboard', below > 60 ? Math.round(below) + 'px' : '0px');
+    frame.style.setProperty('--shift', Math.round(above) + 'px');
+    el.done.classList.toggle('typing', typing && vv.height < 170);
+    if (!typing) return;
+    if (vv.height < 40) noRoom = setTimeout(askUpright, 350);
+    const card = el.nameRow.closest('.card');
+    const c = card.getBoundingClientRect(), r = el.nameRow.getBoundingClientRect();
+    card.scrollTop += (r.top + r.bottom - c.top - c.bottom) / 2;
   }
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitKeyboard);
+  // iPhone na šířku s otevřenými panely nechá nad klávesnicí jen pár bodů a psané jméno by nebylo vidět.
+  function askUpright() {
+    el.nameIn.blur();
+    showToast('Na jméno tu není místo, otočte telefon na výšku', 4000);
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', fitKeyboard);
+    window.visualViewport.addEventListener('scroll', fitKeyboard);
+  }
   el.nameIn.addEventListener('focus', fitKeyboard);
   el.nameIn.addEventListener('blur', function () { fitKeyboard(); window.scrollTo(0, 0); });
   el.boardClose.addEventListener('click', function () { setBoard(false); });

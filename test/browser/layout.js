@@ -29,9 +29,11 @@ window.checkLayout = async function (only) {
     const bar = wide && d[1] < 600 ? 22 : 0;   // lišta prohlížeče na šířku ubere výšku
     const W = wide ? d[2] : d[1], H = wide ? d[1] - bar : d[2];
     const inset = wide ? { top: 0, right: d[3], bottom: d[4] ? 21 : 0, left: d[3] } : { top: d[3], right: 0, bottom: d[4], left: 0 };
+    const sized = new Promise(function (r) { win.addEventListener('resize', r, { once: true }); });
     holder.style.width = W + 'px';
     holder.style.height = H + 'px';
     Object.keys(inset).forEach(function (k) { doc.documentElement.style.setProperty('--safe-area-inset-' + k, inset[k] + 'px'); });
+    await Promise.race([sized, wait(3000)]);   // otočení hru pozastaví, jízda smí začít až po něm
     const fail = function (text) { errors.push(name + ' (' + W + '×' + H + '): ' + text); };
     const inside = function (n, what) {
       const r = box(n);

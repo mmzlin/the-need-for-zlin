@@ -74,6 +74,7 @@ window.checkAndroid = async function () {
     });
     delete vv.height;
     $('#nameIn').blur();
+    vv.dispatchEvent(new win.Event('resize'));   // okno bez fokusu událost blur neposílá
     await wait(50);
     ok(win.getComputedStyle($('#frame')).getPropertyValue('--keyboard').trim() === '0px', 'po zavření klávesnice zůstalo prázdné místo');
     $('#done').hidden = true;

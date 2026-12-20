@@ -51,7 +51,7 @@ window.checkBehavior = async function () {
   finger('pointermove', 11, 'gas');
   finger('pointercancel', 12, 'right');
   ok(held() === 'gas', 'zrušený dotek drží řízení: ' + held());
-  await wait(1200);
+  for (let i = 0; i < 60 && g.veh.speed <= 3; i++) await wait(100);   // vytížený počítač hru zpomalí
   ok(g.veh.speed > 3, 'auto na plyn nejede: ' + g.veh.speed);
 
   // pauza: čas i auto stojí, tlačítka jsou puštěná, po návratu se chvíli čeká
@@ -127,6 +127,33 @@ window.checkBehavior = async function () {
   g.pause();
   $('#pause [data-act=restart]').click();
   ok(!g.state().paused && !g.state().racing && g.state().simT === 0 && $('#pause').hidden, 'začít znovu nefunguje');
+
+  // klávesnice v Safari: výřez se zmenší a navíc posune, jméno musí zůstat v něm
+  holder.style.width = '750px'; holder.style.height = '292px';
+  await wait(200);
+  const view = win.visualViewport;
+  const keyboard = function (top, height) {
+    Object.defineProperty(view, 'offsetTop', { configurable: true, get: function () { return top; } });
+    Object.defineProperty(view, 'height', { configurable: true, get: function () { return height; } });
+    view.dispatchEvent(new win.Event('scroll'));
+  };
+  $('#toast').hidden = true;
+  $('#done').hidden = false; $('#nameRow').hidden = false;
+  $('#nameIn').focus();
+  for (const v of [[47, 52], [90, 60], [0, 120], [30, 200]]) {
+    keyboard(v[0], v[1]);
+    await wait(60);
+    ['#nameIn', '#saveBtn'].forEach(function (q) {
+      const b = $(q).getBoundingClientRect();
+      ok(b.height > 30 && b.top >= v[0] - 0.5 && b.bottom <= v[0] + v[1] + 0.5, 'klávesnice ' + v + ': ' + q + ' je mimo, ' + Math.round(b.top) + '–' + Math.round(b.bottom));
+    });
+  }
+  await wait(400);
+  ok(doc.activeElement === $('#nameIn') && $('#toast').hidden, 'klávesnice se zavřela, i když je místa dost');
+  keyboard(47, 4);
+  await wait(500);
+  ok(doc.activeElement !== $('#nameIn') && !$('#toast').hidden, 'bez místa na psaní hra neporadila otočit telefon');
+  ok(!$('#done').classList.contains('typing'), 'po psaní zůstala zkrácená karta');
   holder.remove();
   return errors;
 };
