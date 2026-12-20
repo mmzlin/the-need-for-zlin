@@ -181,6 +181,7 @@
     Physics.resetVehicle(veh, ROAD[i].x, ROAD[i].z, Math.atan2(b.x - a.x, b.z - a.z));
     prev.x = veh.x; prev.z = veh.z; prev.th = veh.th;
     vis.pitch = 0; vis.roll = 0;
+    cabPitch = NaN;
     camYaw = veh.th;
     camInitialized = false;
   }
@@ -743,23 +744,56 @@
 
   const camTarget = new THREE.Vector3();
   const camLook = new THREE.Vector3();
+
+  // Kabina se v pohledu zevnitř nenaklání s karoserií, ale míří na viditelný okraj silnice před autem.
+  // Jinak by před hřebenem mířila do nebe a palubní deska by zakryla cestu za ním.
+  const EYE = new THREE.Vector3(0.32, 1.22, -0.05);
+  const cabQuat = new THREE.Quaternion();
+  let cabPitch = NaN;   // sklon kabiny ve světě, kladný = dolů
+  function roadEdgePitch(eye) {
+    const fx = Math.sin(pose.th), fz = Math.cos(pose.th);
+    const near = ROAD[hintIdx];
+    const q = ROAD[Math.min(ROAD.length - 1, hintIdx + 1)], r = ROAD[Math.max(0, hintIdx - 1)];
+    // mimo silnici, napříč a v protisměru se bere terén přímo před autem
+    const along = Math.hypot(near.x - eye.x, near.z - eye.z) < 7 && (q.x - r.x) * fx + (q.z - r.z) * fz > 1;
+    let top = -Math.PI / 2;
+    for (let d = 6; d <= 45; d += 3) {
+      const p = along ? ROAD[Math.min(ROAD.length - 1, hintIdx + d)] : null;
+      const x = p ? p.x : eye.x + fx * d, z = p ? p.z : eye.z + fz * d;
+      const dist = Math.max(4, Math.hypot(x - eye.x, z - eye.z));
+      top = Math.max(top, Math.atan2(heightAt(x, z) + 0.2 - eye.y, dist));
+    }
+    return -top;
+  }
+  function levelCabin(dt) {
+    const cab = carModel.cockpit;
+    carModel.root.updateMatrixWorld(true);
+    carModel.root.localToWorld(camTarget.copy(EYE));
+    const want = roadEdgePitch(camTarget);
+    if (isNaN(cabPitch)) cabPitch = want;
+    cabPitch += (want - cabPitch) * (1 - Math.exp(-dt * 8));
+    cabPitch = Math.max(vis.pitch - 0.1, Math.min(vis.pitch + 0.3, cabPitch));
+    cab.rotation.x = cabPitch - vis.pitch;
+    cab.position.copy(EYE).applyQuaternion(cab.quaternion).negate().add(EYE);   // otáčí se kolem očí řidiče
+    cab.updateMatrixWorld(true);
+  }
   function updateCamera(dt) {
     const px = pose.x, pz = pose.z, py = carModel.root.position.y;
     const speedFov = Math.min(12, veh.speed * 0.22);
     fovKick *= Math.exp(-dt * 5);
     const kick = (inp.gas && racing ? 2.4 : 0) + fovKick;
     if (camMode === 2) {
-      camTarget.set(0.32, 1.16, -0.05);
-      camLook.set(0.02, 1.04, 16);
-      carModel.root.localToWorld(camTarget);
-      carModel.root.localToWorld(camLook);
+      levelCabin(dt);
+      camLook.set(0.02, EYE.y - 0.12, 16);
+      carModel.cockpit.localToWorld(camLook);
       camera.position.copy(camTarget);
-      camera.up.set(0, 1, 0).applyQuaternion(carModel.root.quaternion);
+      camera.up.set(0, 1, 0).applyQuaternion(carModel.cockpit.getWorldQuaternion(cabQuat));
       camera.lookAt(camLook);
       camera.fov = 68 + speedFov * 0.35 + kick;
       if (camera.near !== 0.05) camera.near = 0.05;
       camInitialized = false;
     } else {
+      cabPitch = NaN;
       camera.up.set(0, 1, 0);
       if (camera.near !== 0.5) camera.near = 0.5;
       let dyaw = pose.th - camYaw;
