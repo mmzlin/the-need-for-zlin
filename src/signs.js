@@ -40,6 +40,8 @@ function buildLamps(scene) {
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 6.4, 8), pole);
     shaft.position.y = 3.2;
     shaft.castShadow = true;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.28, 8), pole);
+    base.position.y = 0.14;
     // výložník se svítidlem míří nad silnici
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 1.7), pole);
     const toward = new THREE.Group();
@@ -50,7 +52,7 @@ function buildLamps(scene) {
     const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.75), headMat);
     bulb.position.set(0, 6.22, 1.65);
     toward.add(arm, lamp, bulb);
-    g.add(shaft, toward);
+    g.add(shaft, base, toward);
     scene.add(g);
     const rec = { group: g, amp: 0, t: 0, dx: -f.pz * side, dz: f.px * side };
     LAMPS.push(rec);
@@ -213,7 +215,7 @@ function buildBrakeBars(scene) {
     last = i;
     const at = Math.max(8, i - 20);
     for (let k = 0; k < 3; k++) {
-      const mesh = makeRibbonRange(at + k * 6, at + k * 6 + 4, -2.7, 2.7, 0.27, mat, 1);
+      const mesh = makeRibbonRange(at + k * 4, at + k * 4 + 1, -2.55, 2.55, 0.27, mat, 1);
       mesh.receiveShadow = false;
       mesh.castShadow = false;
       mesh.renderOrder = 3;
@@ -222,17 +224,10 @@ function buildBrakeBars(scene) {
   }
 }
 
-// Červeno-bílé krajnice v ostré zatáčce, na vnitřní straně. Leží na asfaltu, bez kolize.
+// Červeno-bílé krajnice v ostré zatáčce, na vnitřní straně. Souvislý pás sleduje oblouk, bez kolize.
 function buildApexKerbs(scene) {
-  const red = new THREE.MeshBasicMaterial({
-    color: 0xe23b2b,
-    side: THREE.DoubleSide,
-    polygonOffset: true,
-    polygonOffsetFactor: -6,
-    polygonOffsetUnits: -6
-  });
-  const white = new THREE.MeshBasicMaterial({
-    color: 0xf4f1ea,
+  const mat = new THREE.MeshLambertMaterial({
+    map: makeKerbTexture(),
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -6,
@@ -252,15 +247,14 @@ function buildApexKerbs(scene) {
     if (i - last < 46) continue;
     last = i;
     const left = bend(i) > 0;
-    const h0 = left ? -3.32 : 2.5;
-    const h1 = left ? -2.5 : 3.32;
-    const at = Math.max(8, i - 2);
-    for (let k = 0; k < 8; k++) {
-      const mesh = makeRibbonRange(at + k * 2, at + k * 2 + 1, h0, h1, 0.23, k % 2 ? white : red, 1);
-      mesh.receiveShadow = false;
-      mesh.castShadow = false;
-      mesh.renderOrder = 3;
-      scene.add(mesh);
-    }
+    const h0 = left ? -3.42 : 2.42;
+    const h1 = left ? -2.42 : 3.42;
+    const i0 = Math.max(8, i - 16);
+    const i1 = Math.min(n - 9, i + 18);
+    const mesh = makeRibbonRange(i0, i1, h0, h1, 0.245, mat, 1.15);
+    mesh.receiveShadow = false;
+    mesh.castShadow = false;
+    mesh.renderOrder = 3;
+    scene.add(mesh);
   }
 }

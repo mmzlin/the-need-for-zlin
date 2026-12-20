@@ -8,10 +8,10 @@ const { execFileSync } = require('child_process');
 const SRC = path.resolve(process.argv[2] || 'src');
 const OUT = path.join(__dirname, 'public');
 const SITE = path.join(__dirname, 'site');
-const BUILD_ID = '20261215v21';
+const BUILD_ID = '20261215v90';
 const WEB = path.join(__dirname, 'assets', 'web');
 const THREE = process.argv[3] || path.join(__dirname, 'vendor', 'three.min.js');
-const ORDER = ['textures', 'textures2', 'world', 'landmarks', 'signs', 'gates', 'car', 'physics', 'sound', 'board', 'shell', 'fx', 'game'];
+const ORDER = ['textures', 'textures2', 'world', 'landmarks', 'signs', 'gates', 'car', 'physics', 'sound', 'board', 'shell', 'fx', 'weather', 'game'];
 const DESC = 'the need for zlin: 3D závod z ulice Okružní serpentinami po Jižních svazích do centra Zlína. Semafor, kontrolní brány, tabulka nejlepších časů.';
 
 if (!fs.existsSync(path.join(WEB, 'icon-512.png'))) {

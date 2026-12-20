@@ -127,6 +127,19 @@ function makeBataHouseTexture() {
   }, 1, 1);
 }
 
+// Červeno-bílé pruhy obrubníku v zatáčce. Jedna dlaždice jsou dva pruhy.
+function makeKerbTexture() {
+  return canvasTexture(32, 64, function (g, w, h) {
+    g.fillStyle = '#d43328';
+    g.fillRect(0, 0, w, h / 2);
+    g.fillStyle = '#f3efe6';
+    g.fillRect(0, h / 2, w, h / 2);
+    g.fillStyle = 'rgba(0,0,0,0.12)';
+    g.fillRect(0, 0, 3, h);
+    g.fillRect(w - 3, 0, 3, h);
+  }, 1, 1);
+}
+
 // Kámen na zídku biotopu.
 function makeStoneTexture() {
   return canvasTexture(128, 128, function (g, w, h) {

@@ -28,7 +28,7 @@ function canvasTexture(w, h, draw, repeatX, repeatY) {
 function makeGrassTexture() {
   return canvasTexture(512, 512, function (g, w, h) {
     const rnd = seededRandom(7);
-    g.fillStyle = '#6e8f47';
+    g.fillStyle = '#6a8c44';
     g.fillRect(0, 0, w, h);
     for (let i = 0; i < 30000; i++) {
       const x = rnd() * w;
@@ -37,6 +37,15 @@ function makeGrassTexture() {
       const hue = 78 + rnd() * 28;
       g.fillStyle = 'hsl(' + hue + ', ' + (34 + rnd() * 20) + '%, ' + l + '%)';
       g.fillRect(x, y, 1 + rnd() * 1.6, 1 + rnd() * 2.4);
+    }
+    for (let i = 0; i < 1800; i++) {
+      const x = rnd() * w, y = rnd() * h;
+      g.strokeStyle = 'hsla(' + (86 + rnd() * 20) + ', 38%, ' + (22 + rnd() * 16) + '%, 0.45)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + (rnd() - 0.5) * 3, y - 3 - rnd() * 5);
+      g.stroke();
     }
     for (let i = 0; i < 70; i++) {
       const x = rnd() * w;
@@ -74,6 +83,7 @@ function makeAsphaltTexture() {
     g.fillStyle = 'rgba(18,16,14,0.55)';
     g.fillRect(w * 0.02 + 8, 0, 3, h);
     g.fillRect(w - w * 0.02 - 11, 0, 3, h);
+    g.fillStyle = '#f4f0e4';
     for (let y = 0; y < h; y += 128) {
       g.fillRect(w * 0.5 - 3, y, 6, 64);
     }
@@ -208,9 +218,19 @@ function makeCloudTexture() {
     const y = 50 + rnd() * 30 - Math.abs(x - 128) * 0.1;
     const r = 22 + rnd() * 30;
     const grd = g.createRadialGradient(x, y, 0, x, y, r);
-    grd.addColorStop(0, 'rgba(255,255,255,0.85)');
-    grd.addColorStop(0.6, 'rgba(255,255,255,0.45)');
+    grd.addColorStop(0, 'rgba(255,255,255,0.98)');
+    grd.addColorStop(0.55, 'rgba(255,255,255,0.72)');
     grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = 50 + rnd() * 156;
+    const y = 58 + rnd() * 18;
+    const r = 16 + rnd() * 18;
+    const grd = g.createRadialGradient(x, y, 0, x, y, r);
+    grd.addColorStop(0, 'rgba(255,248,236,0.7)');
+    grd.addColorStop(1, 'rgba(255,248,236,0)');
     g.fillStyle = grd;
     g.fillRect(x - r, y - r, r * 2, r * 2);
   }
@@ -219,28 +239,105 @@ function makeCloudTexture() {
   return t;
 }
 
-// Kůra stromů.
+// Kůra stromů: svislé praskliny, světlejší hřbety a tmavší spodek kmene.
 function makeBarkTexture() {
-  return canvasTexture(64, 128, function (g, w, h) {
+  return canvasTexture(128, 256, function (g, w, h) {
     const rnd = seededRandom(5);
-    g.fillStyle = '#5b4632';
+    g.fillStyle = '#5a4330';
     g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 160; i++) {
-      g.fillStyle = rnd() > 0.5 ? '#3f2f20' : '#7a5f44';
-      g.fillRect(rnd() * w, rnd() * h, 2, 6 + rnd() * 14);
+    for (let x = 0; x < w; x += 3) {
+      const shade = 48 + rnd() * 28;
+      g.fillStyle = 'hsl(28, 32%, ' + shade + '%)';
+      g.fillRect(x, 0, 2 + rnd() * 2, h);
+    }
+    for (let i = 0; i < 90; i++) {
+      const x = rnd() * w;
+      g.strokeStyle = rnd() > 0.45 ? 'rgba(42,28,18,0.7)' : 'rgba(122,92,62,0.55)';
+      g.lineWidth = 1 + rnd() * 1.6;
+      g.beginPath();
+      g.moveTo(x, rnd() * h);
+      g.bezierCurveTo(x + rnd() * 8 - 4, h * 0.35, x + rnd() * 8 - 4, h * 0.7, x + rnd() * 6 - 3, h);
+      g.stroke();
+    }
+    for (let i = 0; i < 18; i++) {
+      g.fillStyle = 'rgba(36,24,16,0.55)';
+      g.beginPath();
+      g.ellipse(rnd() * w, rnd() * h, 2 + rnd() * 3, 3 + rnd() * 5, rnd(), 0, Math.PI * 2);
+      g.fill();
+    }
+    const fade = g.createLinearGradient(0, h * 0.72, 0, h);
+    fade.addColorStop(0, 'rgba(40,26,16,0)');
+    fade.addColorStop(1, 'rgba(40,26,16,0.35)');
+    g.fillStyle = fade;
+    g.fillRect(0, 0, w, h);
+  }, 1, 2);
+}
+
+// Březová kůra: světlý kmen s tmavými vodorovnými znaky.
+function makeBirchTexture() {
+  return canvasTexture(128, 256, function (g, w, h) {
+    const rnd = seededRandom(17);
+    g.fillStyle = '#e7e1d4';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) {
+      g.fillStyle = 'rgba(214,206,190,0.7)';
+      g.fillRect(rnd() * w, rnd() * h, 8 + rnd() * 18, 2 + rnd() * 4);
+    }
+    for (let i = 0; i < 46; i++) {
+      const y = rnd() * h;
+      g.fillStyle = rnd() > 0.3 ? '#2a2622' : '#5a5348';
+      g.fillRect(rnd() * w, y, 10 + rnd() * 28, 1.4 + rnd() * 2.2);
+    }
+    for (let i = 0; i < 12; i++) {
+      g.fillStyle = 'rgba(70,62,52,0.45)';
+      g.beginPath();
+      g.ellipse(rnd() * w, rnd() * h, 3 + rnd() * 4, 5 + rnd() * 6, 0, 0, Math.PI * 2);
+      g.fill();
     }
   }, 1, 2);
 }
 
-// Listí: světlé a tmavé tečky pro kulovité koruny.
+// Listí: shluky listů s mezerami, aby koruna nepůsobila jako natřená koule.
 function makeLeafTexture(hueBase) {
-  return canvasTexture(128, 128, function (g, w, h) {
+  return canvasTexture(256, 256, function (g, w, h) {
     const rnd = seededRandom(hueBase | 0);
-    g.fillStyle = 'hsl(' + hueBase + ', 42%, 34%)';
+    g.fillStyle = 'hsl(' + hueBase + ', 38%, 22%)';
     g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 1600; i++) {
-      g.fillStyle = 'hsl(' + (hueBase + rnd() * 24 - 12) + ', ' + (35 + rnd() * 25) + '%, ' + (22 + rnd() * 30) + '%)';
-      g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 3, 2 + rnd() * 3);
+    for (let i = 0; i < 520; i++) {
+      const x = rnd() * w, y = rnd() * h;
+      const rw = 4 + rnd() * 8, rh = 2.2 + rnd() * 4.5;
+      g.save();
+      g.translate(x, y);
+      g.rotate(rnd() * Math.PI);
+      g.fillStyle = 'hsl(' + (hueBase + rnd() * 26 - 12) + ', ' + (36 + rnd() * 24) + '%, ' + (22 + rnd() * 26) + '%)';
+      g.beginPath();
+      g.ellipse(0, 0, rw, rh, 0, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+    for (let i = 0; i < 80; i++) {
+      g.fillStyle = 'hsla(' + (hueBase - 8) + ', 30%, 14%, 0.35)';
+      g.beginPath();
+      g.ellipse(rnd() * w, rnd() * h, 6 + rnd() * 10, 4 + rnd() * 7, rnd(), 0, Math.PI * 2);
+      g.fill();
     }
   }, 1, 1);
+}
+
+// Jehličí: krátké tahy ve tmavě zelených odstínech.
+function makeNeedleTexture() {
+  return canvasTexture(128, 128, function (g, w, h) {
+    const rnd = seededRandom(29);
+    g.fillStyle = '#24382c';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 700; i++) {
+      const x = rnd() * w, y = rnd() * h;
+      g.strokeStyle = 'hsl(' + (128 + rnd() * 18) + ', ' + (28 + rnd() * 18) + '%, ' + (16 + rnd() * 16) + '%)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + rnd() * 5 - 2.5, y + 3 + rnd() * 4);
+      g.stroke();
+    }
+  }, 2, 2);
 }

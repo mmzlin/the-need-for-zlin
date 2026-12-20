@@ -7,7 +7,7 @@
   const frame = $('frame');
   const el = {
     spd: $('spd'), gear: $('gear'), rev: $('rev'), time: $('time'), cp: $('cp'), cam: $('cam'),
-    cluster: $('cluster'), slip: $('slip'), delta: $('delta'), route: $('route'), hitwash: $('hitwash'),
+    cluster: $('cluster'), slip: $('slip'), delta: $('delta'), route: $('route'), hitwash: $('hitwash'), hud: $('hud'),
     surface: $('surface'), guide: $('guide'), guideArrow: $('guideArrow'), guideM: $('guideM'),
     bend: $('bend'), bendArrow: $('bendArrow'), bendTxt: $('bendTxt'), pace: $('pace'),
     toast: $('toast'), count: $('count'), start: $('start'), done: $('done'), result: $('result'),
@@ -63,28 +63,37 @@
   const HORIZON = [0xf0 / 255, 0xd9 / 255, 0xb8 / 255];
   scene.fog = new THREE.Fog(new THREE.Color(Math.pow(HORIZON[0], 2.2), Math.pow(HORIZON[1], 2.2), Math.pow(HORIZON[2], 2.2)), 200, 760);
 
+  let skyMat = null;
   (function addSky() {
     const mat = new THREE.ShaderMaterial({
       uniforms: {
-        uTop: { value: new THREE.Color(0x3f6f9e) },
-        uHorizon: { value: new THREE.Color(0xf0d9b8) },
+        uTop: { value: new THREE.Color(0x2f6498) },
+        uHorizon: { value: new THREE.Color(0xf3d7b0) },
         uSunDir: { value: SUN_DIR },
         uSunColor: { value: new THREE.Color(0xffe2b0) }
       },
       vertexShader: 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSunDir; uniform vec3 uSunColor; varying vec3 vDir; ' +
-        'void main() { float h = clamp(vDir.y, 0.0, 1.0); vec3 col = mix(uHorizon, uTop, pow(h, 0.55)); ' +
-        'float s = max(dot(normalize(vDir), uSunDir), 0.0); ' +
-        'col += uSunColor * (pow(s, 400.0) * 2.0 + pow(s, 12.0) * 0.35); gl_FragColor = vec4(col, 1.0); }',
+        'void main() { vec3 d = normalize(vDir); float h = clamp(d.y, 0.0, 1.0); ' +
+        'vec3 col = mix(uHorizon, uTop, pow(h, 0.72)); ' +
+        'col = mix(col, uHorizon * 1.08, pow(1.0 - h, 2.4) * 0.42); ' +
+        'float s = max(dot(d, uSunDir), 0.0); ' +
+        'col += uSunColor * (pow(s, 900.0) * 4.2 + pow(s, 16.0) * 0.55); ' +
+        'float n = sin(d.x * 7.0 + d.z * 4.0) * sin(d.z * 9.0 - d.y * 5.0); ' +
+        'float band = smoothstep(0.28, 0.78, n) * smoothstep(0.06, 0.28, h) * (1.0 - smoothstep(0.48, 0.86, h)); ' +
+        'col = mix(col, vec3(1.0, 0.97, 0.93), band * 0.22); ' +
+        'gl_FragColor = vec4(col, 1.0); }',
       side: THREE.BackSide, depthWrite: false, fog: false
     });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 16), mat);
     sky.renderOrder = -1;
     sky.frustumCulled = false;
     scene.add(sky);
+    skyMat = mat;
   })();
 
-  scene.add(new THREE.HemisphereLight(0xcfe3f2, 0x6b5a48, 0.95));
+  const hemi = new THREE.HemisphereLight(0xcfe3f2, 0x6b5a48, 0.95);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffd6a0, 2.05);
   sun.castShadow = true;
   sun.shadow.mapSize.set(COARSE ? 1024 : 2048, COARSE ? 1024 : 2048);
@@ -99,6 +108,7 @@
   scene.add(rim);
 
   const START = buildWorld(scene);
+  Weather.create({ scene: scene, sky: skyMat, hemi: hemi, sun: sun, rim: rim, renderer: renderer, sunDir: SUN_DIR });
   const carModel = makeCar(null);
   scene.add(carModel.root);
   [-1, 1].forEach(function (s) {
@@ -108,6 +118,10 @@
     carModel.root.add(spot);
     carModel.root.add(spot.target);
   });
+  const cabinLight = new THREE.PointLight(0xffe4c4, 0.72, 2.8, 1.4);
+  cabinLight.position.set(0.18, 1.28, 0.05);
+  cabinLight.visible = false;
+  carModel.root.add(cabinLight);
   const contact = new THREE.Mesh(
     new THREE.PlaneGeometry(1.65, 3.05),
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
@@ -158,9 +172,10 @@
   let splits = [];
   let bestSplits = null;
   let lastRun = null;
+  let waitingTs = 0;   // čas, který po dojezdu čeká na odeslání
 
   function startPose() {
-    const i = 16;
+    const i = 16 + ROAD_SHIFT;
     const a = ROAD[i - 1];
     const b = ROAD[i + 1];
     Physics.resetVehicle(veh, ROAD[i].x, ROAD[i].z, Math.atan2(b.x - a.x, b.z - a.z));
@@ -341,7 +356,11 @@
     camMode = (camMode + 1) % CAM_LABELS.length;
     el.cam.textContent = CAM_LABELS[camMode];
     carModel.cabin.visible = camMode !== 2;
+    carModel.body.visible = camMode !== 2;
+    carModel.exterior.visible = camMode !== 2;
     carModel.cockpit.visible = camMode === 2;
+    carModel.wheels.forEach(function (w) { w.pivot.visible = camMode !== 2; });
+    cabinLight.visible = camMode === 2;
   }
   $('camBtn').addEventListener('click', function () { $('camBtn').blur(); cycleCam(); });
 
@@ -402,7 +421,8 @@
       st === 'loading' ? 'Načítám tabulku všech hráčů…' :
       st === 'error' ? 'Tabulku teď nejde stáhnout. Zkouším znovu.' :
       'Tabulka jen v tomto zařízení. Sdílení potřebuje server hry.';
-    document.querySelectorAll('.board-note').forEach(function (n) { n.textContent = note; });
+    const waiting = Board.pending() ? ' · neodeslané časy: ' + Board.pending() : '';
+    document.querySelectorAll('.board-note').forEach(function (n) { n.textContent = note + waiting; });
   }
   Board.onChange(renderBoard);
 
@@ -450,6 +470,7 @@
     resetGates();
     simT = 0; acc = 0; countdown = 0;
     racing = false; finished = false; started = true;
+    waitingTs = 0;
     seqIdx = -1;
     squash = 1; trauma = 0; hitstop = 0; fovKick = 0; impactT = 0;
     shownGear = '1';
@@ -462,6 +483,7 @@
     START.setStage(0, 'START');
     el.done.hidden = true;
     el.start.hidden = true;
+    el.hud.hidden = false;
     el.boardOv.hidden = true;
     setLegal(false);
     el.cp.textContent = '0 / ' + CP_N;
@@ -544,13 +566,25 @@
     if (lastRun === null) return;
     el.saveBtn.disabled = true;
     const t = lastRun;
-    Board.submit(el.nameIn.value, t).then(function (rank) {
-      lastRun = null;
+    lastRun = null;
+    Board.submit(el.nameIn.value, t).then(function (out) {
       el.nameRow.hidden = true;
-      el.rankLine.textContent = rank ? 'Uloženo, jste ' + rank + '. v tabulce.' : 'Uloženo.';
+      el.rankLine.textContent = saveText(out);
+      if (out.state === 'queued') waitingTs = out.ts;
       renderBoard();
     });
   }
+  function saveText(out) {
+    if (out.state === 'queued') return 'Čas čeká na odeslání. Do sdílené tabulky se zapíše sám, jakmile to půjde.';
+    if (out.state === 'rejected') return 'Tabulka tento čas nepřijala.';
+    return out.rank ? 'Uloženo, jste ' + out.rank + '. v tabulce.' : 'Uloženo.';
+  }
+  // Čas z fronty dorazil na server až později.
+  Board.onSettled(function (out) {
+    if (waitingTs !== out.ts) return;
+    waitingTs = 0;
+    el.rankLine.textContent = saveText(out);
+  });
   el.saveBtn.addEventListener('click', saveRun);
   el.nameIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') saveRun(); });
 
@@ -714,13 +748,19 @@
     fovKick *= Math.exp(-dt * 5);
     const kick = (inp.gas && racing ? 2.4 : 0) + fovKick;
     if (camMode === 2) {
-      const fx = Math.sin(pose.th), fz = Math.cos(pose.th);
-      const lx = Math.cos(pose.th), lz = -Math.sin(pose.th);
-      camera.position.set(px + fx * 0.15 + lx * 0.36, py + 1.2, pz + fz * 0.15 + lz * 0.36);
-      camera.lookAt(px + fx * 40 + lx * 0.36, py + 1.05, pz + fz * 40 + lz * 0.36);
-      camera.fov = 70 + speedFov * 0.5 + kick;
+      camTarget.set(0.32, 1.16, -0.05);
+      camLook.set(0.02, 1.04, 16);
+      carModel.root.localToWorld(camTarget);
+      carModel.root.localToWorld(camLook);
+      camera.position.copy(camTarget);
+      camera.up.set(0, 1, 0).applyQuaternion(carModel.root.quaternion);
+      camera.lookAt(camLook);
+      camera.fov = 68 + speedFov * 0.35 + kick;
+      if (camera.near !== 0.05) camera.near = 0.05;
       camInitialized = false;
     } else {
+      camera.up.set(0, 1, 0);
+      if (camera.near !== 0.5) camera.near = 0.5;
       let dyaw = pose.th - camYaw;
       dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
       camYaw += dyaw * (1 - Math.exp(-dt * 4.5));
@@ -887,6 +927,10 @@
   if (location.hash === '#debug') {
     window.__g = { scene: scene, camera: camera, renderer: renderer, veh: veh, THREE: THREE, ROAD: ROAD, CHECKPOINTS: CHECKPOINTS, OBSTACLES: OBSTACLES, carModel: carModel, START: START, Board: Board, inp: inp, keys: keys,
       place: function (idx) { const a = ROAD[idx - 1], b = ROAD[idx + 1]; Physics.resetVehicle(veh, ROAD[idx].x, ROAD[idx].z, Math.atan2(b.x - a.x, b.z - a.z)); prev.x = veh.x; prev.z = veh.z; camYaw = veh.th; camInitialized = false; started = true; racing = true; },
+      weather: function () { return Weather.id(); },
+      time: function () { return Weather.timeId(); },
+      setWeather: function (id) { Weather.apply(id); },
+      setTime: function (id) { Weather.apply(null, id); },
       state: function () { return { started: started, racing: racing, finished: finished, passed: passed, simT: simT, lights: seqIdx }; },
       step: function (n) { for (let i = 0; i < n; i++) stepOnce(); } };
   }
@@ -931,6 +975,8 @@
       Sound.update(veh, inp, dt, lateral < 5.6, edge);
     } else Sound.silence();
     updateCamera(dt);
+    faceClouds(camera);
+    Weather.update(dt, camera);
     updateHud(dt);
     adaptQuality(frameMs);
     renderer.render(scene, camera);

@@ -37,7 +37,7 @@ function addTexturedBox(scene, cx, cz, tx, tz, W, D, H, wallMat, roofMat, bayW, 
   return { mesh: mesh, top: top };
 }
 
-function buildPark(scene) {
+function buildPark(scene, mats) {
   const lvl = PARK.level;
   const stone = new THREE.MeshLambertMaterial({ map: makeStoneTexture() });
   const water = new THREE.MeshPhongMaterial({ color: 0x3b7d8a, specular: 0xbfd8e0, shininess: 140, transparent: true, opacity: 0.9 });
@@ -140,6 +140,62 @@ function buildPark(scene) {
   });
   scene.add(bridge);
 
+  // lekníny na hladině
+  const lily = new THREE.InstancedMesh(new THREE.CircleGeometry(0.38, 10), new THREE.MeshLambertMaterial({ color: 0x3f7a3a, side: THREE.DoubleSide }), 28);
+  let ln = 0;
+  PARK.ponds.forEach(function (p) {
+    for (let k = 0; k < 14 && ln < 28; k++) {
+      const a = rnd() * Math.PI * 2;
+      const r = rnd() * (p.r - 2.2);
+      q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+      pos.set(p.x + Math.cos(a) * r, lvl + 0.2, p.z + Math.sin(a) * r);
+      sc.set(0.7 + rnd() * 0.6, 0.7 + rnd() * 0.6, 1);
+      m.compose(pos, q, sc);
+      lily.setMatrixAt(ln++, m);
+    }
+  });
+  lily.count = ln;
+  lily.frustumCulled = false;
+  lily.instanceMatrix.needsUpdate = true;
+  scene.add(lily);
+
+  // lavičky a koše kolem stezky
+  const iron = new THREE.MeshLambertMaterial({ color: 0x3c4044 });
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + 0.2;
+    const x = PARK.cx + PARK.tx * 2 + Math.cos(a) * 27.2;
+    const z = PARK.cz + PARK.tz * 2 + Math.sin(a) * 27.2;
+    if (roadDistAt(x, z) < 10) continue;
+    const g = new THREE.Group();
+    g.position.set(x, lvl, z);
+    g.rotation.y = a + Math.PI / 2;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.42), wood);
+    seat.position.y = 0.42;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.38, 0.06), wood);
+    back.position.set(0, 0.66, -0.18);
+    g.add(seat, back);
+    scene.add(g);
+    const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.55, 8), iron);
+    bin.position.set(x + Math.cos(a) * 1.1, lvl + 0.28, z + Math.sin(a) * 1.1);
+    scene.add(bin);
+  }
+
+  // květinové záhony u stezky
+  const bedMat = new THREE.MeshLambertMaterial({ color: 0x6a4a32 });
+  const bloomMat = new THREE.MeshLambertMaterial({ color: 0xc45a6a });
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + 0.5;
+    const x = PARK.cx + PARK.tx * 2 + Math.cos(a) * 21.4;
+    const z = PARK.cz + PARK.tz * 2 + Math.sin(a) * 21.4;
+    const bed = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.4, 0.22, 10), bedMat);
+    bed.position.set(x, lvl + 0.12, z);
+    scene.add(bed);
+    const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), bloomMat);
+    bloom.scale.set(1, 0.35, 1);
+    bloom.position.set(x, lvl + 0.32, z);
+    scene.add(bloom);
+  }
+
   // dřevěná lehátka kolem
   [0.3, 1.5, 2.6, 4.2, 5.4].forEach(function (a) {
     const r = 18.5;
@@ -182,8 +238,17 @@ function buildPark(scene) {
   OBSTACLES.push({ type: 'circle', x: gx, z: gz, r: 0.14 });
 
   // břízy a javory v parku
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.2, 5, 6), new THREE.MeshLambertMaterial({ color: 0xe6e2d6 }), 26);
-  const crowns = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 9, 7), new THREE.MeshLambertMaterial({ map: makeLeafTexture(96) }), 26);
+  const birchMat = (mats && mats.birch) || new THREE.MeshLambertMaterial({ map: makeBirchTexture() });
+  const leafMat = (mats && mats.leaves) || new THREE.MeshLambertMaterial({ map: makeLeafTexture(96) });
+  const barkMat = (mats && mats.bark) || new THREE.MeshLambertMaterial({ map: makeBarkTexture() });
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.1, 0.18, 5.4, 10), birchMat, 26);
+  const roots = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.24, 0.34, 0.24, 8), barkMat, 26);
+  const branches = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.07, 1, 6), barkMat, 78);
+  const canopy = makeCanopyGeometry();
+  const crowns = new THREE.InstancedMesh(canopy, leafMat, 26);
+  const crownsB = new THREE.InstancedMesh(canopy, leafMat, 26);
+  const crownsC = new THREE.InstancedMesh(canopy, leafMat, 52);
+  const col = new THREE.Color();
   let tn = 0;
   for (let k = 0; k < 200 && tn < 26; k++) {
     const a = rnd() * Math.PI * 2;
@@ -193,26 +258,48 @@ function buildPark(scene) {
     if (roadDistAt(x, z) < 11) continue;
     const y = heightAt(x, z);
     const s = 0.9 + rnd() * 0.5;
-    q.setFromAxisAngle(up, rnd() * 3);
+    const rot = rnd() * 3;
+    const tint = rnd();
+    q.setFromAxisAngle(up, rot);
     sc.set(s, s, s);
-    pos.set(x, y + 2.5 * s, z);
+    pos.set(x, y + 2.7 * s, z);
     m.compose(pos, q, sc);
     trunks.setMatrixAt(tn, m);
-    sc.set(2.6 * s, 2.3 * s, 2.6 * s);
-    pos.set(x, y + 6 * s, z);
+    pos.set(x, y + 0.1 * s, z);
+    m.compose(pos, q, sc);
+    roots.setMatrixAt(tn, m);
+    for (let b = 0; b < 3; b++) {
+      setBranchMatrix(m, x, y + 3.15 * s, z, rot + b * 2.1, 0.55, 1.45 * s, 1.3 * s);
+      branches.setMatrixAt(tn * 3 + b, m);
+    }
+    sc.set(2.35 * s, 2.05 * s, 2.35 * s);
+    pos.set(x, y + 6.05 * s, z);
     m.compose(pos, q, sc);
     crowns.setMatrixAt(tn, m);
+    crowns.setColorAt(tn, col.setHSL(0.25 + tint * 0.05, 0.46, 0.32 + tint * 0.08));
+    sc.set(1.35 * s, 1.1 * s, 1.35 * s);
+    pos.set(x + Math.cos(rot) * 0.55 * s, y + 6.85 * s, z + Math.sin(rot) * 0.55 * s);
+    m.compose(pos, q, sc);
+    crownsB.setMatrixAt(tn, m);
+    crownsB.setColorAt(tn, col.setHSL(0.23 + tint * 0.05, 0.48, 0.28 + tint * 0.08));
+    for (let lobe = 0; lobe < 2; lobe++) {
+      const la = rot + 1.1 + lobe * 2.2;
+      sc.set(1.05 * s, 0.86 * s, 1.05 * s);
+      pos.set(x + Math.cos(la) * 0.85 * s, y + 5.7 * s, z + Math.sin(la) * 0.85 * s);
+      m.compose(pos, q, sc);
+      crownsC.setMatrixAt(tn * 2 + lobe, m);
+      crownsC.setColorAt(tn * 2 + lobe, col.setHSL(0.22 + tint * 0.04, 0.44, 0.26 + tint * 0.07));
+    }
     OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.2 * s });
     tn++;
   }
   trunks.count = tn;
+  roots.count = tn;
+  branches.count = tn * 3;
   crowns.count = tn;
-  [trunks, crowns].forEach(function (mesh) {
-    mesh.castShadow = true;
-    mesh.frustumCulled = false;
-    mesh.instanceMatrix.needsUpdate = true;
-    scene.add(mesh);
-  });
+  crownsB.count = tn;
+  crownsC.count = tn * 2;
+  finishTreeMeshes(scene, [trunks, roots, branches, crowns, crownsB, crownsC]);
 }
 
 // Hobití domy: zemí zakryté kopule s kulatými dveřmi a okny, zasazené do svahu nad silnicí.
@@ -251,6 +338,21 @@ function buildHobbitHouses(scene) {
     const chim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 1.1, 8), new THREE.MeshLambertMaterial({ color: 0x8a8378 }));
     chim.position.set(1.4, 3.0, -0.5);
     g.add(chim);
+    const path = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.06, 3.4), new THREE.MeshLambertMaterial({ color: 0xb7a888 }));
+    path.position.set(0, 0.04, 6.1);
+    g.add(path);
+    const fenceMat = new THREE.MeshLambertMaterial({ color: 0x6d5336 });
+    [-2.4, 2.4].forEach(function (fx) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), fenceMat);
+      post.position.set(fx, 0.35, 6.4);
+      g.add(post);
+    });
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.06, 0.06), fenceMat);
+    rail.position.set(0, 0.55, 6.4);
+    g.add(rail);
+    const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), new THREE.MeshLambertMaterial({ color: 0xe2c27a, emissive: 0x3a2a10 }));
+    lantern.position.set(1.15, 1.55, 4.28);
+    g.add(lantern);
     scene.add(g);
     const yaw = Math.atan2(-f.px, -f.pz);
     OBSTACLES.push({ type: 'box', cx: x, cz: z, ux: Math.cos(yaw), uz: -Math.sin(yaw), hw: 5.6, hd: 4.8 });
@@ -266,10 +368,78 @@ function buildBataDistrict(scene, mats) {
     const W = 6.15 * (k === 1 ? 6 : 5);
     const D = 6.15 * 2;
     const floors = k === 1 ? 5 : 4;
-    addTexturedBox(scene, f.x + f.px * 34, f.z + f.pz * 34, f.tx, f.tz, W, D, floors * 4.2, factoryWall, roofDark, 6.15, 4.2);
+    const built = addTexturedBox(scene, f.x + f.px * 34, f.z + f.pz * 34, f.tx, f.tz, W, D, floors * 4.2, factoryWall, roofDark, 6.15, 4.2);
+    const face = 34 - D / 2 - 0.08;
+    const dx = f.x + f.px * face;
+    const dz = f.z + f.pz * face;
+    const doorY = Math.max(heightAt(dx, dz), heightAt(dx - f.px * 1.6, dz - f.pz * 1.6)) + 1.4;
+    const yaw = Math.atan2(-f.px, -f.pz);
+    const dockMat = new THREE.MeshLambertMaterial({ color: 0x2a241e });
+    dockMat.color.convertSRGBToLinear();
+    const dock = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.7, 0.14), dockMat);
+    dock.position.set(dx, doorY, dz);
+    dock.rotation.y = yaw;
+    scene.add(dock);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.16, 0.16), new THREE.MeshLambertMaterial({ color: 0xd8b23a }));
+    stripe.position.set(dx, doorY + 1.15, dz);
+    stripe.rotation.y = yaw;
+    scene.add(stripe);
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.1, 1.2), roofDark);
+    canopy.position.set(dx - f.px * 0.55, doorY + 1.5, dz - f.pz * 0.55);
+    canopy.rotation.y = yaw;
+    scene.add(canopy);
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 1.6), new THREE.MeshLambertMaterial({ color: 0x8d8880 }));
+    ramp.position.set(dx - f.px * 0.9, heightAt(dx - f.px * 0.9, dz - f.pz * 0.9) + 0.12, dz - f.pz * 0.9);
+    ramp.rotation.y = yaw;
+    scene.add(ramp);
+    const crateMat = new THREE.MeshLambertMaterial({ color: 0x8a6844 });
+    crateMat.color.convertSRGBToLinear();
+    [-2.4, 2.6].forEach(function (lat, ci) {
+      const cx = dx - f.px * 2.2 + f.tx * lat;
+      const cz = dz - f.pz * 2.2 + f.tz * lat;
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.7), crateMat);
+      crate.position.set(cx, heightAt(cx, cz) + 0.35, cz);
+      crate.rotation.y = yaw;
+      scene.add(crate);
+      if (ci === 0) {
+        const crate2 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 0.6), crateMat);
+        crate2.position.set(cx, heightAt(cx, cz) + 0.98, cz);
+        crate2.rotation.y = yaw + 0.2;
+        scene.add(crate2);
+      }
+    });
+    built.mesh.userData.dock = true;
   });
-  // komín
+  // potrubí mezi továrnami a vodojem u komína
+  const pipeMat = new THREE.MeshLambertMaterial({ color: 0x6d675f });
+  const up = new THREE.Vector3(0, 1, 0);
+  [[628, 664], [664, 698]].forEach(function (pair) {
+    const a = roadFrame(pair[0]);
+    const b = roadFrame(pair[1]);
+    const ax = a.x + a.px * 28, az = a.z + a.pz * 28;
+    const bx = b.x + b.px * 28, bz = b.z + b.pz * 28;
+    const len = Math.hypot(bx - ax, bz - az);
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, len, 8), pipeMat);
+    pipe.position.set((ax + bx) / 2, (heightAt(ax, az) + heightAt(bx, bz)) / 2 + 3.4, (az + bz) / 2);
+    pipe.quaternion.setFromUnitVectors(up, new THREE.Vector3(bx - ax, 0, bz - az).normalize());
+    scene.add(pipe);
+  });
   const cf = roadFrame(648);
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 3.2, 12), new THREE.MeshLambertMaterial({ color: 0x8a8478 }));
+  const txw = cf.x + cf.px * 48;
+  const tzw = cf.z + cf.pz * 48;
+  tank.position.set(txw, heightAt(txw, tzw) + 7.2, tzw);
+  tank.castShadow = true;
+  scene.add(tank);
+  [-1.4, 1.4].forEach(function (ox) {
+    [-1.4, 1.4].forEach(function (oz) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 5.6, 6), pipeMat);
+      leg.position.set(txw + ox, heightAt(txw, tzw) + 2.8, tzw + oz);
+      scene.add(leg);
+    });
+  });
+  OBSTACLES.push({ type: 'circle', x: txw, z: tzw, r: 2.3 });
+  // komín
   const kx = cf.x + cf.px * 56;
   const kz = cf.z + cf.pz * 56;
   const chimney = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 2.1, 52, 14), new THREE.MeshLambertMaterial({ color: 0x8e4630 }));
@@ -290,12 +460,21 @@ function buildBataDistrict(scene, mats) {
     const cx = f.x - f.px * 26;
     const cz = f.z - f.pz * 26;
     if (inBoxes(cx, cz, 5) || roadDistAt(cx, cz) < 12) continue;
-    addTexturedBox(scene, cx, cz, f.tx, f.tz, 8 + (rnd() < 0.5 ? 0 : 0), 7.4, 6.4, houseWall, roofDark, 8, 6.4);
+    const house = addTexturedBox(scene, cx, cz, f.tx, f.tz, 8, 7.4, 6.4, houseWall, roofDark, 8, 6.4);
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.3, 0.55), new THREE.MeshLambertMaterial({ color: 0x8d4d3a }));
+    chim.position.set(cx + f.tx * 1.6, house.top + 0.65, cz + f.tz * 1.6);
+    scene.add(chim);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.05, 0.08), new THREE.MeshLambertMaterial({ color: 0x4a2e1c }));
+    const faceX = cx + f.px * 3.75;
+    const faceZ = cz + f.pz * 3.75;
+    door.position.set(faceX, heightAt(faceX, faceZ) + 1.05, faceZ);
+    door.rotation.y = Math.atan2(f.px, f.pz);
+    scene.add(door);
   }
 }
 
 function buildLandmarks(scene, mats) {
   buildBataDistrict(scene, mats);
   buildHobbitHouses(scene);
-  buildPark(scene);
+  buildPark(scene, mats);
 }

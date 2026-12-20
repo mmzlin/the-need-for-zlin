@@ -7,6 +7,10 @@ const Board = (function () {
   const IDS_KEY = 'zlin-js-ids';
   const TOP = 50;
   const POLL_MS = 5000;
+  const PENDING_KEY = 'zlin-js-pending';
+  const SUBMIT_GAP_MS = 8000;
+  const TIMEOUT_MS = 10000;
+  const MIN_S = 20, MAX_S = 3600;   // stejné meze hlídá server (server/times.sql)
   let local = [];
   let api = null;
   let anon = '';
@@ -15,7 +19,11 @@ const Board = (function () {
   let myIds = [];
   let poll = 0;
   let lastSubmit = 0;
+  let pending = [];
+  let canStore = true;
+  let flushing = null;
   const listeners = [];
+  const settled = [];
 
   function emit() { listeners.forEach(function (fn) { try { fn(); } catch { /* posluchač nesmí rozbít tabulku */ } }); }
 
@@ -43,7 +51,12 @@ const Board = (function () {
 
   function startPoll() {
     if (!api || poll) return;
-    poll = setInterval(remoteLoad, POLL_MS);
+    poll = setInterval(sync, POLL_MS);
+    window.addEventListener('online', sync);
+  }
+
+  function sync() {
+    return remoteLoad().then(function () { return remoteError ? null : flush(); });
   }
 
   function timesUrl(query) {
@@ -54,6 +67,9 @@ const Board = (function () {
     const o = Object.assign({ cache: 'no-store' }, opts || {});
     o.headers = Object.assign({ Accept: 'application/json' }, o.headers || {});
     if (anon) o.headers.apikey = anon;
+    const abort = new AbortController();
+    const timer = setTimeout(function () { abort.abort(); }, TIMEOUT_MS);
+    o.signal = abort.signal;
     return fetch(url, o).then(function (r) {
       if (!r.ok) {
         const err = new Error('HTTP ' + r.status);
@@ -63,7 +79,7 @@ const Board = (function () {
       const ct = r.headers.get('content-type') || '';
       if (ct.indexOf('json') >= 0) return r.json();
       return r.text().then(function (t) { try { return JSON.parse(t); } catch { return t; } });
-    });
+    }).finally(function () { clearTimeout(timer); });
   }
 
   function remoteLoad() {
@@ -96,37 +112,102 @@ const Board = (function () {
     return r.length < TOP || ms < r[r.length - 1].ms;
   }
 
+  // Fronta neodeslaných časů. Přežije zavření hry a odešle se, jakmile server odpoví.
+  function loadPending() {
+    if (!canStore) return pending;
+    try {
+      const raw = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]');
+      pending = Array.isArray(raw) ? raw.filter(function (p) { return p && typeof p.ms === 'number' && typeof p.ts === 'number'; }) : [];
+    } catch { /* bez úložiště drží frontu jen paměť */ }
+    return pending;
+  }
+  function savePending(list) {
+    pending = list;
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify(list)); } catch { canStore = false; }
+  }
+  function dropPending(ts) {
+    savePending(loadPending().filter(function (p) { return p.ts !== ts; }));
+  }
+
+  function rememberMine(id) {
+    myIds.push(id);
+    try { localStorage.setItem(IDS_KEY, JSON.stringify(myIds.slice(-50))); } catch { /* bez úložiště */ }
+  }
+
+  function settle(entry, state, id) {
+    dropPending(entry.ts);
+    const at = id && remoteRows ? remoteRows.findIndex(function (r) { return String(r.id) === id; }) : -1;
+    const out = { state: state, rank: at >= 0 ? at + 1 : 0, ts: entry.ts };
+    emit();
+    settled.forEach(function (fn) { try { fn(out); } catch { /* posluchač nesmí rozbít tabulku */ } });
+    return out;
+  }
+
+  // Odešle nejstarší čekající čas. Vrací výsledek, nebo null, když nic neodešlo.
+  async function sendOldest() {
+    const entry = loadPending()[0];
+    if (!entry || Date.now() - lastSubmit < SUBMIT_GAP_MS) return null;
+    if (entry.tried) {
+      // Minulý pokus mohl na server dojít a ztratila se jen odpověď. Podruhé se pak neposílá.
+      await remoteLoad();
+      if (remoteError) return null;
+      const there = (remoteRows || []).find(function (r) {
+        return r.name === entry.name && Math.abs(r.ms - entry.ms) < 0.001 && r.ts >= entry.ts;
+      });
+      if (there) {
+        rememberMine(String(there.id));
+        return settle(entry, 'saved', String(there.id));
+      }
+    }
+    lastSubmit = Date.now();
+    savePending(loadPending().map(function (p) { return p.ts === entry.ts ? Object.assign({}, p, { tried: true }) : p; }));
+    let res;
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (anon) headers.Prefer = 'return=representation';
+      res = await remoteFetch(timesUrl(), {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({ name: entry.name, ms: entry.ms, ts: entry.ts })
+      });
+    } catch (e) {
+      // Server čas odmítl natrvalo. Všechno ostatní (síť, limit, výpadek) zkusíme znovu.
+      if (e.status === 400 || e.status === 422) return settle(entry, 'rejected');
+      remoteError = true;
+      emit();
+      return null;
+    }
+    const row = Array.isArray(res) ? res[0] : res;
+    const id = row && row.id != null ? String(row.id) : '';
+    if (id) rememberMine(id);
+    dropPending(entry.ts);
+    await remoteLoad();
+    return settle(entry, 'saved', id);
+  }
+
+  // Najednou odesílá jen jedno volání a jen jedna karta prohlížeče.
+  function flush() {
+    if (!api || !loadPending().length) return Promise.resolve(null);
+    if (!flushing) {
+      const run = navigator.locks
+        ? navigator.locks.request('zlin-times', { ifAvailable: true }, function (lock) { return lock ? sendOldest() : null; })
+        : sendOldest();
+      flushing = Promise.resolve(run).catch(function () { return null; }).then(function (out) { flushing = null; return out; });
+    }
+    return flushing;
+  }
+
+  // Vrací { state: 'saved' | 'queued' | 'rejected', rank, ts }.
   async function submit(name, ms) {
     const nm = cleanName(name);
     try { localStorage.setItem(NAME_KEY, nm); } catch { /* bez úložiště */ }
     const ts = Date.now();
     if (remoteMode()) {
-      if (ts - lastSubmit < 8000) return 0;
-      lastSubmit = ts;
-      try {
-        const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
-        if (anon) headers.Prefer = 'return=representation';
-        const res = await remoteFetch(timesUrl(), {
-          method: 'POST',
-          headers: headers,
-          body: JSON.stringify({ name: nm, ms: ms, ts: ts })
-        });
-        let newId = null;
-        const row = Array.isArray(res) ? res[0] : res;
-        if (row && row.id != null) newId = String(row.id);
-        else if (res && res.id) newId = String(res.id);
-        await remoteLoad();
-        if (newId) {
-          myIds.push(newId);
-          try { localStorage.setItem(IDS_KEY, JSON.stringify(myIds.slice(-50))); } catch { /* bez úložiště */ }
-        }
-        const at = remoteRows ? remoteRows.findIndex(function (r) { return String(r.id) === newId; }) : -1;
-        return at >= 0 ? at + 1 : 0;
-      } catch (e) {
-        remoteError = true;
-        emit();
-        return 0;
-      }
+      if (ms < MIN_S || ms > MAX_S) return { state: 'rejected', rank: 0, ts: ts };
+      savePending(loadPending().concat({ name: nm, ms: ms, ts: ts }));
+      emit();
+      const out = await flush();
+      return out && out.ts === ts ? out : { state: 'queued', rank: 0, ts: ts };
     }
     local.push({ name: nm, ms: ms, ts: ts });
     local.sort(function (a, b) { return a.ms - b.ms || a.ts - b.ts; });
@@ -134,8 +215,8 @@ const Board = (function () {
     saveLocal();
     emit();
     const list = rows();
-    for (let i = 0; i < list.length; i++) if (list[i].ts === ts && list[i].ms === ms) return i + 1;
-    return 0;
+    const at = list.findIndex(function (r) { return r.ts === ts && r.ms === ms; });
+    return { state: 'saved', rank: at + 1, ts: ts };
   }
 
   function canReset() { return !remoteMode(); }
@@ -160,7 +241,8 @@ const Board = (function () {
       api = cfg.api.replace(/\/+$/, '');
       anon = typeof cfg.anon === 'string' ? cfg.anon.trim() : '';
       try { myIds = JSON.parse(localStorage.getItem(IDS_KEY) || '[]').map(String); } catch { myIds = []; }
-      await remoteLoad();
+      loadPending();
+      await sync();
       startPoll();
     }
   }
@@ -168,6 +250,8 @@ const Board = (function () {
   return {
     init: init, rows: rows, qualifies: qualifies, submit: submit, reset: reset, canReset: canReset, status: status,
     refresh: remoteLoad,
+    pending: function () { return remoteMode() ? pending.length : 0; },
+    onSettled: function (fn) { settled.push(fn); },
     onChange: function (fn) { listeners.push(fn); },
     lastName: function () { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } }
   };

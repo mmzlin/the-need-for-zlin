@@ -121,7 +121,9 @@ function makeCar(envMap) {
   bodyPaint.vertexColors = true;
   const body = new THREE.Mesh(bodyGeo, bodyPaint);
   body.castShadow = true;
-  root.add(body);
+  const exterior = new THREE.Group();
+  exterior.add(body);
+  root.add(exterior);
 
   const cabinGeo = splitRoof(loftGeometry([
     { z: -1.34, w: 0.60, yb: 0.96, yt: 1.04 },
@@ -134,7 +136,7 @@ function makeCar(envMap) {
   ], 24, 2.8));
   const cabin = new THREE.Mesh(cabinGeo, [glass, paint]);
   cabin.castShadow = true;
-  root.add(cabin);
+  exterior.add(cabin);
 
   // světla, mřížka, spodní lišta nárazníku
   [-1, 1].forEach(function (s) {
@@ -145,11 +147,11 @@ function makeCar(envMap) {
     const t = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.06), tailMat);
     t.position.set(s * 0.58, 0.86, -2.04);
     t.rotation.y = s * 0.12;
-    root.add(h, t);
+    exterior.add(h, t);
     const mirror = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), paint);
     mirror.scale.set(0.09, 0.075, 0.13);
     mirror.position.set(s * 0.93, 1.03, 0.52);
-    root.add(mirror);
+    exterior.add(mirror);
   });
   const grille = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.15, 0.05), trim);
   grille.position.set(0, 0.52, 2.08);
@@ -157,13 +159,13 @@ function makeCar(envMap) {
   intake.position.set(0, 0.36, 2.06);
   const lipRear = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.06), trim);
   lipRear.position.set(0, 0.4, -2.04);
-  root.add(grille, intake, lipRear);
+  exterior.add(grille, intake, lipRear);
   const plateF = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.125), new THREE.MeshLambertMaterial({ map: makePlateTexture('1Z2 3456') }));
   plateF.position.set(0, 0.46, 2.13);
   const plateR = plateF.clone();
   plateR.position.set(0, 0.62, -2.13);
   plateR.rotation.y = Math.PI;
-  root.add(plateF, plateR);
+  exterior.add(plateF, plateR);
   const chrome = new THREE.MeshStandardMaterial({ color: 0xd5d8dc, metalness: 0.55, roughness: 0.28, envMap: env, envMapIntensity: 0.55 });
   const dark = new THREE.MeshBasicMaterial({ color: 0x050505 });
   [-1, 1].forEach(function (s) {
@@ -173,14 +175,14 @@ function makeCar(envMap) {
     const inner = new THREE.Mesh(new THREE.CircleGeometry(0.045, 14), dark);
     inner.rotation.y = Math.PI;
     inner.position.set(s * 0.46, 0.37, -2.06);
-    root.add(pipe, inner);
+    exterior.add(pipe, inner);
   });
   const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.05, 0.22), trim);
   diffuser.position.set(0, 0.3, -2.0);
   const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.035, 0.16), paint);
   spoiler.position.set(0, 1.02, -1.86);
   spoiler.rotation.x = 0.12;
-  root.add(diffuser, spoiler);
+  exterior.add(diffuser, spoiler);
 
   // boční detaily: spáry dveří, kliky, prahy, kryt palivové nádrže, boční odrazky, mlhovky a denní svícení
   const lineMat = new THREE.MeshBasicMaterial({ color: 0x4a0a0e });
@@ -190,7 +192,7 @@ function makeCar(envMap) {
     [-0.78, 0.5, 1.02].forEach(function (z) {
       const ln = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.5, 0.01), lineMat);
       ln.position.set(x, 0.62, z);
-      root.add(ln);
+      exterior.add(ln);
     });
     const sill = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 1.7), trim);
     sill.position.set(s * 0.915, 0.31, 0.12);
@@ -201,14 +203,14 @@ function makeCar(envMap) {
     fuel.position.set(s * 0.918, 0.82, -1.3);
     const marker = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 0.07), new THREE.MeshBasicMaterial({ color: 0xffa21a }));
     marker.position.set(s * 0.905, 0.6, 1.7);
-    root.add(sill, handle, fuel, marker);
+    exterior.add(sill, handle, fuel, marker);
     const fog = new THREE.Mesh(new THREE.CircleGeometry(0.055, 12), new THREE.MeshPhongMaterial({ color: 0xfff6dc, emissive: 0x403418 }));
     fog.position.set(s * 0.58, 0.38, 2.075);
     fog.rotation.y = s * -0.1;
     const drl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.018, 0.02), new THREE.MeshBasicMaterial({ color: 0xe8f4ff }));
     drl.position.set(s * 0.58, 0.5, 2.0);
     drl.rotation.y = s * 0.35;
-    root.add(fog, drl);
+    exterior.add(fog, drl);
   });
   // blatníky: tmavé nadkolí s lemem v barvě karoserie, sloupky a pás oken, stopky zrcátek
   const archMat = new THREE.MeshBasicMaterial({ color: 0x050506 });
@@ -220,7 +222,7 @@ function makeCar(envMap) {
       const lip = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.024, 6, 28, Math.PI), paint);
       lip.rotation.y = s * Math.PI / 2;
       lip.position.set(s * 0.872, 0.325, zz[0]);
-      root.add(arch, lip);
+      exterior.add(arch, lip);
     });
   });
   [-1, 1].forEach(function (s) {
@@ -230,12 +232,12 @@ function makeCar(envMap) {
     bp.position.set(s * 0.752, 1.2, -0.3);
     const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.04), trim);
     stalk.position.set(s * 0.9, 1.0, 0.52);
-    root.add(belt);
+    exterior.add(belt);
   });
   // přední splitter
   const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.025, 0.09), trim);
   splitter.position.set(0, 0.27, 2.05);
-  root.add(splitter);
+  exterior.add(splitter);
 
   // stěrače a anténa
   const wiperMat = new THREE.MeshBasicMaterial({ color: 0x0a0a0b });
@@ -243,11 +245,11 @@ function makeCar(envMap) {
     const w = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.012, 0.014), wiperMat);
     w.position.set(x, 1.0, 1.01);
     w.rotation.y = 0.08;
-    root.add(w);
+    exterior.add(w);
   });
   const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.28, 5), wiperMat);
   ant.position.set(-0.3, 1.58, -0.9);
-  root.add(ant);
+  exterior.add(ant);
   // znak výrobce na kapotě a víku
   const badge = new THREE.Mesh(new THREE.CircleGeometry(0.045, 14), chrome);
   badge.rotation.x = -Math.PI / 2;
@@ -255,14 +257,14 @@ function makeCar(envMap) {
   const badgeR = badge.clone();
   badgeR.rotation.set(0.4, Math.PI, 0);
   badgeR.position.set(0, 0.9, -2.02);
-  root.add(badge, badgeR);
+  exterior.add(badge, badgeR);
 
   // záď, jak ji vidí kamera za autem: panel mezi výfuky, couvací světla, odrazky a třetí brzda
   const valance = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.06), paint);
   valance.position.set(0, 0.4, -2.06);
   const deck = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.22, 0.04), paint);
   deck.position.set(0, 0.74, -2.02);
-  root.add(valance, deck);
+  exterior.add(valance, deck);
   const reverseMat = new THREE.MeshStandardMaterial({
     color: 0xf4f1ea, emissive: 0xc8c2b4, emissiveIntensity: 0.35, roughness: 0.4
   });
@@ -276,20 +278,20 @@ function makeCar(envMap) {
     rev.position.set(s * 0.22, 0.7, -2.05);
     const ref = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.045, 0.02), reflectorMat);
     ref.position.set(s * 0.78, 0.52, -2.03);
-    root.add(housing, rev, ref);
+    exterior.add(housing, rev, ref);
   });
   const chmsl = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.045, 0.02), tailMat);
   chmsl.position.set(0, 1.0, -1.95);
-  root.add(chmsl);
+  exterior.add(chmsl);
   [-0.42, 0.42].forEach(function (x) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.1, 0.07), paint);
     leg.position.set(x, 0.96, -1.8);
-    root.add(leg);
+    exterior.add(leg);
   });
   [-0.22, 0, 0.22].forEach(function (x) {
     const fin = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.07, 0.16), trim);
     fin.position.set(x, 0.3, -1.96);
-    root.add(fin);
+    exterior.add(fin);
   });
 
   // zadní okno: rám, vyhřívání a stěrač
@@ -312,17 +314,17 @@ function makeCar(envMap) {
   rwiper.position.set(0.06, -0.14, 0.012);
   rwiper.rotation.z = 0.35;
   rearWin.add(rwiper);
-  root.add(rearWin);
+  exterior.add(rearWin);
   const shut = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.012, 0.012), lineMat);
   shut.position.set(0, 0.98, -1.55);
-  root.add(shut);
+  exterior.add(shut);
 
   // sklo zrcátka
   [-1, 1].forEach(function (s) {
     const mg = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.045), dark);
     mg.position.set(s * 0.955, 1.03, 0.52);
     mg.rotation.y = s * Math.PI / 2;
-    root.add(mg);
+    exterior.add(mg);
   });
 
   // kola: pneumatika s oblým bokem, ráfek s pěti paprsky
@@ -376,22 +378,155 @@ function makeCar(envMap) {
     const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.007, 5, 18), new THREE.MeshBasicMaterial({ color: 0xe6e1d6 }));
     stripe.rotation.y = Math.PI / 2;
     stripe.position.x = w[0] * 0.07;
-    spin.add(cap, capFace, stripe);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.198, 0.012, 6, 22), rimMat);
+    lip.rotation.y = Math.PI / 2;
+    lip.position.x = w[0] * 0.108;
+    spin.add(cap, capFace, stripe, lip);
     root.add(pivot);
     wheels.push({ pivot: pivot, spin: spin, front: w[2] });
   });
 
-  // interiér viditelný jen z kabiny: palubní deska a volant na levé straně (řidič vlevo)
+  // interiér viditelný jen z kabiny: podlaha, zaoblená deska, volant se středem
   const cockpit = new THREE.Group();
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.22, 0.45), trim);
-  dash.position.set(0, 0.96, 0.78);
+  const padMat = new THREE.MeshStandardMaterial({ color: 0x2c2e32, roughness: 0.86, metalness: 0.02 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x1a1b1e, roughness: 0.92, metalness: 0.02 });
+  function roundedSlab(w, h, r, depth) {
+    const s = new THREE.Shape();
+    const x = -w / 2, y = -h / 2;
+    s.moveTo(x + r, y);
+    s.lineTo(x + w - r, y);
+    s.quadraticCurveTo(x + w, y, x + w, y + r);
+    s.lineTo(x + w, y + h - r);
+    s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    s.lineTo(x + r, y + h);
+    s.quadraticCurveTo(x, y + h, x, y + h - r);
+    s.lineTo(x, y + r);
+    s.quadraticCurveTo(x, y, x + r, y);
+    return new THREE.ExtrudeGeometry(s, { depth: depth, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.016, bevelSegments: 2, curveSegments: 6 });
+  }
+  const dashShape = new THREE.Shape();
+  dashShape.moveTo(-0.84, -0.18);
+  dashShape.lineTo(0.84, -0.18);
+  dashShape.lineTo(0.84, 0.02);
+  dashShape.quadraticCurveTo(0.84, 0.2, 0.64, 0.22);
+  dashShape.lineTo(-0.64, 0.22);
+  dashShape.quadraticCurveTo(-0.84, 0.2, -0.84, 0.02);
+  dashShape.closePath();
+  const dash = new THREE.Mesh(new THREE.ExtrudeGeometry(dashShape, {
+    depth: 0.26, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 3, curveSegments: 8
+  }), trim);
+  dash.position.set(0, 0.8, 0.86);
+  const skirt = new THREE.Mesh(roundedSlab(1.68, 0.34, 0.08, 0.18), trim);
+  skirt.position.set(0, 0.52, 0.62);
+  const pad = new THREE.Mesh(roundedSlab(1.42, 0.22, 0.06, 0.04), padMat);
+  pad.rotation.x = -1.15;
+  pad.position.set(0, 0.98, 1.02);
+  const bin = new THREE.Mesh(roundedSlab(0.56, 0.12, 0.04, 0.08), trim);
+  bin.position.set(0.34, 0.96, 0.86);
+  bin.scale.set(1.35, 1.7, 1);
+  const ventMat = new THREE.MeshStandardMaterial({ color: 0x121316, roughness: 0.7, metalness: 0.08 });
+  [-0.42, 0.02, 0.62].forEach(function (x) {
+    const vent = new THREE.Mesh(roundedSlab(0.16, 0.045, 0.012, 0.03), ventMat);
+    vent.position.set(x, 0.9, 0.84);
+    cockpit.add(vent);
+  });
+  const stack = new THREE.Mesh(roundedSlab(0.16, 0.18, 0.03, 0.06), trim);
+  stack.position.set(-0.1, 0.9, 1.08);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.5), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(0, 0.34, 0.2);
+  const tunnel = new THREE.Mesh(roundedSlab(0.28, 0.22, 0.05, 0.7), trim);
+  tunnel.rotation.x = -Math.PI / 2;
+  tunnel.position.set(0, 0.42, 0.15);
+  cockpit.add(dash, skirt, pad, bin, stack, floor, tunnel);
+  const mirrorGlass = new THREE.MeshStandardMaterial({ color: 0x9bb0be, metalness: 0.72, roughness: 0.12 });
+  const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.022, 0.01), mirrorGlass);
+  mirror.position.set(0.04, 1.472, 0.68);
+  const mirrorStem = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.02, 0.01), trim);
+  mirrorStem.position.set(0.04, 1.486, 0.70);
+  const shifter = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.16, 8), trim);
+  shifter.position.set(0.02, 0.52, 0.18);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), new THREE.MeshStandardMaterial({ color: 0x1c1d20, roughness: 0.4, metalness: 0.15 }));
+  knob.position.set(0.02, 0.61, 0.18);
+  const pedalMat = new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.55, metalness: 0.2 });
+  const brakePedal = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.02), pedalMat);
+  brakePedal.position.set(0.28, 0.42, 0.72);
+  brakePedal.rotation.x = -0.45;
+  const gasPedal = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.02), pedalMat);
+  gasPedal.position.set(0.4, 0.41, 0.7);
+  gasPedal.rotation.x = -0.55;
+  cockpit.add(mirror, mirrorStem, shifter, knob, brakePedal, gasPedal);
+  const linerMat = new THREE.MeshStandardMaterial({ color: 0x6a6e74, roughness: 0.94, metalness: 0.0, side: THREE.DoubleSide });
+  const headliner = new THREE.Mesh(new THREE.PlaneGeometry(1.54, 1.70), linerMat);
+  headliner.rotation.x = Math.PI / 2;
+  headliner.position.set(0, 1.508, -0.11);
+  const header = new THREE.Mesh(new THREE.BoxGeometry(1.50, 0.036, 0.06), trim);
+  header.position.set(0, 1.484, 0.72);
+  cockpit.add(headliner, header);
+  [-0.75, 0.75].forEach(function (x) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 1.52), trim);
+    rail.position.set(x, 1.492, -0.07);
+    cockpit.add(rail);
+  });
+  [-0.38, 0.40].forEach(function (x) {
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.008, 0.09), linerMat);
+    visor.position.set(x, 1.492, 0.66);
+    cockpit.add(visor);
+  });
+  const doorHandleMat = new THREE.MeshStandardMaterial({ color: 0xc5c8cc, metalness: 0.42, roughness: 0.32 });
+  const pillarUp = new THREE.Vector3(0, 1, 0);
+  [-1, 1].forEach(function (side) {
+    const base = new THREE.Vector3(side > 0 ? 0.72 : -0.40, 0.98, 1.14);
+    const top = new THREE.Vector3(side > 0 ? 0.70 : -0.36, 1.535, 0.72);
+    const dir = top.clone().sub(base);
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.046, dir.length(), 0.058), trim);
+    pillar.position.copy(base).add(top).multiplyScalar(0.5);
+    pillar.quaternion.setFromUnitVectors(pillarUp, dir.normalize());
+    const door = new THREE.Mesh(roundedSlab(0.07, 0.78, 0.03, 1.22), trim);
+    door.rotation.y = Math.PI / 2;
+    const doorX = side > 0 ? 0.58 : -0.50;
+    door.position.set(doorX, 0.62, 0.14);
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.036, 1.16), trim);
+    belt.position.set(doorX, 1.02, 0.12);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 0.46), padMat);
+    arm.position.set(doorX - side * 0.10, 0.84, 0.14);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.03, 0.14), doorHandleMat);
+    handle.position.set(doorX - side * 0.11, 0.92, 0.30);
+    const windowRail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.78), trim);
+    windowRail.position.set(side > 0 ? 0.72 : -0.40, 1.48, 0.26);
+    const rearPillar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.48, 0.045), trim);
+    rearPillar.position.set(side > 0 ? 0.74 : -0.46, 1.23, -0.30);
+    const kick = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.30, 1.28), trim);
+    kick.position.set(doorX, 0.46, 0.10);
+    cockpit.add(pillar, door, belt, arm, handle, windowRail, rearPillar, kick);
+  });
+  const hood = new THREE.Mesh(roundedSlab(1.28, 0.55, 0.08, 0.05), paint);
+  hood.rotation.x = -1.35;
+  hood.position.set(0, 0.8, 1.48);
+  cockpit.add(hood);
   const wheelGroup = new THREE.Group();
-  wheelGroup.position.set(0.36, 1.0, 0.52);
-  wheelGroup.rotation.x = -1.05;
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.022, 8, 24), trim);
-  const hubBar = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.02), trim);
-  wheelGroup.add(ring, hubBar);
-  cockpit.add(dash, wheelGroup);
+  wheelGroup.position.set(0.32, 0.84, 0.46);
+  wheelGroup.rotation.x = 0.64;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.016, 10, 36), trim);
+  const hubMat = new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.45, metalness: 0.2, side: THREE.DoubleSide });
+  const hubDisc = new THREE.Mesh(new THREE.CircleGeometry(0.048, 24), hubMat);
+  hubDisc.position.z = 0.014;
+  const hubRing = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.006, 8, 20), trim);
+  hubRing.position.z = 0.012;
+  const hubMark = new THREE.Mesh(new THREE.CircleGeometry(0.016, 16), new THREE.MeshBasicMaterial({ color: 0xc8161d, side: THREE.DoubleSide }));
+  hubMark.position.z = 0.018;
+  wheelGroup.add(ring, hubDisc, hubRing, hubMark);
+  const spokeMat = new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.48, metalness: 0.18 });
+  [-Math.PI / 2, Math.PI / 6, Math.PI * 5 / 6].forEach(function (a) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.086, 0.014), spokeMat);
+    spoke.position.set(Math.cos(a) * 0.088, Math.sin(a) * 0.088, 0.006);
+    spoke.rotation.z = a + Math.PI / 2;
+    wheelGroup.add(spoke);
+  });
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.16, 12), trim);
+  column.rotation.x = Math.PI / 2 - 0.64;
+  column.position.set(0.32, 0.86, 0.58);
+  cockpit.add(column, wheelGroup);
   // analogové přístroje: otáčkoměr a rychloměr (viditelné v pohledu z kabiny)
   function dialTexture(kind) {
     const S = 256, cv = document.createElement('canvas');
@@ -430,8 +565,11 @@ function makeCar(envMap) {
   }
   function makeGauge(kind, x) {
     const grp = new THREE.Group();
-    grp.position.set(x, 1.19, 0.76);
-    grp.scale.setScalar(0.85);
+    grp.position.set(x, 0.96, 0.83);
+    grp.rotation.order = 'YXZ';
+    grp.rotation.y = Math.PI;
+    grp.rotation.x = 0.12;
+    grp.scale.setScalar(0.7);
     const face = new THREE.Mesh(new THREE.CircleGeometry(0.1, 40), new THREE.MeshBasicMaterial({ map: dialTexture(kind) }));
     grp.add(face);
     const needle = new THREE.Group();
@@ -443,11 +581,10 @@ function makeCar(envMap) {
     hub.position.z = 0.005;
     needle.add(nm, hub);
     grp.add(needle);
-    grp.lookAt(0.36, 1.2, 0.15);
     cockpit.add(grp);
     return { needle: needle, kind: kind };
   }
-  const gauges = { tach: makeGauge('tach', 0.475), speed: makeGauge('speed', 0.245) };
+  const gauges = { tach: makeGauge('tach', 0.46), speed: makeGauge('speed', 0.22) };
 
   cockpit.visible = false;
   root.add(cockpit);
@@ -464,7 +601,7 @@ function makeCar(envMap) {
     });
   });
   return {
-    root: root, cabin: cabin, roof: new THREE.Group(), wheels: wheels, tailMats: [tailMat],
+    root: root, cabin: cabin, body: body, exterior: exterior, roof: new THREE.Group(), wheels: wheels, tailMats: [tailMat],
     cockpit: cockpit, steerWheel: wheelGroup, gauges: gauges,
     exhaust: [{ x: -0.46, y: 0.37, z: -2.18 }, { x: 0.46, y: 0.37, z: -2.18 }]
   };

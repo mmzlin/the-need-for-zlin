@@ -27,8 +27,9 @@ function drawGateBanner(canvas, label, passed, finish) {
 const GATE_HALF = 3.9;   // polovina průjezdné šířky: střed auta musí protnout rovinu brány mezi sloupy
 
 function buildGates(scene) {
-  const n = ROAD.length;
-  const idxs = [Math.floor(n * 0.15), Math.floor(n * 0.31), Math.floor(n * 0.47), Math.floor(n * 0.63), Math.floor(n * 0.8), n - 58];
+  const n = ROAD_CORE_N;
+  const base = ROAD_SHIFT;
+  const idxs = [base + Math.floor(n * 0.15), base + Math.floor(n * 0.31), base + Math.floor(n * 0.47), base + Math.floor(n * 0.63), base + Math.floor(n * 0.8), base + n - 58];
   const post = new THREE.MeshPhongMaterial({ color: 0xe8e4d8, shininess: 40 });
   const beamMat = new THREE.MeshPhongMaterial({ color: 0x2b2e33, shininess: 30 });
   idxs.forEach(function (idx, k) {
@@ -91,7 +92,7 @@ function crossedGate(c, x0, z0, x1, z1) {
 
 // Startovní semafor: portál s dvěma signálními hlavicemi (zadní deska, stínítka, záře) a LED tabulí s odpočtem.
 function buildStartGantry(scene) {
-  const idx = 23;
+  const idx = 23 + ROAD_SHIFT;
   const f = roadFrame(idx);
   const checkerTex = canvasTexture(64, 16, function (g) {
     for (let r = 0; r < 2; r++) {

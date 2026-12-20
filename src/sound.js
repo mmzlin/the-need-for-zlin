@@ -5,7 +5,7 @@
 const Sound = (function () {
   let ac = null, master = null, ready = false, muted = false, unlocking = false, watched = false;
   const banks = [];
-  let wind = null, squeal = null, intake = null, noiseBuf = null;
+  let wind = null, squeal = null, intake = null, rainFx = null, rainLevel = 0, noiseBuf = null;
   let lastThr = 0, popCool = 0, lastGear = 1, rumbleCool = 0;
   const MASTER = 0.55;
   const listeners = [];
@@ -138,6 +138,23 @@ const Sound = (function () {
     intake = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
     intake.f.type = 'bandpass'; intake.f.frequency.value = 500; intake.f.Q.value = 1.4; intake.g.gain.value = 0;
     intake.n.connect(intake.f); intake.f.connect(intake.g); intake.g.connect(master); intake.n.start();
+
+    rainFx = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
+    rainFx.f.type = 'bandpass'; rainFx.f.frequency.value = 1400; rainFx.f.Q.value = 0.45; rainFx.g.gain.value = 0;
+    rainFx.n.connect(rainFx.f); rainFx.f.connect(rainFx.g); rainFx.g.connect(master); rainFx.n.start();
+  }
+
+  function setRain(level) {
+    rainLevel = Math.max(0, Math.min(1, level || 0));
+    if (!rainFx || !ac) return;
+    rainFx.g.gain.setTargetAtTime(rainLevel * 0.11, ac.currentTime, 0.2);
+    rainFx.f.frequency.setTargetAtTime(900 + rainLevel * 900, ac.currentTime, 0.25);
+  }
+
+  function thunder() {
+    if (!ready) return;
+    burst(0.9, 0.42, 48, 0.35);
+    thud(0.28);
   }
 
   function ensure() {
@@ -159,6 +176,7 @@ const Sound = (function () {
           tick();
           if (!banks.length) { try { buildBanks(); } catch { banks.length = 0; buildSimple(); } }
           if (!wind) buildFx();
+          setRain(rainLevel);
           ready = true;
           emit();
         } catch { ready = false; }
@@ -306,6 +324,7 @@ const Sound = (function () {
     const t = ac.currentTime;
     banks.forEach(function (b) { b.out.gain.setTargetAtTime(0, t, 0.1); if (b.ng) b.ng.gain.setTargetAtTime(0, t, 0.1); });
     if (wind) { wind.g.gain.setTargetAtTime(0, t, 0.1); squeal.g.gain.setTargetAtTime(0, t, 0.1); intake.g.gain.setTargetAtTime(0, t, 0.1); }
+    if (rainFx) rainFx.g.gain.setTargetAtTime(rainLevel * 0.11, t, 0.2);
   }
 
   function blocked() {
@@ -319,6 +338,7 @@ const Sound = (function () {
 
   return {
     ensure: ensure, update: update, thud: thud, burst: burst, beep: beep, toggle: toggle, silence: silence,
+    setRain: setRain, thunder: thunder,
     isMuted: function () { return muted; }, ctx: function () { return ac; }, blocked: blocked,
     onChange: function (fn) { listeners.push(fn); }, state: function () { return ac ? ac.state : 'none'; }
   };
