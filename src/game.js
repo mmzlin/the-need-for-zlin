@@ -6,13 +6,13 @@
   const canvas = $('c');
   const frame = $('frame');
   const el = {
-    spd: $('spd'), gear: $('gear'), rev: $('rev'), time: $('time'), cp: $('cp'), cam: $('cam'),
+    spd: $('spd'), gear: $('gear'), rev: $('rev'), time: $('time'), cp: $('cp'),
     cluster: $('cluster'), slip: $('slip'), delta: $('delta'), route: $('route'), hitwash: $('hitwash'), hud: $('hud'),
     surface: $('surface'), guide: $('guide'), guideArrow: $('guideArrow'), guideM: $('guideM'),
     bend: $('bend'), bendArrow: $('bendArrow'), bendTxt: $('bendTxt'), pace: $('pace'),
     toast: $('toast'), count: $('count'), start: $('start'), done: $('done'), result: $('result'),
-    go: $('go'), again: $('again'), touch: $('touch'), boardBtn: $('boardBtn'), boardOv: $('boardOv'),
-    sndBtn: $('sndBtn'), sndVal: $('sndVal'), boardClose: $('boardClose'), nameRow: $('nameRow'), nameIn: $('nameIn'), saveBtn: $('saveBtn'), rankLine: $('rankLine'),
+    go: $('go'), again: $('again'), touch: $('touch'), boardOv: $('boardOv'), pause: $('pause'),
+    boardClose: $('boardClose'), nameRow: $('nameRow'), nameIn: $('nameIn'), saveBtn: $('saveBtn'), rankLine: $('rankLine'),
     legalOv: $('legalOv'), legalFrame: $('legalFrame'), legalClose: $('legalClose')
   };
 
@@ -46,10 +46,11 @@
     return;
   }
 
-  const MAX_QUALITY = Math.min(window.devicePixelRatio || 1, 2);
   const COARSE = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-  const QUALITY_CAP = Math.min(MAX_QUALITY, COARSE ? 1.25 : 2);
-  let quality = QUALITY_CAP;
+  function qualityCeiling() { return Quality.ceiling(frame.clientWidth, frame.clientHeight, window.devicePixelRatio, COARSE); }
+  const savedQuality = (function () { try { return parseFloat(localStorage.getItem('zlin-js-quality')) || 0; } catch { return 0; } })();
+  const governor = Quality.governor({ max: qualityCeiling(), start: COARSE ? savedQuality || 1.5 : 0 });
+  let quality = governor.value();
   renderer.setPixelRatio(quality);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -154,7 +155,7 @@
   const vis = { pitch: 0, roll: 0 };
   const inp = { left: false, right: false, gas: false, brake: false, hand: false, axis: 0 };
   const keys = {};
-  const touch = { left: false, right: false, gas: false, brake: false, hand: false };
+  const touch = {};
   const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
   const STEP = 1 / 240;
   const CAM_LABELS = ['Blízko', 'Dál', 'Kabina'];
@@ -190,11 +191,13 @@
     try { Sound.beep(freq, dur, vol); } catch { /* zvuk není k dispozici */ }
   }
 
+  // Stejný údaj může být v liště i v nabídce pauzy.
+  function show(name, text) {
+    document.querySelectorAll('[data-show="' + name + '"]').forEach(function (n) { n.textContent = text; });
+  }
+
   function showSoundState() {
-    if (!el.sndVal) return;
-    if (Sound.isMuted()) el.sndVal.textContent = 'Vypnuto';
-    else if (Sound.blocked()) el.sndVal.textContent = 'Klepněte';
-    else el.sndVal.textContent = 'Zapnuto';
+    show('sound', Sound.isMuted() ? 'Vypnuto' : Sound.blocked() ? 'Klepněte' : 'Zapnuto');
   }
   Sound.onChange(showSoundState);
 
@@ -233,10 +236,12 @@
     if (e.code === 'KeyR') restart();
     if (e.code === 'KeyT') toggleBoard();
     if (e.code === 'KeyM') toggleSound();
+    if (e.code === 'KeyP') togglePause();
     Sound.ensure();
     if (e.code === 'Escape') {
       if (!el.legalOv.hidden) setLegal(false);
-      else setBoard(false);
+      else if (!el.boardOv.hidden) setBoard(false);
+      else togglePause();
     }
   });
   window.addEventListener('keyup', function (e) {
@@ -246,28 +251,11 @@
   });
   window.addEventListener('blur', function () {
     Object.keys(keys).forEach(function (k) { keys[k] = false; });
-    Object.keys(touch).forEach(function (k) { touch[k] = false; });
+    pads.release();
   });
 
-  el.touch.querySelectorAll('button[data-k]').forEach(function (btn) {
-    const k = btn.getAttribute('data-k');
-    if (k === 'cam') {
-      btn.addEventListener('pointerdown', function (e) { e.preventDefault(); cycleCam(); });
-      return;
-    }
-    btn.addEventListener('pointerdown', function (e) {
-      e.preventDefault();
-      touch[k] = true;
-      try { btn.setPointerCapture(e.pointerId); } catch (err) { /* starší prohlížeč */ }
-    });
-    function releaseTouch(e) {
-      touch[k] = false;
-      if (e && e.pointerId != null) { try { btn.releasePointerCapture(e.pointerId); } catch (err) { /* už uvolněno */ } }
-    }
-    btn.addEventListener('pointerup', releaseTouch);
-    btn.addEventListener('pointercancel', releaseTouch);
-    btn.addEventListener('lostpointercapture', function () { touch[k] = false; });
-  });
+  const pads = Controls.create(touch);
+  el.touch.querySelectorAll('.pad').forEach(pads.bind);
 
   // Dotyková zařízení: tlačítka nebo řízení náklonem (iOS i Android)
   const tilt = { on: false, zero: null, raw: 0, axis: 0, seen: false };
@@ -301,7 +289,8 @@
     tilt.axis = Math.sign(d) * Math.pow(m, 1.3);   // kladná = doleva
   }
   function showControlMode() {
-    $('ctlVal').textContent = tilt.on ? 'Náklon' : 'Tlačítka';
+    show('steer', tilt.on ? 'Náklon' : 'Tlačítka');
+    if (window.ZLIN_SHELL) window.ZLIN_SHELL.holdOrientation(tilt.on);
     $('steerBtns').hidden = tilt.on;
     $('tilt').hidden = !tilt.on;
   }
@@ -332,9 +321,16 @@
       if (tilt.on && !tilt.seen) { setTilt(false); showToast('Zařízení neposílá data náklonu, zůstávají tlačítka', 3000); }
     }, 1500);
   }
-  $('ctlBtn').addEventListener('click', function () { $('ctlBtn').blur(); Sound.ensure(); setTilt(!tilt.on); });
   $('tilt').addEventListener('click', function () { tilt.zero = tilt.raw; tilt.axis = 0; });
-  window.addEventListener('orientationchange', function () { tilt.zero = null; });
+  // Otočení displeje uprostřed jízdy: prsty ztratí tlačítka, proto se hra zastaví a počká.
+  let wide = window.innerWidth > window.innerHeight;
+  function onTurn() {
+    const now = window.innerWidth > window.innerHeight;
+    if (now === wide || typing({ target: document.activeElement })) return;   // klávesnice taky mění výšku
+    wide = now;
+    tilt.zero = null;
+    if (hasTouch) pause();
+  }
   const tiltDot = $('tiltDot');
 
   // Displej zůstane svítit (kde to systém dovolí)
@@ -355,7 +351,7 @@
 
   function cycleCam() {
     camMode = (camMode + 1) % CAM_LABELS.length;
-    el.cam.textContent = CAM_LABELS[camMode];
+    show('cam', CAM_LABELS[camMode]);
     carModel.cabin.visible = camMode !== 2;
     carModel.body.visible = camMode !== 2;
     carModel.exterior.visible = camMode !== 2;
@@ -363,11 +359,16 @@
     carModel.wheels.forEach(function (w) { w.pivot.visible = camMode !== 2; });
     cabinLight.visible = camMode === 2;
   }
-  $('camBtn').addEventListener('click', function () { $('camBtn').blur(); cycleCam(); });
 
+  // Na dotykovém displeji hláška sedí těsně pod panely, ať jsou jakkoli vysoké. V nabídce je nahoře.
+  function placeToast() {
+    const panels = hasTouch && document.body.classList.contains('riding');
+    el.toast.style.top = panels ? Math.round(el.hud.getBoundingClientRect().bottom - frame.getBoundingClientRect().top + 8) + 'px' : '';
+  }
   function showToast(text, ms) {
     el.toast.textContent = text;
     el.toast.hidden = false;
+    placeToast();
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.toast.hidden = true; }, ms || 2200);
   }
@@ -451,15 +452,103 @@
   });
 
   function setBoard(open) {
+    if (el.boardOv.hidden === !open) return;
     el.boardOv.hidden = !open;
     if (open) {
       renderBoard();
       Board.refresh();
-    }
+      if (riding() && !paused) { freeze(); boardFroze = true; }
+    } else if (boardFroze) resume();
   }
   function toggleBoard() { setBoard(el.boardOv.hidden); }
-  el.sndBtn.addEventListener('click', function () { el.sndBtn.blur(); toggleSound(); });
-  el.boardBtn.addEventListener('click', function () { el.boardBtn.blur(); toggleBoard(); });
+
+  // Pauza. Zastaví čas i fyziku, po návratu chvíli počká, než se prsty vrátí na tlačítka.
+  const RESUME_S = 1.8;
+  let paused = false, boardFroze = false, resumeT = 0, redraw = 0;
+  function riding() { return started && !finished; }
+  function syncMode() { document.body.classList.toggle('riding', riding() && !paused); }
+  function freeze() {
+    paused = true;
+    resumeT = 0;
+    redraw = 2;
+    Object.keys(keys).forEach(function (k) { keys[k] = false; });
+    pads.release();
+    Sound.silence();
+    el.count.hidden = true;
+    el.toast.hidden = true;
+    syncMode();
+  }
+  function pause() {
+    if (!riding() || !el.pause.hidden) return;
+    if (!paused) freeze();
+    boardFroze = false;
+    el.pause.hidden = false;
+  }
+  function resume() {
+    if (!paused || glLost) return;
+    paused = boardFroze = false;
+    el.pause.hidden = true;
+    if (racing) resumeT = RESUME_S;
+    tilt.zero = null;
+    syncMode();
+  }
+  function togglePause() { if (el.pause.hidden) pause(); else resume(); }
+  function waitToResume(dt) {
+    const before = Math.ceil(resumeT / RESUME_S * 3);
+    if (resumeT === RESUME_S) showCount('3', 560);
+    resumeT -= dt;
+    const left = Math.ceil(resumeT / RESUME_S * 3);
+    if (left !== before && left > 0) showCount(String(left), 560);
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) pause(); });
+
+  // Telefon může hře sebrat grafiku (málo paměti, dlouho na pozadí). Three.js ji po návratu nahraje znovu.
+  let glLost = false;
+  canvas.addEventListener('webglcontextlost', function (e) {
+    e.preventDefault();
+    glLost = true;
+    pause();
+    showToast('Systém hře odebral grafiku, obnovuji…', 60000);
+  });
+  canvas.addEventListener('webglcontextrestored', function () {
+    glLost = false;
+    redraw = 2;
+    showToast('Grafika je zpět', 1600);
+  });
+
+  function showFullscreen() { show('full', window.ZLIN_SHELL && window.ZLIN_SHELL.isFullscreen() ? 'Zapnuto' : 'Vypnuto'); }
+  if (window.ZLIN_SHELL && window.ZLIN_SHELL.canFullscreen()) {
+    document.querySelectorAll('[data-act="full"]').forEach(function (n) { n.hidden = false; });
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (ev) { document.addEventListener(ev, function () {
+      showFullscreen();
+      if (!window.ZLIN_SHELL.isFullscreen()) pause();   // gesto zpět v Androidu nejdřív ukončí celou obrazovku
+    }); });
+  }
+  const ACTIONS = {
+    cam: function () { cycleCam(); redraw = 2; },
+    sound: toggleSound,
+    steer: function () { Sound.ensure(); setTilt(!tilt.on); },
+    board: function () { setBoard(true); },
+    pause: pause,
+    resume: resume,
+    restart: restart,
+    full: function () { window.ZLIN_SHELL.setFullscreen(!window.ZLIN_SHELL.isFullscreen()); }
+  };
+  document.querySelectorAll('[data-act]').forEach(function (btn) {
+    btn.addEventListener('click', function () { btn.blur(); ACTIONS[btn.getAttribute('data-act')](); });
+  });
+
+  // Klávesnice telefonu překryje spodek obrazovky: karta se zkrátí, aby jméno i tlačítko zůstaly vidět.
+  function fitKeyboard() {
+    const vv = window.visualViewport;
+    const typingName = document.activeElement === el.nameIn;
+    const kb = vv && typingName ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+    frame.style.setProperty('--keyboard', kb > 60 ? Math.round(kb) + 'px' : '0px');
+    if (typingName && hasTouch) el.nameRow.scrollIntoView({ block: 'center' });
+  }
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitKeyboard);
+  el.nameIn.addEventListener('focus', fitKeyboard);
+  el.nameIn.addEventListener('blur', function () { fitKeyboard(); window.scrollTo(0, 0); });
   el.boardClose.addEventListener('click', function () { setBoard(false); });
 
   // Brány kontrolních bodů
@@ -490,6 +579,11 @@
     el.start.hidden = true;
     el.hud.hidden = false;
     el.boardOv.hidden = true;
+    el.pause.hidden = true;
+    paused = boardFroze = false;
+    resumeT = 0;
+    tilt.zero = null;
+    syncMode();
     setLegal(false);
     el.cp.textContent = '0 / ' + CP_N;
     try { bestSplits = JSON.parse(localStorage.getItem('zlin-js-splits-v2') || 'null'); } catch { bestSplits = null; }
@@ -499,8 +593,10 @@
   el.go.addEventListener('click', function () {
     Sound.ensure();
     el.go.blur(); beep(440, 0.05, 0.02); keepAwake(); restart();
-    if (hasTouch && window.innerHeight > window.innerWidth) showToast('Lépe se hraje na šířku', 2600);
-    else setTimeout(function () {
+    if (hasTouch && window.ZLIN_SHELL && window.ZLIN_SHELL.wantsFullscreen()) {
+      window.ZLIN_SHELL.setFullscreen(true).then(function () { if (tilt.on) window.ZLIN_SHELL.holdOrientation(true); });
+    }
+    setTimeout(function () {
       showSoundState();
       if (Sound.blocked()) showToast('Zvuk prohlížeč zablokoval. Klepněte na Zvuk, nebo vypněte ztlumení karty.', 4200);
     }, 500);
@@ -545,6 +641,8 @@
   function finish() {
     haptic('MEDIUM');
     finished = true;
+    syncMode();
+    el.toast.hidden = true;
     lastRun = simT;
     let line = 'Čas ' + formatTime(simT, 2) + '.';
     try {
@@ -564,12 +662,14 @@
     if (!el.nameIn.value) el.nameIn.value = Board.lastName();
     renderBoard();
     el.done.hidden = false;
-    if (q) setTimeout(function () { try { el.nameIn.focus(); } catch { /* bez fokusu */ } }, 50);
+    el.done.querySelector('.card').scrollTop = 0;
+    if (q && !hasTouch) setTimeout(function () { try { el.nameIn.focus(); } catch { /* bez fokusu */ } }, 50);
   }
 
   function saveRun() {
     if (lastRun === null) return;
     el.saveBtn.disabled = true;
+    el.nameIn.blur();
     const t = lastRun;
     lastRun = null;
     Board.submit(el.nameIn.value, t).then(function (out) {
@@ -744,6 +844,7 @@
     }
   }
 
+  let fov = 60;   // na displej se přepočte až v updateCamera
   const camTarget = new THREE.Vector3();
   const camLook = new THREE.Vector3();
 
@@ -791,7 +892,7 @@
       camera.position.copy(camTarget);
       camera.up.set(0, 1, 0).applyQuaternion(carModel.cockpit.getWorldQuaternion(cabQuat));
       camera.lookAt(camLook);
-      camera.fov = 68 + speedFov * 0.35 + kick;
+      fov = 68 + speedFov * 0.35 + kick;
       if (camera.near !== 0.05) camera.near = 0.05;
       camInitialized = false;
     } else {
@@ -811,8 +912,9 @@
       camera.position.lerp(camTarget, 1 - Math.exp(-dt * 7));
       camLook.set(px + fx * 4, py + 1.1, pz + fz * 4);
       camera.lookAt(camLook);
-      camera.fov += ((60 + speedFov + kick) - camera.fov) * (1 - Math.exp(-dt * 3));
+      fov += ((60 + speedFov + kick) - fov) * (1 - Math.exp(-dt * 3));
     }
+    camera.fov = Quality.fitFov(fov, camera.aspect, camMode === 2 ? 62 : 50);
     trauma = Math.max(0, trauma - 1.35 * dt);
     shakeTime += dt;
     const sh = trauma * trauma;
@@ -910,21 +1012,26 @@
     const h = Math.max(1, frame.clientHeight);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    camera.fov = Quality.fitFov(fov, camera.aspect, camMode === 2 ? 62 : 50);
     camera.updateProjectionMatrix();
+    redraw = 2;
+    if (!el.toast.hidden) placeToast();
   }
-  function setQuality(q) { quality = q; renderer.setPixelRatio(q); resize(); }
-
-  let emaMs = 16.7;
-  let qualityCool = 0;
-  function adaptQuality(frameMs) {
-    emaMs += (frameMs - emaMs) * 0.05;
-    if (qualityCool > 0) { qualityCool--; return; }
-    if (emaMs > 24 && quality > 0.6) { setQuality(Math.max(0.6, quality - 0.15)); qualityCool = 120; }
-    else if (emaMs < 13 && quality < QUALITY_CAP) { setQuality(Math.min(QUALITY_CAP, quality + 0.1)); qualityCool = 120; }
+  function setQuality(q) {
+    if (q === quality) return;
+    quality = q;
+    renderer.setPixelRatio(q);
+    resize();
+    try { localStorage.setItem('zlin-js-quality', q.toFixed(2)); } catch { /* bez úložiště */ }
+  }
+  function onResize() {
+    onTurn();
+    resize();
+    setQuality(governor.setMax(qualityCeiling()));
   }
 
-  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(frame);
-  window.addEventListener('resize', resize);
+  if ('ResizeObserver' in window) new ResizeObserver(onResize).observe(frame);
+  window.addEventListener('resize', onResize);
   resize();
 
   // Odpočet: tma, červená (3), červená (2), červená a žlutá (1), zelená
@@ -966,7 +1073,8 @@
       time: function () { return Weather.timeId(); },
       setWeather: function (id) { Weather.apply(id); },
       setTime: function (id) { Weather.apply(null, id); },
-      state: function () { return { started: started, racing: racing, finished: finished, passed: passed, simT: simT, lights: seqIdx }; },
+      pause: pause, resume: resume, toast: showToast, quality: function () { return quality; },
+      state: function () { return { paused: paused, started: started, racing: racing, finished: finished, passed: passed, simT: simT, lights: seqIdx }; },
       step: function (n) { for (let i = 0; i < n; i++) stepOnce(); } };
   }
 
@@ -976,6 +1084,12 @@
     const frameMs = Math.max(0, now - last);
     const dt = Math.min(0.05, frameMs / 1000);
     last = now;
+    if (paused || glLost) {
+      // zastavený obraz se kreslí jen po změně velikosti nebo pohledu
+      if (redraw > 0 && !glLost) { redraw--; updateVisuals(0); updateCamera(0.016); renderer.render(scene, camera); }
+      requestAnimationFrame(frameLoop);
+      return;
+    }
     readInput();
     missCool -= dt;
     let alpha = 1;
@@ -984,7 +1098,8 @@
         runCountdown(dt);
         if (!racing) { Physics.hold(veh, inp, dt); prev.x = veh.x; prev.z = veh.z; prev.th = veh.th; }
       }
-      if (racing) {
+      if (resumeT > 0) waitToResume(dt);
+      else if (racing) {
         if (hitstop > 0) hitstop -= dt;
         const simDt = hitstop > 0 ? dt * 0.08 : dt;
         acc += simDt;
@@ -1004,7 +1119,7 @@
     updateVisuals(dt);
     Fx.update(dt, carModel, veh, inp, pose, surfaceAt, roadDistAt(pose.x, pose.z) < 5.6, started && !finished);
     updateLamps(dt);
-    if (started && !finished) {
+    if (riding() && resumeT <= 0) {
       const lateral = roadDistAt(veh.x, veh.z);
       const edge = lateral <= 3.6 ? 0 : lateral >= 6.4 ? 1 : (lateral - 3.6) / 2.8;
       Sound.update(veh, inp, dt, lateral < 5.6, edge);
@@ -1013,7 +1128,7 @@
     faceClouds(camera);
     Weather.update(dt, camera);
     updateHud(dt);
-    adaptQuality(frameMs);
+    setQuality(governor.feed(frameMs));
     renderer.render(scene, camera);
     if (!shellShown && window.ZLIN_SHELL) { shellShown = true; window.ZLIN_SHELL.ready(); }
     requestAnimationFrame(frameLoop);

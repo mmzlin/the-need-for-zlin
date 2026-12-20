@@ -46,7 +46,7 @@ const Sound = (function () {
   }
 
   function kick() {
-    if (!ac || ac.state === 'closed') return;
+    if (!ac || ac.state === 'closed' || document.hidden) return;
     if (ac.state === 'suspended' || ac.state === 'interrupted') {
       const p = ac.resume();
       if (p && p.catch) p.catch(function () { /* bez gesta, nebo karta ztlumená */ });
@@ -333,7 +333,9 @@ const Sound = (function () {
   }
 
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) kick();
+    if (!document.hidden) { kick(); return; }
+    // Na pozadí by motor hučel dál: snímky se zastaví, ale zvuk v Androidu ne.
+    if (ac && ac.state === 'running') { const p = ac.suspend(); if (p && p.catch) p.catch(function () {}); }
   });
 
   return {

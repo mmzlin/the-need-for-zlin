@@ -207,35 +207,42 @@ function makeCityTexture() {
 }
 
 // Oblak: měkké bílé skvrny s průhledným pozadím.
+// Obrázek se počítá přímo do pole, ne přes canvas. Safari na ochranu soukromí přidává do čteného canvasu šum
+// a na poloprůhledném oblaku z něj byly barevné tečky.
 function makeCloudTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
-  const g = c.getContext('2d');
+  const W = 256, H = 128;
   const rnd = seededRandom(555);
+  const puffs = [];
   for (let i = 0; i < 18; i++) {
     const x = 40 + rnd() * 176;
     const y = 50 + rnd() * 30 - Math.abs(x - 128) * 0.1;
-    const r = 22 + rnd() * 30;
-    const grd = g.createRadialGradient(x, y, 0, x, y, r);
-    grd.addColorStop(0, 'rgba(255,255,255,0.98)');
-    grd.addColorStop(0.55, 'rgba(255,255,255,0.72)');
-    grd.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grd;
-    g.fillRect(x - r, y - r, r * 2, r * 2);
+    puffs.push({ x: x, y: y, r: 22 + rnd() * 30, warm: false });
   }
-  for (let i = 0; i < 8; i++) {
-    const x = 50 + rnd() * 156;
-    const y = 58 + rnd() * 18;
-    const r = 16 + rnd() * 18;
-    const grd = g.createRadialGradient(x, y, 0, x, y, r);
-    grd.addColorStop(0, 'rgba(255,248,236,0.7)');
-    grd.addColorStop(1, 'rgba(255,248,236,0)');
-    g.fillStyle = grd;
-    g.fillRect(x - r, y - r, r * 2, r * 2);
+  for (let i = 0; i < 8; i++) puffs.push({ x: 50 + rnd() * 156, y: 58 + rnd() * 18, r: 16 + rnd() * 18, warm: true });
+  const data = new Uint8Array(W * H * 4);
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      let a = 0, g = 255, b = 255;
+      puffs.forEach(function (p) {
+        const t = Math.hypot(px + 0.5 - p.x, py + 0.5 - p.y) / p.r;
+        if (t >= 1) return;
+        const pa = p.warm ? 0.7 * (1 - t) : t < 0.55 ? 0.98 - 0.26 * t / 0.55 : 0.72 * (1 - t) / 0.45;
+        const out = pa + a * (1 - pa);
+        const k = out > 0 ? pa / out : 0;   // podíl nové vrstvy na výsledné barvě
+        g += ((p.warm ? 248 : 255) - g) * k;
+        b += ((p.warm ? 236 : 255) - b) * k;
+        a = out;
+      });
+      const o = ((H - 1 - py) * W + px) * 4;
+      data[o] = 255; data[o + 1] = g; data[o + 2] = b; data[o + 3] = Math.round(a * 255);
+    }
   }
-  const t = new THREE.CanvasTexture(c);
+  const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
   t.encoding = THREE.sRGBEncoding;
+  t.needsUpdate = true;
   return t;
 }
 

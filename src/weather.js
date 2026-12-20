@@ -83,8 +83,8 @@ const Weather = (function () {
   const cloudRight = new THREE.Vector3();
   let flash = 0, flashWait = 6, thunderWait = 0;
   const flashEl = typeof document !== 'undefined' ? document.getElementById('stormflash') : null;
-  const labelEl = typeof document !== 'undefined' ? document.getElementById('weather') : null;
-  const timeEl = typeof document !== 'undefined' ? document.getElementById('doba') : null;
+  const labelEls = typeof document !== 'undefined' ? document.querySelectorAll('[data-show="weather"]') : [];
+  const timeEls = typeof document !== 'undefined' ? document.querySelectorAll('[data-show="doba"]') : [];
 
   function fogColor(color) {
     return new THREE.Color(Math.pow(color.r, 2.2), Math.pow(color.g, 2.2), Math.pow(color.b, 2.2));
@@ -235,8 +235,8 @@ const Weather = (function () {
     ensureRain();
     rain.visible = weather.rain > 0;
     rain.material.opacity = 0.22 + weather.rain * 0.38;
-    if (labelEl) labelEl.textContent = weather.label;
-    if (timeEl) timeEl.textContent = time.label;
+    labelEls.forEach(function (n) { n.textContent = weather.label; });
+    timeEls.forEach(function (n) { n.textContent = time.label; });
     flash = 0;
     thunderWait = 0;
     flashWait = 3 + Math.random() * 5;

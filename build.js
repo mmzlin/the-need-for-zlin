@@ -12,7 +12,7 @@ const SITE = path.join(__dirname, 'site');
 const SITE_URL = 'https://mmzlin.github.io/the-need-for-zlin/';   // kanonická adresa, náhled odkazu musí být absolutní
 const WEB = path.join(__dirname, 'assets', 'web');
 const THREE = process.argv[3] || path.join(__dirname, 'vendor', 'three.min.js');
-const ORDER = ['textures', 'textures2', 'world', 'batch', 'landmarks', 'signs', 'gates', 'car', 'physics', 'sound', 'board', 'shell', 'fx', 'weather', 'game'];
+const ORDER = ['textures', 'textures2', 'world', 'batch', 'landmarks', 'signs', 'gates', 'car', 'physics', 'sound', 'board', 'shell', 'fx', 'weather', 'controls', 'quality', 'game'];
 const DESC = 'the need for zlin: 3D závod z ulice Okružní serpentinami po Jižních svazích do centra Zlína. Semafor, kontrolní brány, tabulka nejlepších časů.';
 
 if (!fs.existsSync(path.join(WEB, 'icon-512.png'))) {
@@ -75,7 +75,7 @@ fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), JSON.stringify({
   start_url: './',
   scope: './',
   display: 'fullscreen',
-  orientation: 'landscape',
+  orientation: 'any',
   background_color: '#ece8df',
   theme_color: '#ece8df',
   categories: ['games'],

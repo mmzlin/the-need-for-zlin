@@ -43,12 +43,12 @@ if (fs.existsSync(plist)) {
   }
   const full = has('UIRequiresFullScreen') ? '-replace' : '-insert';
   execFileSync('plutil', [full, 'UIRequiresFullScreen', '-bool', 'YES', plist], { stdio: 'inherit' });
-  const landscape = '["UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]';
+  const sides = ['UIInterfaceOrientationPortrait', 'UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight'];
   ['UISupportedInterfaceOrientations', 'UISupportedInterfaceOrientations~ipad'].forEach(function (key) {
     const op = has(key) ? '-replace' : '-insert';
-    execFileSync('plutil', [op, key, '-json', landscape, plist], { stdio: 'inherit' });
+    execFileSync('plutil', [op, key, '-json', JSON.stringify(/ipad$/.test(key) ? sides.concat('UIInterfaceOrientationPortraitUpsideDown') : sides), plist], { stdio: 'inherit' });
   });
-  console.log('ios: šířka, bez celoobrazovkového dělení na iPadu, důvod náklonu, bez nestandardního šifrování');
+  console.log('ios: na výšku i na šířku, bez celoobrazovkového dělení na iPadu, důvod náklonu, bez nestandardního šifrování');
 } else {
   console.log('ios/ ještě není. Až bude Xcode, spusťte npm run native:add');
 }

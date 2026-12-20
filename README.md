@@ -49,7 +49,7 @@ Zvuk a celá obrazovka na telefonu chtějí https. Místní `localhost` to má t
 
 ## Android a iOS
 
-Připraveno je to, co jde bez Android Studia a Xcode: konfigurace Capacitoru 8.6.3, pluginy pro úvodní obrazovku, lištu, šířku a vibrace, a skript, který po vygenerování projektu nastaví targetSdk 36.
+Připraveno je to, co jde bez Android Studia a Xcode: konfigurace Capacitoru 8.6.3, pluginy pro úvodní obrazovku, lištu, otočení a vibrace, a skript, který po vygenerování projektu nastaví targetSdk 36.
 
 Na tomhle počítači generování nativních projektů neproběhlo. Není tu JDK, Android SDK ani Xcode, jen Command Line Tools. Node je 22.22. Capacitor 9 (aktuální řada k 6. 12. 2026) chce Node 24, Xcode 27 a Android Studio 2026.1.4, proto je projekt pinned na 8.6.3. Řada 8 je v údržbě do 30. 5. 2027. Před odesláním po tom datu přejděte na 9.
 
@@ -63,7 +63,7 @@ npm run native:sync
 `native:sync` sestaví `public/`, zkopíruje ho do projektů a nastaví:
 
 - Android `compileSdk` a `targetSdk` 36. Nové aplikace a aktualizace na Google Play musí od 31. 8. 2026 cílit na Android 16 (API 36). Prodloužení šlo žádat do 1. 11. 2026. `minSdk` nechte na hodnotě šablony, target není nejnižší podporovaný systém.
-- iOS jen na šířku, `UIRequiresFullScreen` (iPad se čtyřmi orientacemi jinak store nevezme), důvod pro náklon, `ITSAppUsesNonExemptEncryption` false. Hra používá jen běžné https.
+- iOS na výšku i na šířku, `UIRequiresFullScreen` (hra si při náklonu drží otočení), důvod pro náklon, `ITSAppUsesNonExemptEncryption` false. Hra používá jen běžné https.
 
 V `capacitor.config.json` není `server.url`. Tu adresu nezapínejte. Aplikace by pak byla okno na web a do App Store nepatří.
 
@@ -112,6 +112,8 @@ Denní dobu a počasí losuje každá jízda. Na zkoušku je zamkne adresa: `?po
 
 `npm start` čte `site/config.js`, takže i místní hra zapisuje do ostré tabulky. Na zkoušení dejte v `public/config.js` `api: "/api"`, další build to vrátí.
 
-Ovládání: šipky nebo WASD, mezerník ruční brzda, C pohled, T tabulka, M zvuk, R nová jízda. Na telefonu tlačítka, případně náklon. Nejlépe na šířku.
+Ovládání: šipky nebo WASD, mezerník ruční brzda, C pohled, T tabulka, M zvuk, R nová jízda. P pauza. Na telefonu a tabletu tlačítka nebo náklon, na výšku i na šířku.
 
-Cíl: Safari 13+, Chrome/Edge 70+, Firefox 78+, Android WebView. Bez WebGL hra řekne, že scénu nezobrazí. Firefox, Safari a skutečný telefon tu při přípravě vydání neběžely. Než to půjde do obchodu, projeďte jednu jízdu na iPhonu a jednom Androidu.
+Na Macu `npm run test:browser` spustí hru ve WebKitu (jádro Safari): 12 velikostí telefonů a tabletů v obou otočeních, dotyky, pauzu, ztrátu grafiky a celou jízdu prsty. Stačí Command Line Tools. Pro Android otevřete hru v Chromu s emulací telefonu (DevTools), vložte do konzole `test/browser/android.js` a spusťte `await checkAndroid()`; stejně jde pustit i ostatní soubory ze složky. Zkouška nenahrazuje skutečný telefon: výkon, zvuk a náklon ověří jen ten.
+
+Cíl: Safari 13+, Chrome/Edge 70+, Firefox 78+, Android WebView. Bez WebGL hra řekne, že scénu nezobrazí. Jádro Safari je vyzkoušené na Macu, Firefox a skutečný telefon při přípravě neběžely. Než to půjde do obchodu, projeďte jednu jízdu na iPhonu a jednom Androidu.

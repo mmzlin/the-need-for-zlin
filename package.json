@@ -7,6 +7,7 @@
     "start": "node server/server.js",
     "build": "node build.js src",
     "test": "node --test test/*.test.js",
+    "test:browser": "bash scripts/test-browser.sh",
     "release:check": "node scripts/release-check.js",
     "publish:pages": "bash scripts/publish-pages.sh",
     "icons": "bash scripts/render-brand.sh",
