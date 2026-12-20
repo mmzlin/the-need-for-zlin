@@ -466,6 +466,7 @@
   }
 
   function restart() {
+    if (started) Weather.shuffle();   // první jízda má počasí z úvodní obrazovky
     startPose();
     resetGates();
     simT = 0; acc = 0; countdown = 0;

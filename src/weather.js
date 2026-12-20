@@ -1,4 +1,5 @@
-// Denní doba a počasí: při startu se nezávisle vybere čas dne a stav oblohy.
+// Denní doba a počasí: při načtení a před každou další jízdou se nezávisle vylosuje čas dne a stav oblohy.
+// Nikdy nepadne totéž dvakrát po sobě. Adresa s ?pocasi= nebo ?doba= losování vypne.
 // Tma se nepoužívá. Podvečer zůstává denní, jen s nízkým teplým sluncem.
 const Weather = (function () {
   const TIMES = {
@@ -93,16 +94,26 @@ const Weather = (function () {
     return new THREE.Color(a).lerp(new THREE.Color(b), t);
   }
 
+  // Náhodná položka jiná než minulá. Minulou si pamatuje i přes nové načtení stránky.
+  function pickOther(ids, key) {
+    let lastId = null;
+    try { lastId = sessionStorage.getItem(key); } catch { /* bez úložiště */ }
+    const pool = ids.filter(function (id) { return id !== lastId; });
+    const id = pool[(Math.random() * pool.length) | 0];
+    try { sessionStorage.setItem(key, id); } catch { /* bez úložiště */ }
+    return id;
+  }
+
   function pickWeather() {
     const asked = new URLSearchParams(location.search).get('pocasi');
     if (asked && PRESETS[asked]) return asked;
-    return IDS[(Math.random() * IDS.length) | 0];
+    return pickOther(IDS, 'zlin-js-pocasi');
   }
 
   function pickTime() {
     const asked = new URLSearchParams(location.search).get('doba');
     if (asked && TIME_ALIAS[asked]) return TIME_ALIAS[asked];
-    return TIME_IDS[(Math.random() * TIME_IDS.length) | 0];
+    return pickOther(TIME_IDS, 'zlin-js-doba');
   }
 
   function ensureRain() {
@@ -227,6 +238,7 @@ const Weather = (function () {
     if (labelEl) labelEl.textContent = weather.label;
     if (timeEl) timeEl.textContent = time.label;
     flash = 0;
+    thunderWait = 0;
     flashWait = 3 + Math.random() * 5;
     if (flashEl) flashEl.style.opacity = '0';
     if (typeof Sound !== 'undefined' && Sound.setRain) Sound.setRain(weather.rain);
@@ -240,8 +252,10 @@ const Weather = (function () {
     rim = opts.rim;
     renderer = opts.renderer;
     sunDir = opts.sunDir;
-    apply(pickWeather(), pickTime());
+    shuffle();
   }
+
+  function shuffle() { apply(pickWeather(), pickTime()); }
 
   function update(dt, camera) {
     placeViewClouds(camera);
@@ -287,6 +301,7 @@ const Weather = (function () {
   return {
     create: create,
     apply: apply,
+    shuffle: shuffle,
     update: update,
     id: function () { return currentId; },
     timeId: function () { return currentTimeId; },
