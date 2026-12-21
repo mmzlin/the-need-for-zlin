@@ -62,3 +62,20 @@ test('chvilkové zaseknutí ani návrat z pozadí nic nezmění', function () {
   gov.feed(90000); gov.feed(120);
   assert.strictEqual(run(gov, function () { return 16.7; }, 5), 2);
 });
+
+test('karoserie se neroztřese ani při 30 nebo 20 snímcích za sekundu', function () {
+  const P = require('../src/physics.js');
+  for (const fps of [120, 60, 30, 24, 20]) {
+    const s = { y: 0.05, v: 0 };
+    let late = 0;
+    for (let i = 0; i < fps * 3; i++) {
+      P.settle(s, 0, 1 / fps);
+      if (i > fps) late = Math.max(late, Math.abs(s.y));
+    }
+    assert.ok(late < 0.002, fps + ' fps: karoserie kmitá o ' + (late * 100).toFixed(1) + ' cm');
+  }
+  const a = { y: 0.05, v: 0 }, b = { y: 0.05, v: 0 };
+  for (let i = 0; i < 30; i++) P.settle(a, 0, 1 / 30);
+  for (let i = 0; i < 60; i++) P.settle(b, 0, 1 / 60);
+  assert.ok(Math.abs(a.y - b.y) < 0.002, 'pohyb závisí na počtu snímků');
+});

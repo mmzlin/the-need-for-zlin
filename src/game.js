@@ -812,9 +812,7 @@
     const jumped = Math.hypot(pose.x - susp.px, pose.z - susp.pz) > 3;
     susp.px = pose.x; susp.pz = pose.z;
     if (isNaN(susp.y) || jumped || Math.abs(target - susp.y) > 1.2) { susp.y = target; susp.v = 0; for (let ti = 0; ti < 4; ti++) travel[ti] = 0; snapWheels = true; }
-    const w0 = 26, zeta = 1.0, h = Math.min(dt, 0.033);
-    susp.v += (-w0 * w0 * (susp.y - target) - 2 * zeta * w0 * susp.v) * h;
-    susp.y += susp.v * h;
+    Physics.settle(susp, target, dt);
     carModel.root.position.set(pose.x, susp.y, pose.z);
     carModel.root.rotation.set(vis.pitch, pose.th, vis.roll);
     carModel.root.updateMatrixWorld(true);

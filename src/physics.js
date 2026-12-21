@@ -241,6 +241,20 @@ const Physics = (function () {
     }
   }
 
-  return { SPEC: SPEC, createVehicle: createVehicle, resetVehicle: resetVehicle, step: step, hold: hold, collide: collide };
+  // Odpružení karoserie: tlumená pružina k cílové výšce. Počítá se po krocích nejvýš 1/120 s,
+  // jinak by se při 30 snímcích za sekundu (úsporný režim telefonu) rozkmitala a obraz se třásl.
+  function settle(s, target, dt) {
+    const w0 = 26, zeta = 1.0;
+    let left = Math.min(Math.max(dt, 0), 0.1);
+    while (left > 1e-6) {
+      const h = Math.min(left, 1 / 120);
+      s.v += (-w0 * w0 * (s.y - target) - 2 * zeta * w0 * s.v) * h;
+      s.y += s.v * h;
+      left -= h;
+    }
+    return s;
+  }
+
+  return { SPEC: SPEC, createVehicle: createVehicle, resetVehicle: resetVehicle, step: step, hold: hold, collide: collide, settle: settle };
 })();
 if (typeof module !== 'undefined') module.exports = Physics;
