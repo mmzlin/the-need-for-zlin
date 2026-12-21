@@ -1,4 +1,4 @@
--- Sdílená tabulka časů. RLS: kdokoli čte a vkládá platný čas, nikdo nemaže přes Data API.
+-- Sdílená tabulka časů (drží 10 nejrychlejších). RLS: kdokoli čte a vkládá platný čas, nikdo nemaže přes Data API.
 create table if not exists public.times (
   id bigint generated always as identity primary key,
   name text not null,
@@ -42,7 +42,7 @@ begin
   where id in (
     select id from public.times
     order by ms asc, ts asc
-    offset 50
+    offset 10
   );
   return null;
 end;

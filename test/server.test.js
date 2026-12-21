@@ -45,6 +45,17 @@ test('zápis hlídá meze, četnost a pořadí', async function () {
   assert.deepStrictEqual(rows.map(function (r) { return r.name; }), ['C', 'B']);
 });
 
+test('tabulka drží jen 10 nejrychlejších časů', async function () {
+  for (let i = 0; i < 12; i++) {
+    assert.strictEqual((await post(JSON.stringify({ name: 'H' + i, ms: 30 + i }), '2.2.2.' + i)).status, 200);
+  }
+  const rows = await (await fetch(BASE + '/api/times')).json();
+  assert.strictEqual(rows.length, 10);
+  assert.deepStrictEqual(rows.map(function (r) { return r.ms; }), [30, 31, 32, 33, 34, 35, 36, 37, 38, 39]);
+  assert.strictEqual((await post('{"name":"Pomalý","ms":90}', '2.2.3.1')).status, 200);
+  assert.ok((await (await fetch(BASE + '/api/times')).json()).every(function (r) { return r.ms < 40; }));
+});
+
 test('mazat jde jen se správným heslem', async function () {
   const del = function (token) { return fetch(BASE + '/api/times', { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } }); };
   assert.strictEqual((await del('spat')).status, 403);

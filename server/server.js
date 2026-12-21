@@ -1,7 +1,7 @@
 // the need for zlin: malý server bez závislostí. Servíruje hru ze složky ../public a ukládá tabulku top časů.
 //   node server/server.js                      (port z PORT, výchozí 8080)
 // Proměnné prostředí: PORT, DATA_FILE (výchozí ./data/times.json), ADMIN_TOKEN (pro vynulování), MIN_SECONDS (výchozí 20).
-// Rozhraní:  GET /api/times        -> [{id,name,ms,ts}] nejlepších 50 (ms = čas v sekundách)
+// Rozhraní:  GET /api/times        -> [{id,name,ms,ts}] nejlepších 10 (ms = čas v sekundách)
 //            POST /api/times       {name, ms} -> {id, rows}
 //            DELETE /api/times     hlavička Authorization: Bearer <ADMIN_TOKEN> -> vynuluje tabulku
 // Poznámka: čas posílá prohlížeč, server proto kontroluje jen rozumné meze a četnost. Před podvodem nechrání.
@@ -15,7 +15,7 @@ const PUBLIC = path.join(__dirname, '..', 'public');
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, '..', 'data', 'times.json');
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 const MIN_SECONDS = Number(process.env.MIN_SECONDS) || 20;
-const TOP = 50;
+const TOP = 10;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg' };
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -32,6 +32,8 @@ const SECURITY = {
 
 let rows = [];
 try { rows = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { rows = []; }
+if (!Array.isArray(rows)) rows = [];
+rows = rows.sort(function (a, b) { return a.ms - b.ms || a.ts - b.ts; }).slice(0, TOP);
 function persist() {
   fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
   const tmp = DATA_FILE + '.tmp';

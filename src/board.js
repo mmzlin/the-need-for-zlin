@@ -1,11 +1,11 @@
-// Tabulka časů (až 50 jízd). Adresa z window.ZLIN_CONFIG.api je jedna pro všechna zařízení.
+// Tabulka časů (10 nejrychlejších jízd). Adresa z window.ZLIN_CONFIG.api je jedna pro všechna zařízení.
 // Pole "ms" nese čas v sekundách. Bez api zůstane tabulka jen v tomto zařízení.
 
 const Board = (function () {
   const KEY = 'zlin-js-top-v2';
   const NAME_KEY = 'zlin-js-name';
   const IDS_KEY = 'zlin-js-ids';
-  const TOP = 50;
+  const TOP = 10;
   const POLL_MS = 5000;
   const PENDING_KEY = 'zlin-js-pending';
   const SUBMIT_GAP_MS = 8000;
@@ -80,7 +80,7 @@ const Board = (function () {
 
   function remoteLoad() {
     if (!api) return Promise.resolve();
-    return remoteFetch(timesUrl('?select=id,name,ms,ts&order=ms.asc,ts.asc&limit=50')).then(function (d) {
+    return remoteFetch(timesUrl('?select=id,name,ms,ts&order=ms.asc,ts.asc&limit=' + TOP)).then(function (d) {
       remoteRows = Array.isArray(d) ? d : [];
       remoteError = false;
       emit();
