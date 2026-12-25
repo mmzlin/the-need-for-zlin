@@ -110,7 +110,7 @@
 
   const START = buildWorld(scene);
   Weather.create({ scene: scene, sky: skyMat, hemi: hemi, sun: sun, rim: rim, renderer: renderer, sunDir: SUN_DIR });
-  const carModel = makeCar(null);
+  const carModel = makeCar(makeCarEnv(renderer));
   scene.add(carModel.root);
   [-1, 1].forEach(function (s) {
     const spot = new THREE.SpotLight(0xfff3d0, 0.22, 26, 0.38, 0.65, 1.4);
@@ -170,6 +170,7 @@
   let trauma = 0, hitstop = 0, fovKick = 0, squash = 1, impactT = 0;
   let shownGear = '1', gearTimer = 0;
   let lastBrake = false;
+  let lastReverse = false;
   let splits = [];
   let bestSplits = null;
   let lastRun = null;
@@ -857,6 +858,11 @@
     if (brakeOn !== lastBrake) {
       lastBrake = brakeOn;
       carModel.tailMats.forEach(function (m) { m.emissive.setHex(brakeOn ? 0xff2a1a : 0x3a0606); });
+    }
+    const reverseOn = !!veh.reverse;
+    if (reverseOn !== lastReverse) {
+      lastReverse = reverseOn;
+      carModel.reverseMat.emissiveIntensity = reverseOn ? 2.4 : 0.35;
     }
   }
 
