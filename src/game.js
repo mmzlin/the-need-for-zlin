@@ -110,7 +110,8 @@
 
   const START = buildWorld(scene);
   Weather.create({ scene: scene, sky: skyMat, hemi: hemi, sun: sun, rim: rim, renderer: renderer, sunDir: SUN_DIR });
-  const carModel = makeCar(makeCarEnv(renderer));
+  const carEnv = Kit.envMap(renderer, SUN_DIR);
+  const carModel = makeCar(carEnv);
   scene.add(carModel.root);
   [-1, 1].forEach(function (s) {
     const spot = new THREE.SpotLight(0xfff3d0, 0.22, 26, 0.38, 0.65, 1.4);
@@ -119,16 +120,27 @@
     carModel.root.add(spot);
     carModel.root.add(spot.target);
   });
-  const cabinLight = new THREE.PointLight(0xffe4c4, 0.72, 2.8, 1.4);
-  cabinLight.position.set(0.18, 1.28, 0.05);
-  cabinLight.visible = false;
-  carModel.root.add(cabinLight);
+  // zpětná zrcátka: malý obraz světa za autem, na dotykových zařízeních jen odlesk oblohy
+  const mirrorRT = COARSE ? null : new THREE.WebGLRenderTarget(384, 96, { stencilBuffer: false });
+  const mirrorCam = new THREE.PerspectiveCamera(15, 4, 3, 420);
+  const mirrorTurn = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.03, 0, 0));
+  let mirrorTick = 0;
+  const cockpit = Interior.build({ mirrorTex: mirrorRT && mirrorRT.texture, env: carEnv, road: ROAD, bodyGeo: carModel.bodyGeo, cabinGeo: carModel.cabin.geometry, paint: carModel.paint, plain: carModel.mats.paintPlain });
+  const cabinLight = { sun: sun, hemi: hemi };
+  const shadowTex = Kit.canvasTex(64, 128, function (g, w, h) {   // měkký stín pod autem: tmavý střed, plynulé okraje
+    const im = g.createImageData(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = Math.max(0, Math.abs(x / (w - 1) - 0.5) - 0.24) / 0.26, dy = Math.max(0, Math.abs(y / (h - 1) - 0.5) - 0.34) / 0.16;
+      const a = Math.max(0, 1 - Math.hypot(dx, dy));
+      im.data[(y * w + x) * 4 + 3] = 255 * a * a * (3 - 2 * a);
+    }
+    g.putImageData(im, 0, 0);
+  });
   const contact = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.65, 3.05),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+    new THREE.PlaneGeometry(2.5, 5.1),
+    new THREE.MeshBasicMaterial({ color: 0x000000, map: shadowTex, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
   );
-  contact.rotation.order = 'YXZ';
-  contact.rotation.x = -Math.PI / 2;
+  const FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
   contact.renderOrder = 1;
   scene.add(contact);
   Fx.create(scene);
@@ -353,12 +365,7 @@
   function cycleCam() {
     camMode = (camMode + 1) % CAM_LABELS.length;
     show('cam', CAM_LABELS[camMode]);
-    carModel.cabin.visible = camMode !== 2;
-    carModel.body.visible = camMode !== 2;
-    carModel.exterior.visible = camMode !== 2;
-    carModel.cockpit.visible = camMode === 2;
-    carModel.wheels.forEach(function (w) { w.pivot.visible = camMode !== 2; });
-    cabinLight.visible = camMode === 2;
+    carModel.setInside(camMode === 2);
   }
 
   // Na dotykovém displeji hláška sedí těsně pod panely, ať jsou jakkoli vysoké. V nabídce je nahoře.
@@ -840,18 +847,11 @@
       w.spin.rotation.x = w.front ? veh.spinF : veh.spinR;
       if (w.front) w.pivot.rotation.y = veh.delta;
     });
-    carModel.steerWheel.rotation.z = -veh.delta * 6;
-    if (camMode === 2 && carModel.gauges) {
-      const A0 = 225 * Math.PI / 180, SW = 270 * Math.PI / 180;
-      const kmh = Math.min(140, veh.speed * 3.6), krpm = Math.min(8, veh.rpm / 1000);
-      carModel.gauges.speed.needle.rotation.z = A0 - (kmh / 140) * SW - Math.PI / 2;
-      carModel.gauges.tach.needle.rotation.z = A0 - (krpm / 8) * SW - Math.PI / 2;
-    }
     squash += (1 - squash) * (1 - Math.exp(-Math.min(dt, 0.05) * 14));
     carModel.root.scale.set(1, squash, 1);
     contact.position.set(pose.x, surfaceAt(pose.x, pose.z) + 0.04, pose.z);
-    contact.rotation.y = pose.th;
-    contact.material.opacity = veh.air > 0.35 ? 0.06 : 0.3;
+    contact.quaternion.copy(carModel.root.quaternion).multiply(FLAT);
+    contact.material.opacity = veh.air > 0.35 ? 0.15 : 0.62;
     contact.visible = veh.air < 1.4;
 
     const brakeOn = (inp.brake && veh.u > 0.3) || inp.hand;
@@ -872,8 +872,8 @@
 
   // Kabina se v pohledu zevnitř nenaklání s karoserií, ale míří na viditelný okraj silnice před autem.
   // Jinak by před hřebenem mířila do nebe a palubní deska by zakryla cestu za ním.
-  const EYE = new THREE.Vector3(0.32, 1.22, -0.05);
   const cabQuat = new THREE.Quaternion();
+  const cabTilt = new THREE.Euler();
   let cabPitch = NaN;   // sklon kabiny ve světě, kladný = dolů
   function roadEdgePitch(eye) {
     const fx = Math.sin(pose.th), fz = Math.cos(pose.th);
@@ -891,16 +891,15 @@
     return -top;
   }
   function levelCabin(dt) {
-    const cab = carModel.cockpit;
+    cockpit.update(dt, veh, inp, pose, carModel.root.quaternion, SUN_DIR, cabinLight);
     carModel.root.updateMatrixWorld(true);
-    carModel.root.localToWorld(camTarget.copy(EYE));
+    carModel.root.localToWorld(camTarget.copy(cockpit.eye));
     const want = roadEdgePitch(camTarget);
     if (isNaN(cabPitch)) cabPitch = want;
     cabPitch += (want - cabPitch) * (1 - Math.exp(-dt * 8));
     cabPitch = Math.max(vis.pitch - 0.1, Math.min(vis.pitch + 0.3, cabPitch));
-    cab.rotation.x = cabPitch - vis.pitch;
-    cab.position.copy(EYE).applyQuaternion(cab.quaternion).negate().add(EYE);   // otáčí se kolem očí řidiče
-    cab.updateMatrixWorld(true);
+    // interiér má vlastní scénu, takže se s ním natáčí jen kamera světa (otáčí se kolem očí řidiče)
+    cabQuat.setFromEuler(cabTilt.set(cabPitch - vis.pitch, 0, 0)).premultiply(carModel.root.quaternion);
   }
   function updateCamera(dt) {
     const px = pose.x, pz = pose.z, py = carModel.root.position.y;
@@ -909,18 +908,12 @@
     const kick = (inp.gas && racing ? 2.4 : 0) + fovKick;
     if (camMode === 2) {
       levelCabin(dt);
-      camLook.set(0.02, EYE.y - 0.12, 16);
-      carModel.cockpit.localToWorld(camLook);
       camera.position.copy(camTarget);
-      camera.up.set(0, 1, 0).applyQuaternion(carModel.cockpit.getWorldQuaternion(cabQuat));
-      camera.lookAt(camLook);
-      fov = 68 + speedFov * 0.35 + kick;
-      if (camera.near !== 0.05) camera.near = 0.05;
+      camera.quaternion.copy(cabQuat).multiply(cockpit.look);
+      fov = 62 + speedFov * 0.35 + kick * 0.6;
       camInitialized = false;
     } else {
       cabPitch = NaN;
-      camera.up.set(0, 1, 0);
-      if (camera.near !== 0.5) camera.near = 0.5;
       let dyaw = pose.th - camYaw;
       dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
       camYaw += dyaw * (1 - Math.exp(-dt * 4.5));
@@ -1089,7 +1082,7 @@
   renderBoard();
 
   if (location.hash === '#debug') {
-    window.__g = { scene: scene, camera: camera, renderer: renderer, veh: veh, THREE: THREE, ROAD: ROAD, CHECKPOINTS: CHECKPOINTS, OBSTACLES: OBSTACLES, carModel: carModel, START: START, Board: Board, inp: inp, keys: keys,
+    window.__g = { scene: scene, camera: camera, renderer: renderer, veh: veh, THREE: THREE, ROAD: ROAD, CHECKPOINTS: CHECKPOINTS, OBSTACLES: OBSTACLES, carModel: carModel, START: START, Board: Board, inp: inp, keys: keys, cockpit: cockpit, draw: drawFrame,
       place: function (idx) { const a = ROAD[idx - 1], b = ROAD[idx + 1]; Physics.resetVehicle(veh, ROAD[idx].x, ROAD[idx].z, Math.atan2(b.x - a.x, b.z - a.z)); prev.x = veh.x; prev.z = veh.z; camYaw = veh.th; camInitialized = false; started = true; racing = true; },
       weather: function () { return Weather.id(); },
       time: function () { return Weather.timeId(); },
@@ -1100,6 +1093,28 @@
       step: function (n) { for (let i = 0; i < n; i++) stepOnce(); } };
   }
 
+  // Pohled z kabiny má dva průchody: svět a přes něj interiér se smazanou hloubkou, takže ho nic neořezává.
+  function drawFrame() {
+    if (camMode === 2 && mirrorRT && mirrorTick++ % 3 === 0) {
+      mirrorCam.position.set(0, 1.15, -2.2).applyQuaternion(carModel.root.quaternion).add(carModel.root.position);
+      mirrorCam.quaternion.copy(carModel.root.quaternion).multiply(mirrorTurn);
+      renderer.shadowMap.autoUpdate = false;
+      renderer.setRenderTarget(mirrorRT);
+      renderer.render(scene, mirrorCam);
+      renderer.setRenderTarget(null);
+      renderer.shadowMap.autoUpdate = true;
+    }
+    renderer.render(scene, camera);
+    if (camMode !== 2) return;
+    cockpit.camera.fov = camera.fov;
+    cockpit.camera.aspect = camera.aspect;
+    cockpit.camera.updateProjectionMatrix();
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(cockpit.scene, cockpit.camera);
+    renderer.autoClear = true;
+  }
+
   let last = performance.now();
   let shellShown = false;
   function frameLoop(now) {
@@ -1108,7 +1123,7 @@
     last = now;
     if (paused || glLost) {
       // zastavený obraz se kreslí jen po změně velikosti nebo pohledu
-      if (redraw > 0 && !glLost) { redraw--; updateVisuals(0); updateCamera(0.016); renderer.render(scene, camera); }
+      if (redraw > 0 && !glLost) { redraw--; updateVisuals(0); updateCamera(0.016); drawFrame(); }
       requestAnimationFrame(frameLoop);
       return;
     }
@@ -1151,7 +1166,7 @@
     Weather.update(dt, camera);
     updateHud(dt);
     setQuality(governor.feed(frameMs));
-    renderer.render(scene, camera);
+    drawFrame();
     if (!shellShown && window.ZLIN_SHELL) { shellShown = true; window.ZLIN_SHELL.ready(); }
     requestAnimationFrame(frameLoop);
   }
