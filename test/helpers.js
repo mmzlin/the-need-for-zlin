@@ -36,7 +36,7 @@ function loadWorld(opts) {
     document: { createElement: fakeCanvas, createElementNS: fakeCanvas }
   });
   vm.runInContext(read('vendor/three.min.js'), ctx);
-  ['textures', 'textures2', 'world', 'batch', 'landmarks', 'signs', 'gates', 'physics'].forEach(function (n) {
+  ['textures', 'textures2', 'nature', 'sky', 'world', 'batch', 'landmarks', 'signs', 'gates', 'physics'].forEach(function (n) {
     vm.runInContext(read('src/' + n + '.js'), ctx, { filename: n + '.js' });
   });
   if (opts && opts.noBatch) vm.runInContext('batchStatic = function () {};', ctx);

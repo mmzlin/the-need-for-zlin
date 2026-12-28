@@ -2,6 +2,9 @@
 // zastávky trolejbusu a trolejové vedení. Zlín je trolejbusové město, na Jižní svahy jezdí trolejbusy z centra.
 
 const LAMPS = [];
+const LAMP_LIGHT = new THREE.MeshLambertMaterial({ color: 0xe4d8b8, emissive: 0xffd58a, emissiveIntensity: 0.05 });   // rozsvěcí je weather.js
+const LAMP_HALO = new THREE.SpriteMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, visible: false });
+const POLE_OFF = 5.95;   // sloupy stojí až za chodníkem, chodník zůstává průjezdný
 
 function updateLamps(dt) {
   for (let i = 0; i < LAMPS.length; i++) {
@@ -26,33 +29,33 @@ function hitLamp(o, speed) {
 
 function buildLamps(scene) {
   const pole = new THREE.MeshPhongMaterial({ color: 0x6c7075, shininess: 30 });
-  const headMat = new THREE.MeshLambertMaterial({ color: 0xe4d2a4, emissive: 0x3d3214 });
+  const headMat = LAMP_LIGHT;
+  LAMP_HALO.map = makeGlowTexture();
   const housing = new THREE.MeshPhongMaterial({ color: 0x4a4d52, shininess: 40 });
+  const part = function (geo, y, z) { const m = new THREE.Mesh(geo, pole); m.position.set(0, y, z); m.updateMatrixWorld(true); return m; };
+  const mastGeo = mergeMeshes([part(new THREE.CylinderGeometry(0.07, 0.11, 6.4, 8), 3.2, 0), part(new THREE.CylinderGeometry(0.18, 0.22, 0.28, 8), 0.14, 0), part(new THREE.BoxGeometry(0.09, 0.09, 2.5), 6.35, 1.25)]).geometry;
   const n = ROAD.length;
   for (let i = 10; i < n - 10; i += 34) {
     const f = roadFrame(i);
     const side = (i / 34) % 2 ? 1 : -1;
-    const x = f.x + f.px * side * 5.2;
-    const z = f.z + f.pz * side * 5.2;
+    const x = f.x + f.px * side * POLE_OFF;
+    const z = f.z + f.pz * side * POLE_OFF;
     const y = heightAt(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 6.4, 8), pole);
-    shaft.position.y = 3.2;
-    shaft.castShadow = true;
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.28, 8), pole);
-    base.position.y = 0.14;
-    // výložník se svítidlem míří nad silnici
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 1.7), pole);
-    const toward = new THREE.Group();
+    const toward = new THREE.Group();   // výložník se svítidlem míří nad silnici
     toward.rotation.y = Math.atan2(-f.px * side, -f.pz * side);
-    arm.position.set(0, 6.35, 0.85);
+    const mast = new THREE.Mesh(mastGeo, pole);
+    mast.castShadow = true;
     const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.95), housing);
-    lamp.position.set(0, 6.3, 1.65);
+    lamp.position.set(0, 6.3, 2.4);
     const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.75), headMat);
-    bulb.position.set(0, 6.22, 1.65);
-    toward.add(arm, lamp, bulb);
-    g.add(shaft, base, toward);
+    bulb.position.set(0, 6.22, 2.4);
+    const halo = new THREE.Sprite(LAMP_HALO);
+    halo.position.set(0, 6.12, 2.4);
+    halo.scale.set(3.4, 3.4, 1);
+    toward.add(mast, lamp, bulb, halo);
+    g.add(toward);
     scene.add(g);
     const rec = { group: g, amp: 0, t: 0, dx: -f.pz * side, dz: f.px * side };
     LAMPS.push(rec);
@@ -63,6 +66,7 @@ function buildLamps(scene) {
 // Značka nebo cedule na sloupku vedle silnice. off: vzdálenost od osy (kladně vpravo).
 function addSign(scene, tex, w, h, idx, off, poleH) {
   const f = roadFrame(idx);
+  off = Math.sign(off) * Math.max(POLE_OFF, Math.abs(off));
   const x = f.x + f.px * off;
   const z = f.z + f.pz * off;
   const y = heightAt(x, z);
@@ -128,15 +132,15 @@ function buildTrolleyWires(scene) {
   const verts = [];
   poles.forEach(function (i, k) {
     const f = roadFrame(i);
-    const x = f.x + f.px * 4.9;
-    const z = f.z + f.pz * 4.9;
+    const x = f.x + f.px * POLE_OFF;
+    const z = f.z + f.pz * POLE_OFF;
     const y = heightAt(x, z);
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 7.4, 8), pole);
     shaft.position.set(x, y + 3.7, z);
     shaft.castShadow = true;
     scene.add(shaft);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.09, 0.09), pole);
-    arm.position.set(x - f.px * 2.5, y + 6.5, z - f.pz * 2.5);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.09, 0.09), pole);
+    arm.position.set(x - f.px * 3.05, y + 6.5, z - f.pz * 3.05);
     arm.rotation.y = Math.atan2(f.pz, -f.px);
     scene.add(arm);
     OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.15 });
@@ -192,7 +196,7 @@ function buildStreetFurniture(scene) {
 // Příčné pruhy před ostrou zatáčkou. Říkají, kde sundat nohu z plynu, dřív než je vrchol zatáčky v záběru.
 function buildBrakeBars(scene) {
   const mat = new THREE.MeshBasicMaterial({
-    color: 0xff5a3c,
+    color: new THREE.Color(0xc8401f).convertSRGBToLinear(),
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -4,

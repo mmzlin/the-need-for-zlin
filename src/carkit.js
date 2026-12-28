@@ -315,33 +315,34 @@ const Kit = (function () {
     }, rx, ry);
   }
 
-  // okolí pro odlesky laku a chromu: obloha, slunce, silueta sídliště a tráva
-  function envMap(renderer, sun) {
+  // Okolí pro odlesky laku, chromu a mokré silnice. look = lineární barvy oblohy { top, horizon, glow, sun 0–1 }.
+  function envMap(renderer, sun, look) {
+    const css = function (c, k) { return '#' + c.clone().multiplyScalar(k).convertLinearToSRGB().getHexString(); };
+    const lum = Math.min(1, (look.horizon.r + look.horizon.g + look.horizon.b) / 1.8);
     const t = canvasTex(512, 256, function (g, w, h) {
       const s = g.createLinearGradient(0, 0, 0, h * 0.52);
-      s.addColorStop(0, '#4f7ba6'); s.addColorStop(0.6, '#b9cbd6'); s.addColorStop(1, '#f6e6cc');
+      s.addColorStop(0, css(look.top, 1)); s.addColorStop(0.55, css(look.top.clone().lerp(look.horizon, 0.55), 1)); s.addColorStop(1, css(look.horizon, 1));
       g.fillStyle = s; g.fillRect(0, 0, w, h * 0.52);
       const e = g.createLinearGradient(0, h * 0.5, 0, h);
-      e.addColorStop(0, '#5f7440'); e.addColorStop(0.18, '#3c4038'); e.addColorStop(1, '#1b1c1e');
+      e.addColorStop(0, css(new THREE.Color(0.11, 0.17, 0.05), lum)); e.addColorStop(0.18, css(new THREE.Color(0.05, 0.055, 0.045), lum)); e.addColorStop(1, css(new THREE.Color(0.012, 0.012, 0.014), lum));
       g.fillStyle = e; g.fillRect(0, h * 0.5, w, h * 0.5);
       let r = 7;
       const rnd = function () { r = r * 16807 % 2147483647; return r / 2147483647; };
       for (let x = 0; x < w; x += 14 + rnd() * 34) {
-        const bh = 8 + rnd() * 26, bw = 10 + rnd() * 22;
-        g.fillStyle = rnd() < 0.6 ? '#cfc9bd' : '#8d5138'; g.fillRect(x, h * 0.505 - bh, bw, bh);
-        g.fillStyle = 'rgba(40,56,70,0.55)';
-        for (let y = h * 0.505 - bh + 3; y < h * 0.5 - 2; y += 5) g.fillRect(x + 1, y, bw - 2, 2);
+        const bh = 8 + rnd() * 24, bw = 10 + rnd() * 22;
+        g.fillStyle = css(rnd() < 0.6 ? new THREE.Color(0.5, 0.47, 0.42) : new THREE.Color(0.22, 0.13, 0.10), lum); g.fillRect(x, h * 0.505 - bh, bw, bh);
       }
-      const u = (Math.atan2(sun.z, sun.x) / (2 * Math.PI) + 0.5) * w, v = (0.5 - Math.asin(sun.y) / Math.PI) * h;
+      const u = (Math.atan2(sun.z, sun.x) / (2 * Math.PI) + 0.5) * w, v = (0.5 - Math.asin(sun.y) / Math.PI) * h, c = look.glow.clone().convertLinearToSRGB();
+      const rgb = [c.r, c.g, c.b].map(function (q) { return Math.round(Math.min(1, q) * 255); }).join(',');
       const sg = g.createRadialGradient(u, v, 1, u, v, 46);
-      sg.addColorStop(0, 'rgba(255,255,255,1)'); sg.addColorStop(0.14, 'rgba(255,244,214,0.95)'); sg.addColorStop(1, 'rgba(255,226,176,0)');
+      sg.addColorStop(0, 'rgba(255,255,255,' + look.sun + ')'); sg.addColorStop(0.14, 'rgba(' + rgb + ',' + look.sun * 0.95 + ')'); sg.addColorStop(1, 'rgba(' + rgb + ',0)');
       g.fillStyle = sg; g.fillRect(0, 0, w, h);
     });
     t.mapping = THREE.EquirectangularReflectionMapping;
     const gen = new THREE.PMREMGenerator(renderer);
     const rt = gen.fromEquirectangular(t);
     t.dispose(); gen.dispose();
-    return rt.texture;
+    return rt;
   }
 
   return {

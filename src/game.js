@@ -58,40 +58,12 @@
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-  // Scéna, obloha a mlha: slunce nízko nad obzorem (zlatá hodina)
+  // Scéna, obloha a mlha
   const scene = new THREE.Scene();
   const SUN_DIR = new THREE.Vector3(0.72, 0.42, -0.55).normalize();
-  const HORIZON = [0xf0 / 255, 0xd9 / 255, 0xb8 / 255];
-  scene.fog = new THREE.Fog(new THREE.Color(Math.pow(HORIZON[0], 2.2), Math.pow(HORIZON[1], 2.2), Math.pow(HORIZON[2], 2.2)), 200, 760);
+  scene.fog = new THREE.Fog(0xffffff, 200, 760);   // barvu a dosah určuje weather.js
 
-  let skyMat = null;
-  (function addSky() {
-    const mat = new THREE.ShaderMaterial({
-      uniforms: {
-        uTop: { value: new THREE.Color(0x2f6498) },
-        uHorizon: { value: new THREE.Color(0xf3d7b0) },
-        uSunDir: { value: SUN_DIR },
-        uSunColor: { value: new THREE.Color(0xffe2b0) }
-      },
-      vertexShader: 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSunDir; uniform vec3 uSunColor; varying vec3 vDir; ' +
-        'void main() { vec3 d = normalize(vDir); float h = clamp(d.y, 0.0, 1.0); ' +
-        'vec3 col = mix(uHorizon, uTop, pow(h, 0.72)); ' +
-        'col = mix(col, uHorizon * 1.08, pow(1.0 - h, 2.4) * 0.42); ' +
-        'float s = max(dot(d, uSunDir), 0.0); ' +
-        'col += uSunColor * (pow(s, 900.0) * 4.2 + pow(s, 16.0) * 0.55); ' +
-        'float n = sin(d.x * 7.0 + d.z * 4.0) * sin(d.z * 9.0 - d.y * 5.0); ' +
-        'float band = smoothstep(0.28, 0.78, n) * smoothstep(0.06, 0.28, h) * (1.0 - smoothstep(0.48, 0.86, h)); ' +
-        'col = mix(col, vec3(1.0, 0.97, 0.93), band * 0.22); ' +
-        'gl_FragColor = vec4(col, 1.0); }',
-      side: THREE.BackSide, depthWrite: false, fog: false
-    });
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 16), mat);
-    sky.renderOrder = -1;
-    sky.frustumCulled = false;
-    scene.add(sky);
-    skyMat = mat;
-  })();
+  const skyMat = Sky.create(scene, SUN_DIR);
 
   const hemi = new THREE.HemisphereLight(0xcfe3f2, 0x6b5a48, 0.95);
   scene.add(hemi);
@@ -109,14 +81,22 @@
   scene.add(rim);
 
   const START = buildWorld(scene);
-  Weather.create({ scene: scene, sky: skyMat, hemi: hemi, sun: sun, rim: rim, renderer: renderer, sunDir: SUN_DIR });
-  const carEnv = Kit.envMap(renderer, SUN_DIR);
+  Weather.create({ scene: scene, sky: skyMat, hemi: hemi, sun: sun, rim: rim, renderer: renderer, sunDir: SUN_DIR, surfaceAt: function (x, z) { return surfaceAt(x, z); } });
+  // odlesky odpovídají aktuální obloze, při změně počasí se přepočítají
+  const skyLook = function () {
+    const u = skyMat.uniforms;
+    return { top: u.uTop.value, horizon: u.uHorizon.value, glow: u.uSunColor.value, sun: u.uDisc.value };
+  };
+  let envRT = Kit.envMap(renderer, SUN_DIR, skyLook());
+  const carEnv = envRT.texture;
   const carModel = makeCar(carEnv);
   scene.add(carModel.root);
+  const headlights = [];
   [-1, 1].forEach(function (s) {
     const spot = new THREE.SpotLight(0xfff3d0, 0.22, 26, 0.38, 0.65, 1.4);
     spot.position.set(s * 0.56, 0.64, 1.9);
     spot.target.position.set(s * 0.12, 0.05, 16);
+    headlights.push(spot);
     carModel.root.add(spot);
     carModel.root.add(spot.target);
   });
@@ -126,7 +106,24 @@
   const mirrorTurn = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.03, 0, 0));
   let mirrorTick = 0;
   const cockpit = Interior.build({ mirrorTex: mirrorRT && mirrorRT.texture, env: carEnv, road: ROAD, bodyGeo: carModel.bodyGeo, cabinGeo: carModel.cabin.geometry, paint: carModel.paint, plain: carModel.mats.paintPlain });
-  const cabinLight = { sun: sun, hemi: hemi };
+  const cabinLight = { sun: sun, hemi: hemi, rain: 0 };
+  function matchWeather() {
+    const old = envRT, shiny = new Set(), road = WORLD_MATS.road, wet = !!road.roughnessMap;
+    envRT = Kit.envMap(renderer, SUN_DIR, skyLook());
+    [carModel.root, cockpit.scene].forEach(function (root) {
+      root.traverse(function (o) { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m.envMap) shiny.add(m); }); });
+    });
+    [carModel.paint, carModel.mats.paintPlain].forEach(function (m) { shiny.add(m); });
+    shiny.forEach(function (m) { m.envMap = envRT.texture; });
+    if (!!road.envMap !== wet) road.needsUpdate = true;   // suchá silnice se obejde bez odlesků, kreslí se rychleji
+    road.envMap = wet ? envRT.texture : null;
+    old.dispose();
+    const dim = Weather.dim();
+    headlights.forEach(function (l) { l.intensity = 0.15 + dim * 1.5; l.distance = 26 + dim * 14; });
+    cabinLight.rain = Weather.rain();
+  }
+  Weather.onApply = matchWeather;
+  matchWeather();
   const shadowTex = Kit.canvasTex(64, 128, function (g, w, h) {   // měkký stín pod autem: tmavý střed, plynulé okraje
     const im = g.createImageData(w, h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -138,7 +135,7 @@
   });
   const contact = new THREE.Mesh(
     new THREE.PlaneGeometry(2.5, 5.1),
-    new THREE.MeshBasicMaterial({ color: 0x000000, map: shadowTex, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+    new THREE.MeshBasicMaterial({ color: 0x000000, map: shadowTex, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 })
   );
   const FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
   contact.renderOrder = 1;
@@ -1099,9 +1096,11 @@
       mirrorCam.position.set(0, 1.15, -2.2).applyQuaternion(carModel.root.quaternion).add(carModel.root.position);
       mirrorCam.quaternion.copy(carModel.root.quaternion).multiply(mirrorTurn);
       renderer.shadowMap.autoUpdate = false;
+      Weather.mirrorFog(true);
       renderer.setRenderTarget(mirrorRT);
       renderer.render(scene, mirrorCam);
       renderer.setRenderTarget(null);
+      Weather.mirrorFog(false);
       renderer.shadowMap.autoUpdate = true;
     }
     renderer.render(scene, camera);
@@ -1162,8 +1161,8 @@
       Sound.update(veh, inp, dt, lateral < 5.6, edge);
     } else Sound.silence();
     updateCamera(dt);
-    faceClouds(camera);
     Weather.update(dt, camera);
+    showNear(camera);
     updateHud(dt);
     setQuality(governor.feed(frameMs));
     drawFrame();

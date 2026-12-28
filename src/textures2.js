@@ -1,129 +1,107 @@
 // Další procedurální textury: panelové domy, Baťova cihla a okna, dopravní značení, přechod, SPZ, kámen.
 // Předpokládá canvasTexture a seededRandom z textures.js.
 
-function drawBrickField(g, x0, y0, w, h, rnd, base, rowH, brickW) {
-  g.fillStyle = base;
-  g.fillRect(x0, y0, w, h);
-  for (let row = 0; row * rowH < h; row++) {
-    const off = row % 2 ? brickW / 2 : 0;
-    for (let x = -off; x < w; x += brickW) {
-      const sh = 0.88 + rnd() * 0.2;
-      g.fillStyle = 'rgb(' + Math.round(158 * sh) + ',' + Math.round(74 * sh) + ',' + Math.round(50 * sh) + ')';
-      const bx = Math.max(0, x + 1);
-      const bw = Math.min(brickW - 2, w - bx);
-      if (bw > 0) g.fillRect(x0 + bx, y0 + row * rowH + 1, bw, rowH - 2);
+// Panelový dům: 2 osy po 6 m × 3 podlaží po 2,8 m. V každé ose je okno a lodžie, za kterou je balkónové okno.
+// style 0 = zateplená fasáda s barevným pruhem, 1 = lodžie s tmavším polem, 2 = původní beton s viditelnými spárami.
+const LOGGIA_U = 0.70;   // střed lodžie v ose, podle něj se osazují balkóny
+function makePanelTexture(style) {
+  return facadePair(1024, 717, 2, 3, function (g, glow) {
+    const rnd = seededRandom(91 + style * 17), W = 1024, H = 717, bw = 512, fh = 239;
+    const raw = style === 2;
+    g.fillStyle = raw ? '#b9b5aa' : '#e2dfd6';
+    g.fillRect(0, 0, W, H);
+    stains(g, W, H, rnd, raw ? 60 : 26, 40, 190, raw ? '84,78,66' : '130,122,106', raw ? 0.26 : 0.16);
+    grain(g, W, H, rnd, raw ? 30000 : 14000, 1.8, 0.10, raw ? 0.13 : 0.07);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) {
+      const x = c * bw, y = r * fh;
+      if (style === 0) { g.fillStyle = 'rgba(96,88,76,0.30)'; g.fillRect(x + 22, y + 62, 232, 132); }   // tmavší meziokenní pole
+      if (style === 1) { g.fillStyle = 'rgba(120,104,84,0.34)'; g.fillRect(x + 262, y, 200, fh); }
+      if (raw) {   // tmelené spáry panelů
+        g.fillStyle = 'rgba(60,56,48,0.62)'; g.fillRect(x, y, 3, fh); g.fillRect(x + 258, y, 3, fh); g.fillRect(x, y, bw, 4);
+        g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(x + 3, y + 4, bw - 6, 2);
+      } else { g.fillStyle = 'rgba(70,64,54,0.20)'; g.fillRect(x, y, bw, 2); }
+      paintWindow(g, glow, rnd, x + 48, y + 66, 176, 122, { frame: 7, panes: 2, color: '#f0eee8' });
+      // lodžie: hluboký stín, dveře s oknem
+      const lx = x + 262, lw = 194, ly = y + 16, lh = fh - 18;
+      g.fillStyle = raw ? '#6d6a62' : '#8a857a'; g.fillRect(lx, ly, lw, lh);
+      const sh = g.createLinearGradient(0, ly, 0, ly + lh);
+      sh.addColorStop(0, 'rgba(12,12,14,0.74)'); sh.addColorStop(0.5, 'rgba(12,12,14,0.34)'); sh.addColorStop(1, 'rgba(12,12,14,0.22)');
+      g.fillStyle = sh; g.fillRect(lx, ly, lw, lh);
+      paintWindow(g, glow, rnd, lx + 22, ly + 36, 62, 176, { frame: 6, panes: 1, color: '#dedbd2', sill: false });
+      paintWindow(g, glow, rnd, lx + 90, ly + 36, 84, 104, { frame: 6, panes: 1, color: '#dedbd2', sill: false });
+      if (rnd() < 0.4) {   // prádlo
+        ['#b8c4d0', '#c98a78', '#dcd8c8', '#7d8f9c'].forEach(function (col, q) { g.fillStyle = col; g.fillRect(lx + 26 + q * 38, ly + 104 + rnd() * 6, 28, 40 + rnd() * 16); });
+      }
     }
-  }
+  });
 }
 
-// Panelový dům: jedno podlaží a jedna okenní osa (6 m x 2,8 m). Světlý betonový panel se spárami, plastové okno
-// a lodžie s barevným parapetem. Barvu domu dodá materiál, proto je základ téměř bílý.
-function makePanelTexture() {
-  return canvasTexture(256, 128, function (g, w, h) {
-    const rnd = seededRandom(91);
-    g.fillStyle = '#f1efe9';
-    g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2600; i++) {
-      g.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.18)' : 'rgba(60,55,45,0.07)';
-      g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2);
-    }
-    // spáry panelů
-    g.fillStyle = 'rgba(70,64,54,0.38)';
-    g.fillRect(0, 0, 2, h);
-    g.fillRect(w - 2, 0, 2, h);
-    g.fillRect(0, h - 3, w, 3);
-    g.fillRect(w * 0.5 - 1, 0, 2, h * 0.16);
-    // okno
-    const wx = 26, wy = 24, ww = 84, wh = 74;
-    g.fillStyle = 'rgba(50,45,38,0.35)';
-    g.fillRect(wx - 3, wy - 3, ww + 6, wh + 8);
-    g.fillStyle = '#fbfaf6';
-    g.fillRect(wx, wy, ww, wh);
-    const gl = g.createLinearGradient(wx, wy, wx, wy + wh);
-    gl.addColorStop(0, '#8fb0c2');
-    gl.addColorStop(0.5, '#4f6f82');
-    gl.addColorStop(1, '#2c4050');
-    g.fillStyle = gl;
-    g.fillRect(wx + 5, wy + 5, ww / 2 - 8, wh - 10);
-    g.fillRect(wx + ww / 2 + 3, wy + 5, ww / 2 - 8, wh - 10);
-    g.fillStyle = 'rgba(255,255,255,0.28)';
-    g.fillRect(wx + 9, wy + 9, 8, 26);
-    // lodžie s tmavým pozadím a kovovým zábradlím
-    const lx = 140, ly = 16, lw = 100, lh = 92;
-    g.fillStyle = 'rgba(40,36,32,0.55)';
-    g.fillRect(lx, ly, lw, lh);
-    g.fillStyle = 'rgba(85,100,112,0.9)';
-    g.fillRect(lx + 14, ly + 12, lw - 28, lh - 40);
-    g.fillStyle = 'rgba(255,255,255,0.18)';
-    g.fillRect(lx + 20, ly + 16, 10, 36);
-    g.fillStyle = '#d9d4c6';
-    g.fillRect(lx - 3, ly + lh - 24, lw + 6, 26);
-    g.fillStyle = 'rgba(70,64,54,0.55)';
-    for (let x = lx; x < lx + lw; x += 9) g.fillRect(x, ly + lh - 22, 2, 20);
-    g.fillRect(lx - 3, ly + lh - 24, lw + 6, 3);
-  }, 1, 1);
-}
-
-// Baťova továrna: železobetonový skelet 6,15 x 4,2 m vyplněný cihlou, pásová okna s ocelovými rámy.
+// Baťova továrna: železobetonový skelet 6,15 × 4,2 m, režné zdivo a tabulková ocelová okna. 2 osy × 2 podlaží.
 function makeBataFactoryTexture() {
-  return canvasTexture(256, 176, function (g, w, h) {
-    const rnd = seededRandom(615);
-    drawBrickField(g, 0, 0, w, h, rnd, '#8e4630', 7, 15);
-    // stropní deska
-    g.fillStyle = '#cdc7ba';
-    g.fillRect(0, 0, w, 14);
-    g.fillStyle = 'rgba(0,0,0,0.25)';
-    g.fillRect(0, 14, w, 3);
-    // okenní pás: ocelové rámy s tabulkami
-    const x0 = 30, x1 = w - 30, y0 = 24, y1 = 120;
-    g.fillStyle = '#d9d3c4';
-    g.fillRect(x0 - 5, y0 - 5, x1 - x0 + 10, y1 - y0 + 10);
-    const gl = g.createLinearGradient(0, y0, 0, y1);
-    gl.addColorStop(0, '#9db7c4');
-    gl.addColorStop(0.5, '#587386');
-    gl.addColorStop(1, '#2f414f');
-    g.fillStyle = gl;
-    g.fillRect(x0, y0, x1 - x0, y1 - y0);
-    g.fillStyle = '#2e3a40';
-    const cols = 4;
-    const rows = 3;
-    for (let c = 0; c <= cols; c++) g.fillRect(x0 + c * (x1 - x0) / cols - 1.5, y0, 3, y1 - y0);
-    for (let r = 0; r <= rows; r++) g.fillRect(x0, y0 + r * (y1 - y0) / rows - 1.5, x1 - x0, 3);
-    g.fillStyle = 'rgba(255,255,255,0.18)';
-    g.fillRect(x0 + 6, y0 + 6, 18, 24);
-    // betonový parapet
-    g.fillStyle = '#cdc7ba';
-    g.fillRect(x0 - 8, y1 + 5, x1 - x0 + 16, 8);
-    // sloupy skeletu na okrajích
-    g.fillStyle = '#a2402b';
-    g.fillRect(0, 17, 14, h - 17);
-    g.fillRect(w - 14, 17, 14, h - 17);
+  return facadePair(1024, 700, 2, 2, function (g, glow) {
+    const rnd = seededRandom(615), bw = 512, fh = 350;
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) {
+      const x = c * bw, y = r * fh;
+      brickwork(g, x, y, bw, fh, rnd, 21, 7, [148, 74, 54]);
+      g.fillStyle = '#bcb3a2'; g.fillRect(x, y, bw, 38); g.fillRect(x, y, 30, fh); g.fillRect(x + bw - 30, y, 30, fh);
+      g.fillStyle = 'rgba(0,0,0,0.32)'; g.fillRect(x + 30, y + 38, bw - 60, 8); g.fillRect(x + 30, y + 38, 6, fh - 38);
+      const wx = x + 48, wy = y + 60, ww = bw - 96, wh = 190, cols = 8, rows = 4;
+      g.fillStyle = 'rgba(16,12,10,0.5)'; g.fillRect(wx - 5, wy - 5, ww + 10, wh + 8);
+      const lit = rnd() < 0.55;
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+        const px = wx + i * ww / cols + 2, py = wy + j * wh / rows + 2, pw = ww / cols - 4, ph = wh / rows - 4, k = rnd();
+        g.fillStyle = k < 0.08 ? '#93a4a6' : 'hsl(' + (200 + rnd() * 12) + ',' + (14 + rnd() * 10) + '%,' + (40 - j * 6 + rnd() * 9) + '%)';
+        g.fillRect(px, py, pw, ph);
+        g.fillStyle = 'rgba(255,255,255,0.12)'; g.beginPath(); g.moveTo(px, py); g.lineTo(px + pw * 0.6, py); g.lineTo(px, py + ph * 0.7); g.fill();
+        if (lit) { glow.fillStyle = 'rgb(' + Math.round(210 + k * 40) + ',' + Math.round(170 + k * 34) + ',' + Math.round(104 + k * 30) + ')'; glow.fillRect(px, py, pw, ph); }
+      }
+      g.fillStyle = '#b3aa99'; g.fillRect(wx - 10, wy + wh + 4, ww + 20, 10);
+      g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(wx - 8, wy + wh + 14, ww + 16, 6);
+    }
+    stains(g, 1024, 700, rnd, 30, 50, 170, '38,24,18', 0.24);
+  });
+}
+
+// Baťův domek: režné zdivo, dvě okna v přízemí a dvě v patře, okenice a popínavý břečťan. Celá stěna 8 × 6,4 m.
+function makeBataHouseTexture() {
+  return facadePair(1024, 820, 1, 1, function (g, glow) {
+    const rnd = seededRandom(1935);
+    brickwork(g, 0, 0, 1024, 820, rnd, 32, 9, [144, 70, 50]);
+    stains(g, 1024, 820, rnd, 16, 60, 200, '40,24,18', 0.22);
+    g.fillStyle = '#b9b0a0'; g.fillRect(0, 0, 1024, 26); g.fillRect(0, 790, 1024, 30);
+    g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(0, 26, 1024, 7);
+    [[150, 110], [650, 110], [150, 500], [650, 500]].forEach(function (p) {
+      paintWindow(g, glow, rnd, p[0], p[1], 224, 210, { frame: 10, panes: 2, color: '#ece7da', lit: 0.6 });
+    });
+    for (let i = 0; i < 900; i++) {
+      const y = 820 - Math.pow(rnd(), 1.4) * 560, x = 1024 - Math.pow(rnd(), 1.8) * 190 * (0.4 + y / 820);
+      g.fillStyle = 'hsl(' + (88 + rnd() * 24) + ',30%,' + (14 + rnd() * 16) + '%)';
+      g.beginPath(); g.ellipse(x, y, 8 + rnd() * 6, 6 + rnd() * 4, rnd() * 3, 0, 7); g.fill();
+    }
+  });
+}
+
+// Střecha: asfaltové pásy se svary a skvrnami. Dlaždice je 6 × 6 m.
+function makeRoofTexture() {
+  return canvasTexture(256, 256, function (g, w, h) {
+    const rnd = seededRandom(808);
+    g.fillStyle = '#5b5751'; g.fillRect(0, 0, w, h);
+    stains(g, w, h, rnd, 26, 14, 70, '130,124,112', 0.3); stains(g, w, h, rnd, 18, 14, 60, '30,30,30', 0.35);
+    grain(g, w, h, rnd, 6000, 1.4, 0.10, 0.14);
+    g.fillStyle = 'rgba(24,24,24,0.55)';
+    for (let x = 0; x < w; x += 43) g.fillRect(x, 0, 2, h);
+    g.fillRect(0, 90, w, 2);
   }, 1, 1);
 }
 
-// Baťův domek: cihlová stěna se dvěma okny v přízemí a dvěma v patře, bílé rámy.
-function makeBataHouseTexture() {
-  return canvasTexture(256, 208, function (g, w, h) {
-    const rnd = seededRandom(1935);
-    drawBrickField(g, 0, 0, w, h, rnd, '#8a432d', 8, 16);
-    g.fillStyle = '#cfc8b8';
-    g.fillRect(0, h * 0.5 - 5, w, 8);
-    [[34, 22], [150, 22], [34, 122], [150, 122]].forEach(function (p) {
-      g.fillStyle = 'rgba(30,14,8,0.4)';
-      g.fillRect(p[0] - 5, p[1] - 4, 78, 76);
-      g.fillStyle = '#efe9da';
-      g.fillRect(p[0] - 3, p[1] - 3, 74, 70);
-      const gl = g.createLinearGradient(0, p[1], 0, p[1] + 64);
-      gl.addColorStop(0, '#7f9fb0');
-      gl.addColorStop(1, '#2b3d4a');
-      g.fillStyle = gl;
-      g.fillRect(p[0] + 3, p[1] + 3, 62, 58);
-      g.fillStyle = '#efe9da';
-      g.fillRect(p[0] + 33, p[1] + 3, 3, 58);
-      g.fillRect(p[0] + 3, p[1] + 30, 62, 3);
-      g.fillStyle = '#cfc8b8';
-      g.fillRect(p[0] - 8, p[1] + 64, 90, 7);
-    });
+// Litinový poklop kanálu s protiskluzovým vzorem.
+function makeCoverTexture() {
+  return canvasTexture(128, 128, function (g, w, h) {
+    g.fillStyle = '#3f4043'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#5d5e61';
+    for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) { if ((x + y) % 2) continue; g.fillRect(8 + x * 13, 8 + y * 13, 10, 10); }
+    g.strokeStyle = '#2a2b2d'; g.lineWidth = 7; g.beginPath(); g.arc(64, 64, 50, 0, 7); g.stroke();
+    g.strokeStyle = '#6d6e70'; g.lineWidth = 5; g.beginPath(); g.arc(64, 64, 59, 0, 7); g.stroke();
   }, 1, 1);
 }
 

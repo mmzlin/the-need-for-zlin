@@ -11,7 +11,7 @@ function carWheel(M) {
   };
   // pneumatika se zaobleným ramenem a dvěma obvodovými drážkami
   P.add(M.tire, Kit.weldSoft(lathe([[0.222, -0.092], [0.236, -0.105], [0.272, -0.112], [0.303, -0.106], [0.319, -0.088], [0.322, -0.05], [0.322, -0.04], [0.314, -0.038], [0.314, -0.026], [0.322, -0.024],
-    [0.322, 0.024], [0.314, 0.026], [0.314, 0.038], [0.322, 0.04], [0.322, 0.05], [0.319, 0.088], [0.303, 0.106], [0.272, 0.112], [0.236, 0.105], [0.222, 0.092]], 44)));
+    [0.322, 0.024], [0.314, 0.026], [0.314, 0.038], [0.322, 0.04], [0.322, 0.05], [0.319, 0.088], [0.303, 0.106], [0.272, 0.112], [0.236, 0.105], [0.222, 0.092]], 30)));
   const side = new THREE.RingGeometry(0.236, 0.302, 48, 1), uv = side.attributes.uv, sp = side.attributes.position;
   for (let i = 0; i < uv.count; i++) {
     const a = Math.atan2(sp.getY(i), sp.getX(i)), r = Math.hypot(sp.getX(i), sp.getY(i));
@@ -19,7 +19,7 @@ function carWheel(M) {
   }
   P.add(M.sidewall, Kit.at(side, 0.1135, 0, 0, 0, Math.PI / 2, 0));
   // ráfek: vnější límec, hluboká mísa a tmavé dno
-  P.add(M.alloy, Kit.weldSoft(lathe([[0.206, 0.02], [0.212, 0.072], [0.222, 0.09], [0.234, 0.108], [0.238, 0.104], [0.236, 0.094]], 44)));
+  P.add(M.alloy, Kit.weldSoft(lathe([[0.206, 0.02], [0.212, 0.072], [0.222, 0.09], [0.234, 0.108], [0.238, 0.104], [0.236, 0.094]], 30)));
   P.add(M.dark, lathe([[0.205, 0.024], [0.203, 0.0], [0.203, -0.09]], 28), lathe([[0.205, 0.024], [0.203, 0.0], [0.203, -0.09]].reverse(), 28));
   // pět dvojitých paprsků prohnutých k náboji
   for (let k = 0; k < 5; k++) [-1, 1].forEach(function (s) {

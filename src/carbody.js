@@ -124,14 +124,14 @@ const CarBody = (function () {
 
   function bodyGeometry() {
     const uL = [];
-    for (let i = 0; i <= 26; i++) uL.push(1 - Math.pow(1 - i / 26, 1.9));
+    for (let i = 0; i <= 19; i++) uL.push(1 - Math.pow(1 - i / 19, 1.9));
     // body boku: rovnoměrně + přesně na hranách výřezů
     let zs = [];
     const za = F0 - FD, zb = R0 + RD;
-    for (let i = 0; i <= 56; i++) zs.push(za + (zb - za) * i / 56);
+    for (let i = 0; i <= 44; i++) zs.push(za + (zb - za) * i / 44);
     WZ.forEach(function (c) {
       zs = zs.filter(function (z) { return Math.abs(z - c) > AR + 0.012 || Math.abs(z - za) < 1e-9 || Math.abs(z - zb) < 1e-9; });
-      for (let k = 0; k <= 26; k++) zs.push(c + AR * Math.cos(k / 26 * Math.PI));
+      for (let k = 0; k <= 20; k++) zs.push(c + AR * Math.cos(k / 20 * Math.PI));
       zs.push(c + AR + 0.0004, c - AR - 0.0004);
     });
     zs.sort(function (a, b) { return b - a; });
@@ -141,7 +141,7 @@ const CarBody = (function () {
     sR[0] = LEN; sR[uL.length - 1] = sOfZ(zb);
     const sS = zs.map(sOfZ);
     const S = sF.concat(sS.slice(1, -1)).concat(sR.slice().reverse());
-    const NV = 26;
+    const NV = 18;
     const side = Kit.grid(S.length, NV, function (i, j) {
       const p = plan(S[i]), sh = ySh(p.z);
       let lo = SILL;
@@ -171,7 +171,7 @@ const CarBody = (function () {
   }
 
   function cabinGeometry() {
-    const NZ = 96, NA = 72, par = [];
+    const NZ = 74, NA = 56, par = [];
     const inF = Kit.inset(WIN.front, 0.012), inR = Kit.inset(WIN.rear, 0.012), inS = Kit.inset(WIN.side, 0.012);
     return Kit.weld(Kit.grid(NZ, NA, function (i, j) {
       const z0 = 1.05 + (-1.72 - 1.05) * i / (NZ - 1), a = j / (NA - 1) * Math.PI, c = Math.cos(a), h = cTop(z0) - YB;

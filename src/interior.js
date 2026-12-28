@@ -100,7 +100,7 @@ const Interior = (function () {
     // zevnitř je strop o kus výš než zvenku: přesná výška by z pohledu řidiče zakryla třetinu obrazu
     const tall = function (g) { const y = g.attributes.position; for (let i = 0; i < y.count; i++) if (y.getY(i) > 0.92) y.setY(i, 0.92 + (y.getY(i) - 0.92) * 1.38); g.computeVertexNormals(); return g; };
     scene.add(new THREE.Mesh(tall(o.cabinGeo.clone()), M.head));
-    P.add(M.black, tall(Kit.patch(CT, Kit.inset(W.front, -0.01), -0.004, 3, Kit.inset(W.front, 0.03))));
+    P.add(M.black, tall(Kit.patch(CT, Kit.inset(W.front, -0.035), -0.006, 3, Kit.inset(W.front, 0.03))));
     P.both(M.black, tall(Kit.patch(CS, Kit.inset(W.side, -0.008), -0.004, 3, Kit.inset(W.side, 0.032))));
     P.both(M.black, tall(Kit.patch(CS, [[-0.39, 0.93], [-0.49, 0.93], [-0.53, 1.21], [-0.43, 1.22]], -0.006, 2)));
     const hoodGeo = o.bodyGeo.clone(), hi = hoodGeo.index.array, hp = hoodGeo.attributes.position, keep = [];
@@ -115,9 +115,46 @@ const Interior = (function () {
     P.add(M.black, Kit.tube(cowl, 0.021, 70, 8));
     const T = B.onTop, vent = Kit.round([[0.22, 1.42], [0.40, 1.37], [0.43, 1.18], [0.27, 1.23]], 0.025);
     P.both(M.gloss, Kit.at(Kit.patch(T, vent, 0.004, 2), 0, 0.012, 0));
-    [[0.42, 0.915, -0.10, 0.865], [-0.08, 0.915, -0.52, 0.875]].forEach(function (w) {   // stěrače za sklem
-      P.add(M.black, Kit.tube([CT(w[0], w[1], 0.018), CT((w[0] + w[2]) / 2, (w[1] + w[3]) / 2, 0.022), CT(w[2], w[3], 0.016)], 0.006, 10, 6));
+    // stěrače: každý je pásek po skle, v dešti kývá; kapky přibývají a stírání je smývá
+    const onGlass = function (x, z0, off) { const p = CT(x, z0, off); return [p[0], p[1] > 0.92 ? 0.92 + (p[1] - 0.92) * 1.38 : p[1], p[2]]; };
+    const wipers = [[0.42, 0.915, 0.53], [-0.08, 0.915, 0.46]].map(function (w) {
+      const N = 9, idx = [];
+      for (let k = 0; k < N; k++) for (let q = 0; q < 3; q++) { const a = k * 3 + q, b = k * 3 + (q + 1) % 3; idx.push(a, a + 3, b, b, a + 3, b + 3); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((N + 1) * 9), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array((N + 1) * 9).fill(0.577), 3));
+      g.setIndex(idx);
+      const m = new THREE.Mesh(g, M.black);
+      m.frustumCulled = false;
+      scene.add(m);
+      return function (angle) {
+        const c = Math.cos(angle), t = Math.sin(angle), P3 = g.attributes.position;
+        for (let k = 0; k <= N; k++) {
+          const l = w[2] * k / N, r = 0.0056 - 0.0028 * k / N, x = w[0] - c * l, z = w[1] - t * l * 0.96;
+          const a = onGlass(x - t * r, z + c * r, 0.006), b = onGlass(x + t * r, z - c * r, 0.006), d = onGlass(x, z, 0.013);
+          P3.setXYZ(k * 3, a[0], a[1], a[2]); P3.setXYZ(k * 3 + 1, b[0], b[1], b[2]); P3.setXYZ(k * 3 + 2, d[0], d[1], d[2]);
+        }
+        P3.needsUpdate = true;
+      };
     });
+    wipers.forEach(function (w) { w(0.09); });
+    const drops = Kit.canvasTex(1024, 512, function (g, w, h) {
+      let r = 31;
+      const rnd = function () { r = r * 16807 % 2147483647; return r / 2147483647; };
+      g.clearRect(0, 0, w, h);
+      for (let i = 0; i < 620; i++) {
+        const x = rnd() * w, y = rnd() * h, s = 1.6 + Math.pow(rnd(), 3) * 7;
+        const d = g.createRadialGradient(x - s * 0.2, y + s * 0.3, s * 0.1, x, y, s);
+        d.addColorStop(0, 'rgba(235,242,248,0.62)'); d.addColorStop(0.6, 'rgba(150,164,176,0.28)'); d.addColorStop(0.9, 'rgba(30,36,42,0.42)'); d.addColorStop(1, 'rgba(30,36,42,0)');
+        g.fillStyle = d; g.beginPath(); g.ellipse(x, y, s, s * 1.2, 0, 0, 7); g.fill();
+        if (s > 6.4) { g.fillStyle = 'rgba(205,216,226,0.16)'; g.fillRect(x - s * 0.3, y - s * 9, s * 0.6, s * 9); }
+      }
+    });
+    drops.wrapS = drops.wrapT = THREE.RepeatWrapping;
+    const wetGlass = new THREE.Mesh(tall(Kit.patch(CT, Kit.inset(W.front, 0.03), 0.004, 2)), new THREE.MeshBasicMaterial({ map: drops, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    wetGlass.renderOrder = 3;
+    wetGlass.visible = false;
+    scene.add(wetGlass);
 
     // ---- palubní deska: tažený profil přes celou šířku ----
     const prof = [[0.99, 0.80], [0.985, 0.918], [0.93, 0.912], [0.80, 0.905], [0.66, 0.912], [0.55, 0.908], [0.475, 0.892], [0.445, 0.868], [0.442, 0.845], [0.462, 0.80], [0.49, 0.765]];
@@ -309,7 +346,7 @@ const Interior = (function () {
 
     // ---- stav ----
     const E = new THREE.Vector3(), Q = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), w = new THREE.Vector3(), inv = new THREE.Quaternion();
-    const st = { sx: 0, sy: 0, sz: 0, yaw: 0, gx: 0, gz: 0, hb: 0 }, GATE = { 1: [0.10, 0.13], 2: [0.10, -0.13], 3: [0, 0.13], 4: [0, -0.13], 5: [-0.10, 0.13], R: [-0.10, -0.13] };
+    const st = { sx: 0, sy: 0, sz: 0, yaw: 0, gx: 0, gz: 0, hb: 0, wipe: 0, drops: 0 }, GATE = { 1: [0.10, 0.13], 2: [0.10, -0.13], 3: [0, 0.13], 4: [0, -0.13], 5: [-0.10, 0.13], R: [-0.10, -0.13] };
     const api = {
       scene: scene, camera: camera, steerWheel: steer, gauges: dials,
       eye: E, look: Q,
@@ -332,6 +369,18 @@ const Interior = (function () {
         const n = nav.to(pose.x, pose.z); dot.position.x = n[0] * 0.244; dot.position.y = n[1] * 0.1525;
         inv.copy(rootQ).invert(); v.copy(sunDir).applyQuaternion(inv);
         sun.position.copy(v).multiplyScalar(5); sun.intensity = 0.25 + 1.05 * Math.max(0, Math.min(1, 0.45 + v.z * 0.8));
+        const wet = light ? light.rain : 0;
+        if (wet > 0 || st.wipe > 0) {   // stěrače doběhnou vždycky až dolů
+          const before = st.wipe;
+          st.wipe += dt * (0.55 + wet * 0.75);
+          if (st.wipe >= 1) { st.wipe = wet > 0 ? st.wipe % 1 : 0; drops.offset.set(Math.random(), Math.random()); }
+          const sweep = 0.5 - 0.5 * Math.cos(Math.min(1, st.wipe * 1.35) * Math.PI * 2);
+          wipers.forEach(function (w) { w(0.09 + sweep * 1.42); });
+          if (before < 0.37 && st.wipe >= 0.37) st.drops = 0.12;
+          st.drops = Math.min(1, st.drops + dt * wet * 0.9);
+        } else st.drops = 0;
+        wetGlass.visible = st.drops > 0.02;
+        wetGlass.material.opacity = st.drops * 0.75;
         if (light) {   // stejné počasí a denní doba jako venku
           sun.color.copy(light.sun.color); sun.intensity *= light.sun.intensity / 2.05;
           amb.color.copy(light.hemi.color); amb.intensity = 0.3 + 0.75 * light.hemi.intensity;

@@ -2,7 +2,7 @@
 // 1) drobné pevné díly se stejným materiálem se v jednom dílku mapy slijí do jedné sítě,
 // 2) stěny domů se stejným materiálem se kreslí naráz,
 // 3) instancované stromy, keře a město i síť terénu se rozdělí na dílky, aby se kreslilo jen to, co je v záběru.
-// Volá se jednou, na konci buildWorld. Co se hýbe (lampy, oblaka), zůstává stranou.
+// Volá se jednou, na konci buildWorld. Co se hýbe (lampy), zůstává stranou.
 const BATCH_CELL = 180;
 const SPLIT_MIN_TRIS = 8000;   // menší skupiny je levnější kreslit vcelku
 
@@ -24,10 +24,11 @@ function shareGeometry(geo, index, sphere) {
 
 function splitInstanced(mesh) {
   const cells = new Map();
+  const size = mesh.userData.reach ? BATCH_CELL / 2 : BATCH_CELL;   // tráva má menší dílky, ať se dobře vypíná
   const m = new THREE.Matrix4();
   for (let i = 0; i < mesh.count; i++) {
     mesh.getMatrixAt(i, m);
-    groupInto(cells, cellKey(m.elements[12], m.elements[14]), i);
+    groupInto(cells, Math.floor(m.elements[12] / size) + ':' + Math.floor(m.elements[14] / size), i);
   }
   mesh.geometry.computeBoundingSphere();
   const parts = [];
@@ -52,6 +53,8 @@ function splitInstanced(mesh) {
     part.castShadow = mesh.castShadow;
     part.receiveShadow = mesh.receiveShadow;
     part.renderOrder = mesh.renderOrder;
+    if (mesh.customDepthMaterial) part.customDepthMaterial = mesh.customDepthMaterial;
+    if (mesh.userData.reach) { part.userData.reach = mesh.userData.reach; NEAR_ONLY.push(part); }
     parts.push(part);
   });
   return parts;
@@ -91,7 +94,8 @@ function splitByCells(mesh) {
 function materialKey(mat) {
   return [
     mat.type, mat.color.getHex(), mat.emissive ? mat.emissive.getHex() : '', mat.specular ? mat.specular.getHex() : '',
-    mat.shininess || '', mat.map ? mat.map.uuid : '', mat.side, mat.flatShading ? 1 : 0
+    mat.shininess || '', mat.map ? mat.map.uuid : '', mat.emissiveMap ? mat.uuid : '', mat.alphaTest || 0, mat.side, mat.flatShading ? 1 : 0,
+    mat === LAMP_LIGHT ? 1 : 0
   ].join('|');
 }
 
@@ -199,6 +203,6 @@ function batchStatic(scene) {
   });
   // Nic z toho se už nepohne, matice se nemusí počítat každý snímek.
   scene.children.forEach(function (o) {
-    if (o.isMesh && CLOUDS.indexOf(o) < 0) o.matrixAutoUpdate = false;
+    if (o.isMesh) o.matrixAutoUpdate = false;
   });
 }

@@ -284,6 +284,26 @@ function makeRibbonRange(i0, i1, hA, hB, yOff, material, vScale) {
   return mesh;
 }
 
+// Obrubník: svislá hrana od vozovky a vodorovná horní ploška. side = strana silnice (1 vpravo, −1 vlevo).
+function makeCurb(side, material) {
+  const prof = [[3.47, 0.18], [3.49, 0.325], [3.52, 0.345], [3.66, 0.345], [3.67, 0.28]], n = ROAD.length, pos = [], uv = [], idx = [];
+  let dist = 0;
+  for (let i = 0; i < n; i++) {
+    const f = roadFrame(i);
+    if (i) dist += Math.hypot(f.x - ROAD[i - 1].x, f.z - ROAD[i - 1].z);
+    prof.forEach(function (p, k) { pos.push(f.x + f.px * side * p[0], f.y + p[1], f.z + f.pz * side * p[0]); uv.push(k / 4, dist); });
+    if (i < n - 1) for (let k = 0; k < 4; k++) { const a = i * 5 + k, b = a + 5; if (side > 0) idx.push(a, a + 1, b, a + 1, b + 1, b); else idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 function roadFrame(i) {
   const a = ROAD[Math.max(0, i - 1)];
   const b = ROAD[Math.min(ROAD.length - 1, i + 1)];
@@ -345,13 +365,13 @@ function buildTerrain(scene, material) {
     const soil = smoothBand(0.025, 0.12, steep);
     const forest = smoothBand(70, 110, y);
     const urban = smoothBand(205, 235, z) * (1 - smoothBand(280, 330, Math.abs(x)));
-    const patch = 0.92 + 0.08 * Math.sin(x * 0.047 + z * 0.031) * Math.cos(z * 0.043 - x * 0.017);
-    let r = 0.9;
-    let g = 1.0;
-    let b = 0.66;
-    r += (0.66 - r) * forest; g += (0.8 - g) * forest; b += (0.55 - b) * forest;
-    r += (0.66 - r) * soil; g += (0.56 - g) * soil; b += (0.42 - b) * soil;
-    r += (0.74 - r) * urban * 0.6; g += (0.78 - g) * urban * 0.6; b += (0.7 - b) * urban * 0.6;
+    const patch = 0.90 + 0.13 * Math.sin(x * 0.047 + z * 0.031) * Math.cos(z * 0.043 - x * 0.017);
+    let r = 1.12;
+    let g = 1.14;
+    let b = 0.98;
+    r += (0.78 - r) * forest; g += (0.92 - g) * forest; b += (0.78 - b) * forest;
+    r += (1.34 - r) * soil * 0.8; g += (1.06 - g) * soil * 0.8; b += (0.86 - b) * soil * 0.8;
+    r += (1.06 - r) * urban * 0.6; g += (1.02 - g) * urban * 0.6; b += (0.96 - b) * urban * 0.6;
     col[i * 3] = r * patch;
     col[i * 3 + 1] = g * patch;
     col[i * 3 + 2] = b * patch;
@@ -377,14 +397,17 @@ function footprintClear(cx, cz, tx, tz, W, D, margin) {
   return true;
 }
 
-function buildBlocks(scene, facadeTex, roofMat, panelTex) {
+function buildBlocks(scene, mats) {
   const rnd = seededRandom(2026);
-  const brickTints = [0xffffff, 0xf2e2c8, 0xe8c9a6, 0xd9b38f, 0xdcdde0].map(function (c) {
-    return new THREE.MeshLambertMaterial({ map: facadeTex, color: c });
-  });
-  const panelTints = [0xf3e3b8, 0xeac3a6, 0xc9ddc4, 0xd4e0e8, 0xf0d58a, 0xe8d0dc, 0xf4f1ea].map(function (c) {
-    return new THREE.MeshLambertMaterial({ map: panelTex, color: c });
-  });
+  const roofMat = mats.roof;
+  const facadeTex = makeFacadeTexture();
+  const brickTints = [0xffffff, 0xf6e6d6, 0xe9d2c0, 0xdfd6d0].map(function (c) { return facadeMaterial(facadeTex, c); });
+  const panels = [0, 1, 2].map(makePanelTexture);
+  // [fasáda, barva domu, barva výplně balkónů]
+  const panelTints = [
+    [0, 0xf0d9a0, 0xb8793a], [1, 0xe6b79c, 0xf0e4d2], [2, 0xf4f1ea, 0x8f6a4a], [0, 0xc9d4bc, 0x7d9270], [1, 0xc3d5df, 0x4f7088],
+    [0, 0xf1e9d8, 0x9c4238], [2, 0xeee6d6, 0x6f7f88], [1, 0xecd58c, 0x8c6a34]
+  ].map(function (c) { const m = facadeMaterial(panels[c[0]], c[1]); m.userData.rail = c[2]; return m; });
   const n = ROAD.length;
   for (let i = 14; i < n - 14; i += 24) {
     if (rnd() < 0.16) continue;
@@ -423,9 +446,10 @@ function buildBlocks(scene, facadeTex, roofMat, panelTex) {
       const face = Math.floor(v / 4);
       let su = 1;
       let sv = 1;
-      if (face < 2) { su = D / bay; sv = total / floorH; }
-      else if (face >= 4) { su = W / bay; sv = total / floorH; }
-      uv.setXY(v, uv.getX(v) * su, uv.getY(v) * sv);
+      if (face < 2) { su = Math.max(1, Math.round(D / bay)); sv = total / floorH; }
+      else if (face >= 4) { su = Math.max(1, Math.round(W / bay)); sv = total / floorH; }
+      else { uv.setXY(v, uv.getX(v) * W / 6, uv.getY(v) * D / 6); continue; }
+      uv.setXY(v, uv.getX(v) * su, uv.getY(v) * sv + (bottom - hi) / floorH);   // podlaží sedí od terénu nahoru
     }
     const tints = upper ? panelTints : brickTints;
     const facade = tints[Math.floor(rnd() * tints.length)];
@@ -435,7 +459,7 @@ function buildBlocks(scene, facadeTex, roofMat, panelTex) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     scene.add(mesh);
-    addRoofAndBalconies(mesh, upper, side, W, D, total, floors, floorH, hi, top, bottom);
+    addRoofAndBalconies(mesh, upper, side, W, D, total, floors, floorH, hi, top, bottom, facade.userData.rail);
 
     OBSTACLES.push({ type: 'box', cx: cx, cz: cz, ux: f.tx, uz: f.tz, hw: W / 2, hd: D / 2 });
   }
@@ -443,14 +467,12 @@ function buildBlocks(scene, facadeTex, roofMat, panelTex) {
 }
 
 // Střechy paneláků mají strojovnu a anténu, baťovské domky komín. Balkony jsou jen u paneláků, nad autem.
-const BALCONY_SLABS = [];
-const BALCONY_RAILS = [];
-const BALCONY_FLOWERS = [];
+const BALCONIES = [];
 const roofConcrete = new THREE.MeshLambertMaterial({ color: 0xc9c3b6 });
 const roofMetal = new THREE.MeshLambertMaterial({ color: 0x5c6166 });
 const chimneyMat = new THREE.MeshLambertMaterial({ color: 0x8d4d3a });
 
-function addRoofAndBalconies(mesh, upper, side, W, D, total, floors, floorH, hi, top, bottom) {
+function addRoofAndBalconies(mesh, upper, side, W, D, total, floors, floorH, hi, top, bottom, railColor) {
   if (upper) {
     const core = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.5, 3.6), roofConcrete);
     core.position.set(-W * 0.16, total / 2 + 1.25, 0);
@@ -463,15 +485,11 @@ function addRoofAndBalconies(mesh, upper, side, W, D, total, floors, floorH, hi,
     mesh.add(core, mast, para);
     mesh.updateMatrixWorld(true);
     const baseY = hi - (top + bottom) / 2;
-    const zSlab = -side * (D / 2 + 0.55);
-    const zRail = -side * (D / 2 + 1.05);
-    for (let lx = -W * 0.34; lx <= W * 0.34; lx += 7.5) {
-      for (let fl = 1; fl < floors; fl++) {
-        const ly = baseY + fl * floorH - 0.15;
-        stampBalcony(mesh, BALCONY_SLABS, lx, ly, zSlab);
-        stampBalcony(mesh, BALCONY_RAILS, lx, ly + 0.38, zRail);
-        stampBalcony(mesh, BALCONY_FLOWERS, lx, ly + 0.52, zRail);
-      }
+    // balkóny přesně před lodžiemi z textury; na zadní stěně běží osy opačně
+    const bays = Math.max(1, Math.round(W / 6));
+    for (let b = 0; b < bays; b++) {
+      const lx = side * (W / 2 - (b + LOGGIA_U) * W / bays);
+      for (let fl = 1; fl < floors; fl++) stampBalcony(mesh, lx, baseY + fl * floorH, -side * D / 2, side, railColor);
     }
   } else {
     const chim = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.5, 0.7), chimneyMat);
@@ -510,101 +528,44 @@ function addRoofAndBalconies(mesh, upper, side, W, D, total, floors, floorH, hi,
   standOnGround(plinth, 0, faceZ, 0.21);
   mesh.add(plinth);
   const pipeH = Math.min(total - 0.6, floors * floorH - 0.3);
-  [-W * 0.46, W * 0.46].forEach(function (px) {
+  [-W / 2 + 0.14, W / 2 - 0.14].forEach(function (px) {
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, pipeH, 6), pipeMat);
     standOnGround(pipe, px, faceZ, pipeH / 2);
     mesh.add(pipe);
   });
 }
 
-function stampBalcony(mesh, list, lx, ly, lz) {
+function stampBalcony(mesh, lx, ly, lz, side, color) {
   const p = new THREE.Vector3(lx, ly, lz);
   mesh.localToWorld(p);
-  list.push({ x: p.x, y: p.y, z: p.z, q: mesh.getWorldQuaternion(new THREE.Quaternion()) });
+  const q = mesh.getWorldQuaternion(new THREE.Quaternion());
+  if (side > 0) q.multiply(new THREE.Quaternion(0, 1, 0, 0));
+  BALCONIES.push({ x: p.x, y: p.y, z: p.z, q: q, color: color });
+}
+
+// Kvádry slité do jedné geometrie: [šířka, výška, hloubka, x, y, z, jas]. Jas 0 = barva prvku, jinak šedý beton.
+function makeBoxes(list) {
+  const pos = [], nrm = [], uv = [], col = [], idx = [];
+  list.forEach(function (b) {
+    const g = new THREE.BoxGeometry(b[0], b[1], b[2]), P = g.attributes.position, N = g.attributes.normal, o = pos.length / 3;
+    for (let i = 0; i < P.count; i++) {
+      pos.push(P.getX(i) + b[3], P.getY(i) + b[4], P.getZ(i) + b[5]); nrm.push(N.getX(i), N.getY(i), N.getZ(i)); uv.push(0, 0); col.push(b[6], b[6], b[6]);
+    }
+    for (let i = 0; i < g.index.count; i++) idx.push(o + g.index.getX(i));
+  });
+  return meshFrom(pos, nrm, uv, col, idx);
 }
 
 function flushBalconies(scene) {
-  function add(list, sx, sy, sz, mat) {
-    if (!list.length) return;
-    const geo = new THREE.BoxGeometry(sx, sy, sz);
-    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
-    const m = new THREE.Matrix4();
-    const pos = new THREE.Vector3();
-    const sc = new THREE.Vector3(1, 1, 1);
-    list.forEach(function (it, i) {
-      pos.set(it.x, it.y, it.z);
-      m.compose(pos, it.q, sc);
-      mesh.setMatrixAt(i, m);
-    });
-    mesh.castShadow = false;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    mesh.instanceMatrix.needsUpdate = true;
-    scene.add(mesh);
-  }
-  add(BALCONY_SLABS, 2.6, 0.12, 1.15, roofConcrete);
-  add(BALCONY_RAILS, 2.6, 0.55, 0.08, roofMetal);
-  add(BALCONY_FLOWERS, 1.8, 0.2, 0.28, new THREE.MeshLambertMaterial({ color: 0x3f6a32 }));
-}
-
-// Koruna s nerovným obrysem. Stejný tvar se otáčí, takže stromy nejsou stejné koule.
-function makeCanopyGeometry() {
-  const geo = new THREE.IcosahedronGeometry(1, 1);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const lump = 0.68 + 0.42 * Math.abs(Math.sin(x * 5.2 + y * 3.7 + z * 6.1));
-    const bite = 0.9 + 0.12 * Math.sin(x * 11.0 - z * 8.0);
-    const belly = y < -0.05 ? 0.78 : 1;
-    pos.setXYZ(i, x * lump * bite, y * lump * belly * 0.86, z * lump * bite);
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
-// Jehličnan: kužel s roztřepeným okrajem a mírně svěšenými spodními větvemi.
-function makeFirGeometry() {
-  const geo = new THREE.ConeGeometry(1, 1, 12, 5);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const r = Math.hypot(x, z);
-    if (r > 0.001) {
-      const a = Math.atan2(z, x);
-      const jag = 0.74 + 0.32 * Math.abs(Math.sin(a * 6 + y * 8));
-      x *= jag;
-      z *= jag;
-      if (y < 0) y -= (1 - jag) * 0.12;
-    }
-    pos.setXYZ(i, x, y, z);
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
-const TREE_UP = new THREE.Vector3(0, 1, 0);
-const TREE_DIR = new THREE.Vector3();
-const TREE_BQ = new THREE.Quaternion();
-const TREE_BP = new THREE.Vector3();
-const TREE_BS = new THREE.Vector3();
-
-function setBranchMatrix(m, x, y, z, yaw, rise, len, thick) {
-  TREE_DIR.set(Math.sin(yaw) * Math.cos(rise), Math.sin(rise), Math.cos(yaw) * Math.cos(rise));
-  TREE_BQ.setFromUnitVectors(TREE_UP, TREE_DIR);
-  TREE_BP.set(x + TREE_DIR.x * len * 0.5, y + TREE_DIR.y * len * 0.5, z + TREE_DIR.z * len * 0.5);
-  TREE_BS.set(thick, len, thick);
-  m.compose(TREE_BP, TREE_BQ, TREE_BS);
-}
-
-function finishTreeMeshes(scene, meshes) {
-  meshes.forEach(function (mesh) {
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    scene.add(mesh);
-  });
+  const m = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3();
+  const add = function (geo, tinted) {
+    plant(scene, geo, new THREE.MeshLambertMaterial({ vertexColors: true }), BALCONIES, function (b, mat, c) {
+      mat.compose(P.set(b.x, b.y, b.z), b.q, m);
+      return tinted ? c.setHex(b.color).convertSRGBToLinear() : c.setRGB(1, 1, 1);
+    }, false);
+  };
+  add(makeBoxes([[2.36, 0.16, 1.05, 0, -0.08, 0.5, 0.42], [2.42, 0.05, 0.07, 0, 1.02, 1.0, 0.16]]), false);          // deska a madlo
+  add(makeBoxes([[2.30, 0.82, 0.05, 0, 0.50, 0.99, 1], [0.04, 0.82, 0.92, -1.14, 0.50, 0.52, 0.8], [0.04, 0.82, 0.92, 1.14, 0.50, 0.52, 0.8]]), true);
 }
 
 // Alej podél chodníku: menší listnáče v trávě mezi chodníkem a domy. Kmen má kolizi, koruna ne.
@@ -620,70 +581,20 @@ function buildAvenue(scene, mats) {
       const z = f.z + f.pz * lat;
       const d = roadDistAt(x, z);
       if (d < 6.3 || d > 10.5 || inPark(x, z, 2) || inBoxes(x, z, 1.8)) return;
-      list.push({ x: x, z: z, y: heightAt(x, z), s: 0.82 + rnd() * 0.22, rot: rnd() * Math.PI, tint: rnd() });
+      list.push({ x: x, z: z, y: heightAt(x, z), s: 0.88 + rnd() * 0.3, rot: rnd() * 6.28, tint: rnd(), kind: 'alej' });
       OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.16 });
     });
   }
-  if (!list.length) return;
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.17, 2.9, 10), mats.bark, list.length);
-  const roots = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.3, 0.22, 8), mats.bark, list.length);
-  const branches = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.08, 1, 6), mats.bark, list.length * 3);
-  const canopy = makeCanopyGeometry();
-  const crowns = new THREE.InstancedMesh(canopy, mats.leaves, list.length);
-  const crownsB = new THREE.InstancedMesh(canopy, mats.leaves, list.length);
-  const crownsC = new THREE.InstancedMesh(canopy, mats.leaves, list.length * 2);
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  const pos = new THREE.Vector3();
-  const sc = new THREE.Vector3();
-  const col = new THREE.Color();
-  list.forEach(function (t, idx) {
-    q.setFromAxisAngle(up, t.rot);
-    sc.set(t.s, t.s, t.s);
-    pos.set(t.x, t.y + 1.45 * t.s, t.z);
-    m.compose(pos, q, sc);
-    trunks.setMatrixAt(idx, m);
-    sc.set(t.s, t.s, t.s);
-    pos.set(t.x, t.y + 0.1 * t.s, t.z);
-    m.compose(pos, q, sc);
-    roots.setMatrixAt(idx, m);
-    for (let b = 0; b < 3; b++) {
-      const yaw = t.rot + b * 2.15;
-      setBranchMatrix(m, t.x, t.y + 1.7 * t.s, t.z, yaw, 0.58, 1.25 * t.s, 1.35 * t.s);
-      branches.setMatrixAt(idx * 3 + b, m);
-    }
-    sc.set(1.42 * t.s, 1.18 * t.s, 1.42 * t.s);
-    pos.set(t.x, t.y + 3.45 * t.s, t.z);
-    m.compose(pos, q, sc);
-    crowns.setMatrixAt(idx, m);
-    crowns.setColorAt(idx, col.setHSL(0.26 + t.tint * 0.06, 0.48, 0.32 + t.tint * 0.1));
-    sc.set(0.88 * t.s, 0.7 * t.s, 0.88 * t.s);
-    pos.set(t.x + Math.cos(t.rot) * 0.55 * t.s, t.y + 3.95 * t.s, t.z + Math.sin(t.rot) * 0.55 * t.s);
-    m.compose(pos, q, sc);
-    crownsB.setMatrixAt(idx, m);
-    crownsB.setColorAt(idx, col.setHSL(0.24 + t.tint * 0.05, 0.5, 0.3 + t.tint * 0.1));
-    for (let lobe = 0; lobe < 2; lobe++) {
-      const a = t.rot + 1.2 + lobe * 2.4;
-      sc.set(0.68 * t.s, 0.54 * t.s, 0.68 * t.s);
-      pos.set(t.x + Math.cos(a) * 0.78 * t.s, t.y + 3.2 * t.s, t.z + Math.sin(a) * 0.78 * t.s);
-      m.compose(pos, q, sc);
-      const id = idx * 2 + lobe;
-      crownsC.setMatrixAt(id, m);
-      crownsC.setColorAt(id, col.setHSL(0.23 + t.tint * 0.05, 0.46, 0.26 + t.tint * 0.08));
-    }
-  });
-  finishTreeMeshes(scene, [trunks, roots, branches, crowns, crownsB, crownsC]);
+  plantTrees(scene, mats, list);
 }
 
 // Kanály v jízdní stopě. Leží na asfaltu, bez kolize.
 function buildCovers(scene) {
   const spots = [];
   for (let i = 24; i < ROAD.length - 24; i += 34) spots.push(i);
-  const geo = new THREE.RingGeometry(0.16, 0.4, 16);
-  const mat = new THREE.MeshBasicMaterial({
-    color: 0x2c2e32,
-    side: THREE.DoubleSide,
+  const geo = new THREE.CircleGeometry(0.36, 24);
+  const mat = new THREE.MeshLambertMaterial({
+    map: makeCoverTexture(),
     polygonOffset: true,
     polygonOffsetFactor: -3,
     polygonOffsetUnits: -3
@@ -722,8 +633,8 @@ function buildTower(scene, mats, tx, tz) {
     const face = Math.floor(v / 4);
     let su = 1;
     let sv = 1;
-    if (face < 2) { su = D / 6.15; sv = H / 4.84; }
-    else if (face >= 4) { su = W / 6.15; sv = H / 4.84; }
+    if (face < 2) { su = 3; sv = 16; }
+    else if (face >= 4) { su = 4; sv = 16; }
     uv.setXY(v, uv.getX(v) * su, uv.getY(v) * sv);
   }
   const body = new THREE.Mesh(geo, [mats.towerGlass, mats.towerGlass, mats.towerRoof, mats.towerConcrete, mats.towerGlass, mats.towerGlass]);
@@ -744,13 +655,11 @@ function buildTower(scene, mats, tx, tz) {
   const doorZ = tz + D / 2 + 0.08;
   const doorGround = heightAt(tx, doorZ);
   const canopyMat = new THREE.MeshLambertMaterial({ color: 0x6f6a64 });
-  canopyMat.color.convertSRGBToLinear();
   const canopy = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.28, 2.4), canopyMat);
   canopy.position.set(tx, doorGround + 3.35, tz + D / 2 + 1.1);
   canopy.castShadow = true;
   scene.add(canopy);
   const doorMat = new THREE.MeshPhongMaterial({ color: 0x1c3344, shininess: 90 });
-  doorMat.color.convertSRGBToLinear();
   const door = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.8, 0.12), doorMat);
   door.position.set(tx, doorGround + 1.4, doorZ);
   scene.add(door);
@@ -785,26 +694,28 @@ function buildCity(scene, mats) {
     const d = 8 + rnd() * 6;
     const tall = rnd() < 0.12;
     const h = tall ? 26 + rnd() * 18 : 9 + rnd() * 12;
-    cells.push({ x: x, z: z, w: w, d: d, h: h, y: heightAt(x, z), color: palette[Math.floor(rnd() * palette.length)] });
+    const color = palette[Math.floor(rnd() * palette.length)];
+    if (Math.hypot(x, z) > 392) continue;   // dál už stojí kopce na obzoru
+    cells.push({ x: x, z: z, w: w, d: d, h: h, y: heightAt(x, z), color: color });
     OBSTACLES.push({ type: 'box', cx: x, cz: z, ux: 1, uz: 0, hw: w / 2, hd: d / 2 });
   }
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.city, Math.max(1, cells.length));
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const pos = new THREE.Vector3();
-  const sc = new THREE.Vector3();
-  const col = new THREE.Color();
-  cells.forEach(function (c, i) {
-    sc.set(c.w, c.h, c.d);
-    pos.set(c.x, c.y - 0.5 + c.h / 2, c.z);
-    m.compose(pos, q, sc);
-    mesh.setMatrixAt(i, m);
-    mesh.setColorAt(i, col.setHex(c.color));
+  // stěny domů v jedné síti; okna mají všude stejnou velikost, počet os a podlaží se řídí rozměry domu
+  const vp = [], vn = [], vu = [], vc = [], vi = [];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+  cells.forEach(function (c, k) {
+    const x0 = c.x - c.w / 2, x1 = c.x + c.w / 2, z0 = c.z - c.d / 2, z1 = c.z + c.d / 2, y0 = c.y - 2.5, y1 = c.y - 0.5 + c.h;
+    const v1 = Math.max(2, Math.round(c.h / 3)), v0 = v1 - v1 * (y1 - y0) / (c.h - 0.5), shift = k % 4;
+    col.setHex(c.color).convertSRGBToLinear();
+    [[x0, z1, x1, z1, 0, 1, c.w], [x1, z1, x1, z0, 1, 0, c.d], [x1, z0, x0, z0, 0, -1, c.w], [x0, z0, x0, z1, -1, 0, c.d]].forEach(function (w) {
+      const o = vp.length / 3, u = Math.max(2, Math.round(w[6] / 3));
+      vp.push(w[0], y0, w[1], w[2], y0, w[3], w[2], y1, w[3], w[0], y1, w[1]);
+      vu.push(shift, v0 + shift, shift + u, v0 + shift, shift + u, v1 + shift, shift, v1 + shift);
+      for (let i = 0; i < 4; i++) { vn.push(w[4], 0, w[5]); vc.push(col.r, col.g, col.b); }
+      vi.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    });
   });
-  mesh.frustumCulled = false;
+  const mesh = new THREE.Mesh(meshFrom(vp, vn, vu, vc, vi), mats.city);
   mesh.receiveShadow = true;
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   scene.add(mesh);
 
   const roofMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0x6a5c54 }), Math.max(1, cells.length));
@@ -859,7 +770,7 @@ function buildCity(scene, mats) {
   });
 }
 
-// Stromy: instancované kmeny, koruny a jehličnany (tři volání celkem).
+// Stromy v krajině: lípy, javory, habry, břízy a smrky.
 function buildTrees(scene, mats) {
   const rnd = seededRandom(77);
   const list = [];
@@ -873,218 +784,49 @@ function buildTrees(scene, mats) {
       y: heightAt(x, z),
       s: 0.85 + rnd() * 0.5,
       rot: rnd() * Math.PI * 2,
-      conifer: rnd() < 0.4,
-      crownR: 2.2 + rnd() * 1.2,
+      kind: rnd() < 0.36 ? 'smrk' : ['lipa', 'javor', 'habr', 'briza'][Math.floor(rnd() * 4)],
       coneR: 1.6 + rnd() * 0.6,
       coneH: 6 + rnd() * 3,
       tint: rnd()
     });
     OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.3 * list[list.length - 1].s });
   }
-  const nDecid = list.filter(function (t) { return !t.conifer; }).length;
-  const nCon = list.length - nDecid;
-
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.34, 3.7, 10), mats.bark, Math.max(1, list.length));
-  const roots = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.4, 0.58, 0.32, 8), mats.bark, Math.max(1, list.length));
-  const branches = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.055, 0.1, 1, 6), mats.bark, Math.max(1, nDecid * 3));
-  const canopy = makeCanopyGeometry();
-  const crowns = new THREE.InstancedMesh(canopy, mats.leaves, Math.max(1, nDecid));
-  const crownsB = new THREE.InstancedMesh(canopy, mats.leaves, Math.max(1, nDecid));
-  const crownsC = new THREE.InstancedMesh(canopy, mats.leaves, Math.max(1, nDecid * 2));
-  const cones = new THREE.InstancedMesh(makeFirGeometry(), mats.conifer, Math.max(1, nCon * 4));
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  const pos = new THREE.Vector3();
-  const sc = new THREE.Vector3();
-  const col = new THREE.Color();
-  let ic = 0;
-  let id = 0;
-  let ib = 0;
-  list.forEach(function (t, idx) {
-    q.setFromAxisAngle(up, t.rot);
-    sc.set(t.s, t.s * (t.conifer ? 1.15 : 1), t.s);
-    pos.set(t.x, t.y + 1.85 * t.s, t.z);
-    m.compose(pos, q, sc);
-    trunks.setMatrixAt(idx, m);
-    sc.set(t.s, t.s, t.s);
-    pos.set(t.x, t.y + 0.14 * t.s, t.z);
-    m.compose(pos, q, sc);
-    roots.setMatrixAt(idx, m);
-    if (t.conifer) {
-      for (let layer = 0; layer < 4; layer++) {
-        const shrink = 1 - layer * 0.2;
-        sc.set(t.coneR * t.s * shrink, t.coneH * t.s * 0.38, t.coneR * t.s * shrink);
-        pos.set(
-          t.x + Math.cos(t.rot + layer) * 0.08 * t.s,
-          t.y + (2.15 + layer * t.coneH * 0.22 + t.coneH * 0.16) * t.s,
-          t.z + Math.sin(t.rot + layer) * 0.08 * t.s
-        );
-        q.setFromAxisAngle(up, t.rot + layer * 0.4);
-        m.compose(pos, q, sc);
-        cones.setMatrixAt(ic, m);
-        cones.setColorAt(ic, col.setHSL(0.34 + t.tint * 0.03, 0.4, 0.16 + layer * 0.02 + t.tint * 0.04));
-        ic++;
-      }
-      q.setFromAxisAngle(up, t.rot);
-    } else {
-      for (let b = 0; b < 3; b++) {
-        setBranchMatrix(m, t.x, t.y + 2.15 * t.s, t.z, t.rot + b * 2.05, 0.52, 1.7 * t.s, 1.25 * t.s);
-        branches.setMatrixAt(ib, m);
-        ib++;
-      }
-      sc.set(t.crownR * t.s, t.crownR * t.s * 0.84, t.crownR * t.s);
-      pos.set(t.x, t.y + 4.55 * t.s, t.z);
-      m.compose(pos, q, sc);
-      crowns.setMatrixAt(id, m);
-      crowns.setColorAt(id, col.setHSL(0.24 + t.tint * 0.08, 0.5, 0.34 + t.tint * 0.12));
-      sc.set(t.crownR * t.s * 0.58, t.crownR * t.s * 0.48, t.crownR * t.s * 0.58);
-      pos.set(t.x + Math.cos(t.rot) * 0.7 * t.s, t.y + 5.25 * t.s, t.z + Math.sin(t.rot) * 0.7 * t.s);
-      m.compose(pos, q, sc);
-      crownsB.setMatrixAt(id, m);
-      crownsB.setColorAt(id, col.setHSL(0.22 + t.tint * 0.07, 0.52, 0.3 + t.tint * 0.12));
-      for (let lobe = 0; lobe < 2; lobe++) {
-        const a = t.rot + 0.8 + lobe * 2.3;
-        sc.set(t.crownR * t.s * 0.46, t.crownR * t.s * 0.38, t.crownR * t.s * 0.46);
-        pos.set(t.x + Math.cos(a) * t.crownR * 0.42 * t.s, t.y + 4.05 * t.s, t.z + Math.sin(a) * t.crownR * 0.42 * t.s);
-        m.compose(pos, q, sc);
-        crownsC.setMatrixAt(id * 2 + lobe, m);
-        crownsC.setColorAt(id * 2 + lobe, col.setHSL(0.21 + t.tint * 0.06, 0.48, 0.26 + t.tint * 0.1));
-      }
-      id++;
-    }
-  });
-  crowns.visible = nDecid > 0;
-  crownsB.visible = nDecid > 0;
-  crownsC.visible = nDecid > 0;
-  branches.visible = nDecid > 0;
-  cones.visible = nCon > 0;
-  cones.count = ic;
-  branches.count = ib;
-  crownsC.count = id * 2;
-  finishTreeMeshes(scene, [trunks, roots, branches, crowns, crownsB, crownsC, cones]);
+  plantTrees(scene, mats, list);
 }
 
-// Keře a živé ploty: nízké kulové tvary u silnic a domů, bez kolize.
+// Keře volně v krajině, bez kolize.
 function buildShrubs(scene, mats) {
-  const rnd = seededRandom(1212);
-  const count = 480;
-  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 7, 5), mats.shrub, count);
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const pos = new THREE.Vector3();
-  const sc = new THREE.Vector3();
-  const col = new THREE.Color();
-  let placed = 0;
-  for (let k = 0; k < 1600 && placed < count; k++) {
-    const x = (rnd() * 2 - 1) * 380;
-    const z = (rnd() * 2 - 1) * 380;
-    if (nearRoad(x, z, 6) || inBoxes(x, z, 1) || inPark(x, z, 3)) continue;
+  const rnd = seededRandom(1212), list = [];
+  for (let k = 0; k < 1600 && list.length < 380; k++) {
+    const x = (rnd() * 2 - 1) * 380, z = (rnd() * 2 - 1) * 380;
+    if (nearRoad(x, z, 8.5) || inBoxes(x, z, 1) || inPark(x, z, 3)) continue;
     const s = 0.8 + rnd() * 1.1;
-    sc.set(s * 1.2, s * 0.7, s * 1.2);
-    pos.set(x, heightAt(x, z) + s * 0.25, z);
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI);
-    m.compose(pos, q, sc);
-    mesh.setMatrixAt(placed, m);
-    mesh.setColorAt(placed, col.setHSL(0.26 + rnd() * 0.1, 0.45, 0.22 + rnd() * 0.12));
-    placed++;
+    list.push({ x: x, y: heightAt(x, z), z: z, rot: rnd() * 6.28, w: s * 1.2, h: s * 0.95, tint: rnd() });
   }
-  mesh.count = placed;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  scene.add(mesh);
+  plantShrubs(scene, mats, list);
 }
 
-// Trs trávy ze tří zkřížených plošek.
-function makeGrassClump() {
-  const pos = [];
-  const idx = [];
-  for (let p = 0; p < 3; p++) {
-    const a = (p / 3) * Math.PI;
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    const base = pos.length / 3;
-    const w = 0.2;
-    const h = 0.4;
-    pos.push(-c * w, 0, -s * w, c * w, 0, s * w, c * w * 0.35, h, s * w * 0.35, -c * w * 0.35, h, -s * w * 0.35);
-    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-// Okolí trati: živé ploty, lavičky a nízký plot na vnější straně ostrých zatáček.
+// Okolí trati: keře za chodníkem, vyšší tráva, kameny a zábradlí na vnější straně ostrých zatáček.
+// Chodník samotný zůstává volný, bez laviček, košů, patníků a hydrantů.
 function buildRoadside(scene, mats) {
   const rnd = seededRandom(2601);
   const hedges = [];
-  const benches = [];
   const n = ROAD.length;
   for (let i = 24; i < n - 24; i += 10) {
     [-1, 1].forEach(function (side) {
       const f = roadFrame(i);
-      const lat = side * (6.55 + rnd() * 0.25);
+      const lat = side * (7.0 + rnd() * 0.7);
       const x = f.x + f.px * lat;
       const z = f.z + f.pz * lat;
-      if (roadDistAt(x, z) < 6.1 || inBoxes(x, z, 1.2) || inPark(x, z, 2)) return;
-      if (rnd() < 0.28) return;
-      hedges.push({ x: x, z: z, y: heightAt(x, z), yaw: f.yaw, s: 0.85 + rnd() * 0.35 });
+      if (rnd() < 0.46 || roadDistAt(x, z) < 6.7 || inBoxes(x, z, 1.2) || inPark(x, z, 2)) return;
+      const s = 0.8 + rnd() * 0.35;
+      hedges.push({ x: x, z: z, y: heightAt(x, z), rot: f.yaw + Math.PI / 2, w: 0.92 * s, h: 0.8 * s, tint: rnd() });
     });
   }
-  for (let i = 40; i < n - 40; i += 64) {
-    const f = roadFrame(i);
-    const side = (i / 64) % 2 ? 1 : -1;
-    const x = f.x + f.px * side * 6.7;
-    const z = f.z + f.pz * side * 6.7;
-    if (inBoxes(x, z, 1.4) || inPark(x, z, 2) || roadDistAt(x, z) < 6.2) continue;
-    benches.push({ x: x, z: z, y: heightAt(x, z), yaw: f.yaw + (side > 0 ? Math.PI : 0) });
-  }
-  if (hedges.length) {
-    const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), mats.shrub, hedges.length);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const pos = new THREE.Vector3();
-    const sc = new THREE.Vector3();
-    const col = new THREE.Color();
-    hedges.forEach(function (h, i) {
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), h.yaw);
-      sc.set(1.15 * h.s, 0.42 * h.s, 0.7 * h.s);
-      pos.set(h.x, h.y + 0.32 * h.s, h.z);
-      m.compose(pos, q, sc);
-      mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, col.setHSL(0.27, 0.42, 0.26 + (i % 5) * 0.015));
-    });
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    scene.add(mesh);
-  }
+  plantShrubs(scene, mats, hedges);
+  plantVerge(scene, mats);
 
-  const bollards = [];
-  const tufts = [];
   const rocks = [];
-  for (let i = 16; i < n - 16; i += 7) {
-    [-1, 1].forEach(function (side) {
-      const f = roadFrame(i);
-      const bx = f.x + f.px * side * 5.75;
-      const bz = f.z + f.pz * side * 5.75;
-      if (roadDistAt(bx, bz) > 5.4 && roadDistAt(bx, bz) < 6.3 && !inBoxes(bx, bz, 0.6) && !inPark(bx, bz, 1)) {
-        bollards.push({ x: bx, z: bz, y: heightAt(bx, bz) });
-      }
-      const tx = f.x + f.px * side * (6.9 + rnd() * 1.4);
-      const tz = f.z + f.pz * side * (6.9 + rnd() * 1.4);
-      if (roadDistAt(tx, tz) > 6.4 && !inBoxes(tx, tz, 0.8) && !inPark(tx, tz, 1) && rnd() > 0.25) {
-        tufts.push({ x: tx, z: tz, y: heightAt(tx, tz), s: 0.7 + rnd() * 0.6, rot: rnd() * Math.PI });
-      }
-    });
-  }
   for (let k = 0; k < 220 && rocks.length < 70; k++) {
     const x = (rnd() * 2 - 1) * 280;
     const z = (rnd() * 2 - 1) * 280;
@@ -1111,56 +853,18 @@ function buildRoadside(scene, mats) {
     mesh.instanceMatrix.needsUpdate = true;
     scene.add(mesh);
   }
-  placeInstanced(bollards, new THREE.CylinderGeometry(0.07, 0.09, 0.72, 7), new THREE.MeshLambertMaterial({ color: 0xe4e0d6 }), 0.36, function (sc) { sc.set(1, 1, 1); });
-  placeInstanced(tufts, makeGrassClump(), new THREE.MeshLambertMaterial({ color: 0x5d7d38, side: THREE.DoubleSide }), 0.02, function (sc, it) { sc.set(it.s, it.s, it.s); });
-  placeInstanced(rocks, new THREE.IcosahedronGeometry(0.45, 0), new THREE.MeshLambertMaterial({ color: 0x8a8478 }), 0.16, function (sc, it) { sc.set(it.s * 1.3, it.s * 0.7, it.s); });
+  placeInstanced(rocks, new THREE.IcosahedronGeometry(0.45, 1), new THREE.MeshLambertMaterial({ color: 0x8a8478 }), 0.16, function (sc, it) { sc.set(it.s * 1.3, it.s * 0.7, it.s); });
 
-  const wood = new THREE.MeshLambertMaterial({ color: 0x8a6844 });
-  const iron = new THREE.MeshLambertMaterial({ color: 0x3c4044 });
-  benches.forEach(function (b) {
-    const g = new THREE.Group();
-    g.position.set(b.x, b.y, b.z);
-    g.rotation.y = b.yaw;
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.42), wood);
-    seat.position.y = 0.42;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.38, 0.06), wood);
-    back.position.set(0, 0.66, -0.18);
-    [-0.6, 0.6].forEach(function (lx) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.36), iron);
-      leg.position.set(lx, 0.21, 0);
-      g.add(leg);
-    });
-    g.add(seat, back);
-    scene.add(g);
-    const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.55, 8), iron);
-    bin.position.set(b.x + Math.cos(b.yaw) * 1.05, b.y + 0.28, b.z - Math.sin(b.yaw) * 1.05);
-    scene.add(bin);
-  });
-
-  const hydrantMat = new THREE.MeshLambertMaterial({ color: 0xb4332a });
-  for (let i = 48; i < n - 48; i += 86) {
-    const f = roadFrame(i);
-    const side = (i / 86) % 2 ? 1 : -1;
-    const x = f.x + f.px * side * 6.35;
-    const z = f.z + f.pz * side * 6.35;
-    if (inBoxes(x, z, 0.8) || inPark(x, z, 1) || roadDistAt(x, z) < 6.0) continue;
-    const y = heightAt(x, z);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.62, 8), hydrantMat);
-    body.position.set(x, y + 0.31, z);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), hydrantMat);
-    cap.position.set(x, y + 0.66, z);
-    scene.add(body, cap);
-  }
-  const grateMat = new THREE.MeshLambertMaterial({ color: 0x3a3d40 });
+  const grateMat = new THREE.MeshLambertMaterial({ map: makeCoverTexture() });
   const grateSpots = [];
   for (let i = 20; i < n - 20; i += 18) {
     [-1, 1].forEach(function (side) {
       const f = roadFrame(i);
-      grateSpots.push({ x: f.x + f.px * side * 3.28, z: f.z + f.pz * side * 3.28, y: f.y, yaw: f.yaw });
+      grateSpots.push({ x: f.x + f.px * side * 3.2, z: f.z + f.pz * side * 3.2, y: f.y, yaw: f.yaw });
     });
   }
   if (grateSpots.length) {
-    const grates = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.03, 0.22), grateMat, grateSpots.length);
+    const grates = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.03, 0.40), grateMat, grateSpots.length);
     const gm = new THREE.Matrix4();
     const gq = new THREE.Quaternion();
     const gp = new THREE.Vector3();
@@ -1207,7 +911,7 @@ function buildRoadside(scene, mats) {
 // Vzdálené kopce v kruhu kolem města, zakrývají okraj světa.
 function buildHorizon(scene, mat) {
   const rnd = seededRandom(909);
-  const hills = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), mat, 44);
+  const hills = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 24, 14), mat, 44);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const pos = new THREE.Vector3();
@@ -1238,62 +942,68 @@ function buildHorizon(scene, mat) {
   scene.add(hills);
 }
 
-// Oblaka: měkké plošky v pásu nad obzorem, natočené ke kameře v herní smyčce.
-const CLOUDS = [];
-function buildClouds(scene, mat) {
-  const rnd = seededRandom(4242);
-  for (let i = 0; i < 26; i++) {
-    const ang = rnd() * Math.PI * 2;
-    const rr = 160 + rnd() * 180;
-    const w = 90 + rnd() * 80;
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.42), mat);
-    plane.position.set(Math.cos(ang) * rr, 138 + rnd() * 32, Math.sin(ang) * rr);
-    plane.renderOrder = -1;
-    scene.add(plane);
-    CLOUDS.push(plane);
-  }
-}
-
-function faceClouds(camera) {
-  for (let i = 0; i < CLOUDS.length; i++) {
-    const c = CLOUDS[i];
-    c.lookAt(camera.position.x, c.position.y, camera.position.z);
-  }
-}
-
 // Materiály světa, aby počasí mohlo ztmavit mokrou vozovku.
 let WORLD_MATS = null;
+
+// Trávník: k podrobné dlaždici se přimíchá tatáž textura ve větším měřítku, aby z dálky nebylo vidět opakování.
+function terrainMaterial(map) {
+  const mat = new THREE.MeshLambertMaterial({ map: map, vertexColors: true });
+  if (LIGHT_WORLD) return mat;
+  mat.onBeforeCompile = function (sh) {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', [
+      'vec3 near = mapTexelToLinear(texture2D(map, vUv)).rgb;',
+      'vec3 wide = mapTexelToLinear(texture2D(map, vUv * vec2(0.071, 0.083) + 0.13)).rgb;',
+      'float patchy = dot(wide, vec3(0.3333)) / 0.0625;',
+      'diffuseColor.rgb *= mix(near, wide, 0.25) * clamp(0.40 + 0.60 * patchy, 0.5, 1.7);'
+    ].join('\n'));
+  };
+  return mat;
+}
+
+// Barvy materiálů jsou zapsané v sRGB, osvětlení ale počítá lineárně. Bez převodu je všechno vybledlé a přesvícené.
+function toLinearColors(scene) {
+  const done = new Set();
+  scene.traverse(function (o) {
+    if (!o.isMesh) return;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
+      if (done.has(m) || m.isMeshBasicMaterial || !m.color) return;
+      done.add(m);
+      m.color.convertSRGBToLinear();
+      if (m.emissive) m.emissive.convertSRGBToLinear();
+    });
+  });
+}
 
 // Hlavní sestavení světa. Volá se jednou z game.js.
 function buildWorld(scene) {
   const mats = {
-    terrain: new THREE.MeshLambertMaterial({ map: makeGrassTexture(), vertexColors: true }),
-    road: new THREE.MeshLambertMaterial({ map: makeAsphaltTexture(), side: THREE.DoubleSide }),
+    terrain: terrainMaterial(makeGrassTexture()),
+    road: new THREE.MeshStandardMaterial({ map: makeAsphaltTexture(), roughness: 1, metalness: 0, side: THREE.DoubleSide }),
     pavement: new THREE.MeshLambertMaterial({ map: makePavementTexture(), side: THREE.DoubleSide }),
-    roof: new THREE.MeshLambertMaterial({ color: 0x6f625a }),
+    curb: new THREE.MeshLambertMaterial({ color: 0xa8a49a }),
+    roof: new THREE.MeshLambertMaterial({ map: makeRoofTexture() }),
     bark: new THREE.MeshLambertMaterial({ map: makeBarkTexture() }),
     birch: new THREE.MeshLambertMaterial({ map: makeBirchTexture() }),
-    leaves: new THREE.MeshLambertMaterial({ map: makeLeafTexture(104) }),
-    conifer: new THREE.MeshLambertMaterial({ map: makeNeedleTexture() }),
-    shrub: new THREE.MeshLambertMaterial({ color: 0x4f6e35 }),
-    horizon: new THREE.MeshLambertMaterial({ color: 0x6f8a7a }),
-    cloud: new THREE.MeshBasicMaterial({ map: makeCloudTexture(), transparent: true, depthWrite: false, opacity: 0.95, side: THREE.DoubleSide }),
-    city: new THREE.MeshLambertMaterial({ map: makeCityTexture() }),
-    towerGlass: new THREE.MeshLambertMaterial({ map: makeTowerTexture() }),
-    towerRoof: new THREE.MeshLambertMaterial({ color: 0x7f9a6a }),
-    towerConcrete: new THREE.MeshLambertMaterial({ color: 0xc8c3b9 })
+    leaves: foliageMaterial(makeLeafTexture(), 0.42, '0.035 * (0.4 + position.y * 0.6)'),
+    conifer: foliageMaterial(makeNeedleTexture(), 0.40, '0.05 * position.y * length(position.xz)'),
+    blades: foliageMaterial(makeBladeTexture(), 0.45, '0.16 * position.y'),
+    horizon: new THREE.MeshLambertMaterial({ map: makeForestTexture() }),
+    city: facadeMaterial(makeCityTexture()),
+    towerGlass: facadeMaterial(makeTowerTexture()),
+    towerRoof: new THREE.MeshLambertMaterial({ color: 0x6f8a5a }),
+    towerConcrete: new THREE.MeshLambertMaterial({ color: 0xc4bcaa }),
+    wet: makeWetTexture()
   };
+  mats.city.vertexColors = true;
   WORLD_MATS = mats;
 
   buildTerrain(scene, mats.terrain);
-  scene.add(makeRibbon(-3.5, 3.5, 0.2, mats.road, 8));
+  scene.add(makeRibbon(-3.5, 3.5, 0.2, mats.road, 16));
   scene.add(makeRibbon(3.6, 5.6, 0.3, mats.pavement, 4));
   scene.add(makeRibbon(-5.6, -3.6, 0.3, mats.pavement, 4));
-  const curbMat = new THREE.MeshLambertMaterial({ color: 0xcfc8ba });
-  scene.add(makeRibbon(3.42, 3.68, 0.31, curbMat, 2));
-  scene.add(makeRibbon(-3.68, -3.42, 0.31, curbMat, 2));
+  scene.add(makeCurb(1, mats.curb), makeCurb(-1, mats.curb));
   buildLandmarks(scene, mats);
-  buildBlocks(scene, makeFacadeTexture(), mats.roof, makePanelTexture());
+  buildBlocks(scene, mats);
   buildAvenue(scene, mats);
   buildCovers(scene);
   buildTower(scene, mats, 140, 345);
@@ -1304,8 +1014,8 @@ function buildWorld(scene) {
   buildRoadside(scene, mats);
   buildGates(scene);
   buildHorizon(scene, mats.horizon);
-  buildClouds(scene, mats.cloud);
   const start = buildStartGantry(scene);
+  toLinearColors(scene);
   batchStatic(scene);
   return start;
 }
