@@ -1,43 +1,6 @@
 // Zlínské prvky: Centrální park s vodním biotopem (Jižní svahy), hobití domy (Jižní Chlum),
 // Baťovy cihlové továrny s komínem a Baťovy domky. Stavby jsou stylizované, ne přesné kopie.
 
-// Kvádr se stěnami z textury (modul bayW x floorH), opřený o terén, s kolizí.
-function addTexturedBox(scene, cx, cz, tx, tz, W, D, H, wallMat, roofMat, bayW, floorH) {
-  const px = -tz;
-  const pz = tx;
-  let lo = Infinity;
-  let hi = -Infinity;
-  [-W / 2, 0, W / 2].forEach(function (du) {
-    [-D / 2, D / 2].forEach(function (dd) {
-      const h = heightAt(cx + tx * du + px * dd, cz + tz * du + pz * dd);
-      lo = Math.min(lo, h);
-      hi = Math.max(hi, h);
-    });
-  });
-  const bottom = lo - 0.6;
-  const top = hi + H;
-  const total = top - bottom;
-  const geo = new THREE.BoxGeometry(W, total, D);
-  const uv = geo.attributes.uv;
-  for (let v = 0; v < uv.count; v++) {
-    const face = Math.floor(v / 4);
-    let su = 1;
-    let sv = 1;
-    if (face < 2) { su = Math.max(1, Math.round(D / bayW)); sv = total / floorH; }
-    else if (face >= 4) { su = Math.max(1, Math.round(W / bayW)); sv = total / floorH; }
-    else { uv.setXY(v, uv.getX(v) * W / 6, uv.getY(v) * D / 6); continue; }
-    uv.setXY(v, uv.getX(v) * su, uv.getY(v) * sv + (bottom - hi) / floorH);
-  }
-  const mesh = new THREE.Mesh(geo, [wallMat, wallMat, roofMat, roofMat, wallMat, wallMat]);
-  mesh.position.set(cx, (top + bottom) / 2, cz);
-  mesh.rotation.y = Math.atan2(-tz, tx);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  scene.add(mesh);
-  OBSTACLES.push({ type: 'box', cx: cx, cz: cz, ux: tx, uz: tz, hw: W / 2, hd: D / 2 });
-  return { mesh: mesh, top: top };
-}
-
 function buildPark(scene, mats) {
   const lvl = PARK.level;
   const stone = new THREE.MeshLambertMaterial({ map: makeStoneTexture() });
@@ -325,11 +288,15 @@ function buildBataDistrict(scene, mats) {
     const W = 6.15 * (k === 1 ? 6 : 5);
     const D = 6.15 * 2;
     const floors = k === 1 ? 5 : 4;
-    addTexturedBox(scene, f.x + f.px * 34, f.z + f.pz * 34, f.tx, f.tz, W, D, floors * 4.2, factoryWall, roofDark, 6.15, 4.2);
-    const face = 34 - D / 2 - 0.08;
-    const dx = f.x + f.px * face;
-    const dz = f.z + f.pz * face;
-    const doorY = Math.max(heightAt(dx, dz), heightAt(dx - f.px * 1.6, dz - f.pz * 1.6)) + 1.4;
+    const hall = buildHouse(scene, mats, { cx: f.x + f.px * 34, cz: f.z + f.pz * 34, tx: f.tx, tz: f.tz, W: W, D: D, floors: floors, floorH: 4.2, bayW: 6.15 },
+      factoryWall, roofDark, mats.soklDark);
+    // vrata zaberou celou osu, u sudého počtu os jsou o půl osy vedle středu
+    const shift = k === 1 ? 6.15 / 2 : 0;
+    const gate = hall.base + addPorch(hall, -1, shift, 5.3, 3.2, mats.soklDark);
+    const face = 34 - D / 2 - 0.14;
+    const dx = f.x + f.px * face + f.tx * shift;
+    const dz = f.z + f.pz * face + f.tz * shift;
+    const doorY = gate + 1.4;
     const yaw = Math.atan2(-f.px, -f.pz);
     const dockMat = new THREE.MeshLambertMaterial({ color: 0x2a241e });
     const dock = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.7, 0.14), dockMat);
@@ -413,7 +380,7 @@ function buildBataDistrict(scene, mats) {
     const cx = f.x - f.px * 26;
     const cz = f.z - f.pz * 26;
     if (inBoxes(cx, cz, 5) || roadDistAt(cx, cz) < 12) continue;
-    const house = addTexturedBox(scene, cx, cz, f.tx, f.tz, 8, 7.4, 6.4, houseWall, roofDark, 8, 6.4);
+    const house = buildHouse(scene, mats, { cx: cx, cz: cz, tx: f.tx, tz: f.tz, W: 8, D: 7.4, floors: 1, floorH: 6.4, bayW: 8 }, houseWall, roofDark, mats.soklDark);
     const chim = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.3, 0.55), new THREE.MeshLambertMaterial({ color: 0x8d4d3a }));
     chim.position.set(cx + f.tx * 1.6, house.top + 0.65, cz + f.tz * 1.6);
     scene.add(chim);

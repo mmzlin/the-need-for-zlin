@@ -75,3 +75,31 @@ test('dávkování nic nezahodí a ubere objekty', function () {
   assert.ok(b.meshes < a.meshes, a.meshes + ' -> ' + b.meshes);
   assert.strictEqual(W.OBSTACLES.length, plain.OBSTACLES.length);
 });
+
+test('okna žádného domu nezasahují do terénu', function () {
+  const w = loadWorld({ noBatch: true });
+  const P = new w.THREE.Vector3(), Q = new w.THREE.Vector3(), N = new w.THREE.Vector3();
+  let walls = 0;
+  const buried = [];
+  w.scene.updateMatrixWorld(true);
+  w.scene.traverse(function (o) {
+    if (!o.isMesh || !(Array.isArray(o.material) ? o.material : [o.material]).some(function (m) { return m.emissiveMap; })) return;
+    const pos = o.geometry.attributes.position, nrm = o.geometry.attributes.normal, idx = o.geometry.index;
+    for (let i = 0; i < idx.count; i += 3) {
+      // spodní hrana každého trojúhelníku stěny, vzorkovaná po půl metru
+      const v = [0, 1, 2].map(function (k) { return idx.getX(i + k); });
+      N.fromBufferAttribute(nrm, v[0]).transformDirection(o.matrixWorld);
+      if (Math.abs(N.y) > 0.5) continue;
+      const pts = v.map(function (k) { return P.fromBufferAttribute(pos, k).applyMatrix4(o.matrixWorld).clone(); }).sort(function (a, b) { return a.y - b.y; });
+      if (pts[1].y - pts[0].y > 0.01) continue;
+      walls++;
+      const steps = Math.ceil(pts[0].distanceTo(pts[1]) * 2);
+      for (let s = 0; s <= steps; s++) {
+        Q.lerpVectors(pts[0], pts[1], s / steps).addScaledVector(N, 0.1);
+        if (w.heightAt(Q.x, Q.z) > Q.y) { buried.push([Q.x, Q.z]); break; }
+      }
+    }
+  });
+  assert.ok(walls > 500, 'stěn s okny je jen ' + walls);
+  assert.strictEqual(buried.length, 0, buried.length + ' z ' + walls + ' stěn má okna v zemi');
+});

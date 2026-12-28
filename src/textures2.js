@@ -94,6 +94,34 @@ function makeRoofTexture() {
   }, 1, 1);
 }
 
+// Sokl domů: šedá omítka se skvrnami od vody a spárami po 1,5 m. Dlaždice je 3 × 3 m, nahoře je okapní hrana.
+function makeSoklTexture() {
+  return canvasTexture(512, 512, function (g, w, h) {
+    const rnd = seededRandom(1212);
+    g.fillStyle = '#b4afa5'; g.fillRect(0, 0, w, h);
+    stains(g, w, h, rnd, 34, 40, 150, '92,84,70', 0.22); stains(g, w, h, rnd, 14, 30, 90, '214,208,196', 0.22);
+    grain(g, w, h, rnd, 15000, 1.7, 0.12, 0.13);
+    for (let i = 0; i < 46; i++) {
+      const x = rnd() * w, len = 50 + rnd() * 170, s = g.createLinearGradient(0, 0, 0, len);
+      s.addColorStop(0, 'rgba(66,60,50,0.24)'); s.addColorStop(1, 'rgba(66,60,50,0)');
+      g.fillStyle = s; g.fillRect(x, 0, 4 + rnd() * 14, len);
+    }
+    g.fillStyle = 'rgba(50,46,40,0.34)'; g.fillRect(0, 0, 3, h); g.fillRect(w / 2, 0, 3, h);
+    g.fillStyle = 'rgba(255,255,255,0.30)'; g.fillRect(0, 0, w, 8);
+    g.fillStyle = 'rgba(30,28,24,0.45)'; g.fillRect(0, 8, w, 7);
+  }, 1, 1);
+}
+
+// Sklepní okénko s mříží.
+function makeCellarTexture() {
+  return canvasTexture(128, 64, function (g, w, h) {
+    g.fillStyle = '#8d897f'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#1b2126'; g.fillRect(8, 8, w - 16, h - 16);
+    g.fillStyle = 'rgba(150,170,184,0.22)'; g.fillRect(8, 8, w - 16, 14);
+    g.fillStyle = '#5d6266'; for (let x = 24; x < w - 12; x += 16) g.fillRect(x, 8, 3, h - 16);
+  }, 1, 1);
+}
+
 // Litinový poklop kanálu s protiskluzovým vzorem.
 function makeCoverTexture() {
   return canvasTexture(128, 128, function (g, w, h) {

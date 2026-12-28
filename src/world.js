@@ -425,43 +425,11 @@ function buildBlocks(scene, mats) {
     if (W <= 14 || !footprintClear(cx, cz, f.tx, f.tz, W, D, 9)) continue;
     if (inPark(cx, cz, 6) || inBoxes(cx, cz, W / 2 + 2)) continue;
 
-    let lo = Infinity;
-    let hi = -Infinity;
-    [-W / 2, 0, W / 2].forEach(function (du) {
-      [-D / 2, D / 2].forEach(function (dd) {
-        const hgt = heightAt(cx + f.tx * du + f.px * dd, cz + f.tz * du + f.pz * dd);
-        lo = Math.min(lo, hgt);
-        hi = Math.max(hi, hgt);
-      });
-    });
-    const H = floors * floorH;
-    const bottom = lo - 0.6;
-    const top = hi + H;
-    const total = top - bottom;
-
-    const geo = new THREE.BoxGeometry(W, total, D);
-    const uv = geo.attributes.uv;
-    const bay = upper ? 6 : 4;
-    for (let v = 0; v < uv.count; v++) {
-      const face = Math.floor(v / 4);
-      let su = 1;
-      let sv = 1;
-      if (face < 2) { su = Math.max(1, Math.round(D / bay)); sv = total / floorH; }
-      else if (face >= 4) { su = Math.max(1, Math.round(W / bay)); sv = total / floorH; }
-      else { uv.setXY(v, uv.getX(v) * W / 6, uv.getY(v) * D / 6); continue; }
-      uv.setXY(v, uv.getX(v) * su, uv.getY(v) * sv + (bottom - hi) / floorH);   // podlaží sedí od terénu nahoru
-    }
     const tints = upper ? panelTints : brickTints;
     const facade = tints[Math.floor(rnd() * tints.length)];
-    const mesh = new THREE.Mesh(geo, [facade, facade, roofMat, roofMat, facade, facade]);
-    mesh.position.set(cx, (top + bottom) / 2, cz);
-    mesh.rotation.y = Math.atan2(-f.tz, f.tx);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    addRoofAndBalconies(mesh, upper, side, W, D, total, floors, floorH, hi, top, bottom, facade.userData.rail);
-
-    OBSTACLES.push({ type: 'box', cx: cx, cz: cz, ux: f.tx, uz: f.tz, hw: W / 2, hd: D / 2 });
+    const h = buildHouse(scene, mats, { cx: cx, cz: cz, tx: f.tx, tz: f.tz, W: W, D: D, floors: floors, floorH: floorH, bayW: upper ? 6 : 4 },
+      facade, roofMat, upper ? mats.sokl : mats.soklDark);
+    furnishBlock(h, upper, side, upper ? mats.sokl : mats.soklDark, facade.userData.rail);
   }
   flushBalconies(scene);
 }
@@ -472,66 +440,51 @@ const roofConcrete = new THREE.MeshLambertMaterial({ color: 0xc9c3b6 });
 const roofMetal = new THREE.MeshLambertMaterial({ color: 0x5c6166 });
 const chimneyMat = new THREE.MeshLambertMaterial({ color: 0x8d4d3a });
 
-function addRoofAndBalconies(mesh, upper, side, W, D, total, floors, floorH, hi, top, bottom, railColor) {
+// side = na které straně silnice dům stojí; stěna k silnici je zadní (side 1), nebo čelní (side −1).
+function furnishBlock(h, upper, side, soklMat, railColor) {
+  const W = h.W, D = h.D, H = h.H, g = h.group;
+  const wall = h.faces[side > 0 ? 2 : 0], bays = wall.n;
+  const axis = function (u) { return side * (W / 2 - u * W / bays); };   // osa stěny k silnici zleva doprava
   if (upper) {
     const core = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.5, 3.6), roofConcrete);
-    core.position.set(-W * 0.16, total / 2 + 1.25, 0);
+    core.position.set(-W * 0.16, H + 1.25, 0);
     core.castShadow = true;
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.8, 5), roofMetal);
-    mast.position.set(W * 0.28, total / 2 + 1.4, D * 0.1);
+    mast.position.set(W * 0.28, H + 1.4, D * 0.1);
     mast.castShadow = true;
     const para = new THREE.Mesh(new THREE.BoxGeometry(W * 0.94, 0.42, 0.14), roofConcrete);
-    para.position.set(0, total / 2 + 0.21, -side * (D / 2 - 0.1));
-    mesh.add(core, mast, para);
-    mesh.updateMatrixWorld(true);
-    const baseY = hi - (top + bottom) / 2;
-    // balkóny přesně před lodžiemi z textury; na zadní stěně běží osy opačně
-    const bays = Math.max(1, Math.round(W / 6));
-    for (let b = 0; b < bays; b++) {
-      const lx = side * (W / 2 - (b + LOGGIA_U) * W / bays);
-      for (let fl = 1; fl < floors; fl++) stampBalcony(mesh, lx, baseY + fl * floorH, -side * D / 2, side, railColor);
-    }
+    para.position.set(0, H + 0.21, -side * (D / 2 - 0.1));
+    g.add(core, mast, para);
+    // balkóny přesně před lodžiemi z textury; ve spodních řadách jen tam, kde jsou dost vysoko nad zemí
+    wall.bays.forEach(function (c, b) {
+      for (let fl = c.row; fl < h.floors; fl++) {
+        if (h.base + fl * h.floorH - c.hi > 1.7) stampBalcony(g, axis(b + LOGGIA_U), fl * h.floorH, -side * D / 2, side, railColor);
+      }
+    });
   } else {
     const chim = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.5, 0.7), chimneyMat);
-    chim.position.set(W * 0.18, total / 2 + 0.75, -D * 0.12);
+    chim.position.set(W * 0.18, H + 0.75, -D * 0.12);
     chim.castShadow = true;
-    mesh.add(chim);
+    g.add(chim);
   }
-  const doorMat = new THREE.MeshLambertMaterial({ color: upper ? 0x3d4a52 : 0x5a3424 });
+  // vchod stojí na místě jednoho okna v prostřední ose
+  const lx = axis(Math.floor(bays / 2) + (upper ? 0.265 : 0.30)), out = -side;
+  const y = addPorch(h, out, lx, (upper ? 0.42 : 0.40) * W / bays, 2.5, soklMat), z = out * (D / 2 + 0.12);
+  const put = function (geo, mat, dx, dy, dz) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(lx + dx, y + dy, z + out * dz);
+    g.add(m);
+  };
+  put(new THREE.BoxGeometry(1.15, 2.15, 0.08), new THREE.MeshLambertMaterial({ color: upper ? 0x3d4a52 : 0x5a3424 }), 0, 1.08, 0.02);
+  put(new THREE.BoxGeometry(0.16, 0.12, 0.12), new THREE.MeshLambertMaterial({ color: 0xe6d3a0, emissive: 0x3a2e12 }), 0.70, 2.05, 0.04);
+  put(new THREE.BoxGeometry(1.6, 0.08, 0.76), roofConcrete, 0, 2.30, 0.36);
+  put(new THREE.BoxGeometry(1.45, 0.52, 0.56), roofConcrete, 0, -0.14, 0.26);
   const pipeMat = new THREE.MeshLambertMaterial({ color: 0x8d9094 });
-  const faceZ = -side * (D / 2 + 0.04);
-  mesh.updateMatrixWorld(true);
-  function standOnGround(obj, lx, lz, lift) {
-    const wp = new THREE.Vector3(lx, 0, lz);
-    mesh.localToWorld(wp);
-    const local = mesh.worldToLocal(new THREE.Vector3(wp.x, heightAt(wp.x, wp.z) + lift, wp.z));
-    obj.position.set(lx, local.y, lz);
-  }
-  const door = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.15, 0.08), doorMat);
-  standOnGround(door, 0, faceZ, 1.08);
-  mesh.add(door);
-  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.12), new THREE.MeshLambertMaterial({ color: 0xe6d3a0, emissive: 0x3a2e12 }));
-  standOnGround(lamp, 0.85, faceZ, 2.35);
-  mesh.add(lamp);
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.72), roofConcrete);
-  standOnGround(canopy, 0, faceZ - side * 0.28, 2.28);
-  mesh.add(canopy);
-  const step = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.12, 0.48), roofConcrete);
-  standOnGround(step, 0, faceZ - side * 0.22, 0.06);
-  mesh.add(step);
-  if (upper) {
-    const ac = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.42, 0.28), roofMetal);
-    standOnGround(ac, W * 0.22, faceZ, 1.55);
-    mesh.add(ac);
-  }
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(Math.min(W * 0.9, 16), 0.42, 0.1), roofConcrete);
-  standOnGround(plinth, 0, faceZ, 0.21);
-  mesh.add(plinth);
-  const pipeH = Math.min(total - 0.6, floors * floorH - 0.3);
   [-W / 2 + 0.14, W / 2 - 0.14].forEach(function (px) {
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, pipeH, 6), pipeMat);
-    standOnGround(pipe, px, faceZ, pipeH / 2);
-    mesh.add(pipe);
+    const y0 = h.at(px, out * (D / 2 + 0.04)) - h.base, len = H - 0.3 - y0;
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, len, 6), pipeMat);
+    pipe.position.set(px, y0 + len / 2, out * (D / 2 + 0.04));
+    g.add(pipe);
   });
 }
 
@@ -626,34 +579,20 @@ function buildTower(scene, mats, tx, tz) {
   const W = 22;
   const D = 20;
   const H = 77.5;
-  const base = heightAt(tx, tz);
-  const geo = new THREE.BoxGeometry(W, H, D);
-  const uv = geo.attributes.uv;
-  for (let v = 0; v < uv.count; v++) {
-    const face = Math.floor(v / 4);
-    let su = 1;
-    let sv = 1;
-    if (face < 2) { su = 3; sv = 16; }
-    else if (face >= 4) { su = 4; sv = 16; }
-    uv.setXY(v, uv.getX(v) * su, uv.getY(v) * sv);
-  }
-  const body = new THREE.Mesh(geo, [mats.towerGlass, mats.towerGlass, mats.towerRoof, mats.towerConcrete, mats.towerGlass, mats.towerGlass]);
-  body.position.set(tx, base - 1 + H / 2, tz);
-  body.castShadow = true;
-  scene.add(body);
+  const h = buildHouse(scene, mats, { cx: tx, cz: tz, tx: 1, tz: 0, W: W, D: D, floors: 16, floorH: H / 16, bayW: 6.15 }, mats.towerGlass, mats.towerRoof, mats.soklDark);
+  const base = h.base;
 
   [-5.5, 5.5].forEach(function (dx) {
-    const core = new THREE.Mesh(new THREE.BoxGeometry(5, H + 8, 5), mats.towerConcrete);
-    core.position.set(tx + dx, base - 1 + (H + 8) / 2, tz - D / 2 - 2.5);
+    const core = new THREE.Mesh(new THREE.BoxGeometry(5, h.top + 7 - h.lo + 1, 5), mats.towerConcrete);
+    core.position.set(tx + dx, h.lo - 1 + (h.top + 7 - h.lo + 1) / 2, tz - D / 2 - 2.5);
     core.castShadow = true;
     scene.add(core);
     OBSTACLES.push({ type: 'box', cx: tx + dx, cz: tz - D / 2 - 2.5, ux: 1, uz: 0, hw: 2.5, hd: 2.5 });
   });
 
-  OBSTACLES.push({ type: 'box', cx: tx, cz: tz, ux: 1, uz: 0, hw: W / 2, hd: D / 2 });
-
-  const doorZ = tz + D / 2 + 0.08;
-  const doorGround = heightAt(tx, doorZ);
+  // portál místo krajních oken obou prostředních os
+  const doorGround = base + addPorch(h, 1, 0, 4.2, 3.6, mats.towerConcrete);
+  const doorZ = tz + D / 2 + 0.16;
   const canopyMat = new THREE.MeshLambertMaterial({ color: 0x6f6a64 });
   const canopy = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.28, 2.4), canopyMat);
   canopy.position.set(tx, doorGround + 3.35, tz + D / 2 + 1.1);
@@ -677,7 +616,7 @@ function buildTower(scene, mats, tx, tz) {
     scene.add(flag);
   });
   const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 8, 6), mats.towerConcrete);
-  antenna.position.set(tx, base + H + 4, tz);
+  antenna.position.set(tx, h.top + 4, tz);
   scene.add(antenna);
 }
 
@@ -696,32 +635,26 @@ function buildCity(scene, mats) {
     const h = tall ? 26 + rnd() * 18 : 9 + rnd() * 12;
     const color = palette[Math.floor(rnd() * palette.length)];
     if (Math.hypot(x, z) > 392) continue;   // dál už stojí kopce na obzoru
-    cells.push({ x: x, z: z, w: w, d: d, h: h, y: heightAt(x, z), color: color });
+    const v = Math.max(2, Math.round(h / 3));
+    cells.push(settleHouse({ cx: x, cz: z, tx: 1, tz: 0, W: w, D: d, floors: v, floorH: h / v, bayW: 3, minBays: 2, shift: cells.length % 4,
+      tint: new THREE.Color(color).convertSRGBToLinear(), soklTint: new THREE.Color(color).convertSRGBToLinear().multiplyScalar(0.8), x: x, z: z, w: w, d: d, h: h }));
     OBSTACLES.push({ type: 'box', cx: x, cz: z, ux: 1, uz: 0, hw: w / 2, hd: d / 2 });
   }
   // stěny domů v jedné síti; okna mají všude stejnou velikost, počet os a podlaží se řídí rozměry domu
-  const vp = [], vn = [], vu = [], vc = [], vi = [];
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
-  cells.forEach(function (c, k) {
-    const x0 = c.x - c.w / 2, x1 = c.x + c.w / 2, z0 = c.z - c.d / 2, z1 = c.z + c.d / 2, y0 = c.y - 2.5, y1 = c.y - 0.5 + c.h;
-    const v1 = Math.max(2, Math.round(c.h / 3)), v0 = v1 - v1 * (y1 - y0) / (c.h - 0.5), shift = k % 4;
-    col.setHex(c.color).convertSRGBToLinear();
-    [[x0, z1, x1, z1, 0, 1, c.w], [x1, z1, x1, z0, 1, 0, c.d], [x1, z0, x0, z0, 0, -1, c.w], [x0, z0, x0, z1, -1, 0, c.d]].forEach(function (w) {
-      const o = vp.length / 3, u = Math.max(2, Math.round(w[6] / 3));
-      vp.push(w[0], y0, w[1], w[2], y0, w[3], w[2], y1, w[3], w[0], y1, w[1]);
-      vu.push(shift, v0 + shift, shift + u, v0 + shift, shift + u, v1 + shift, shift, v1 + shift);
-      for (let i = 0; i < 4; i++) { vn.push(w[4], 0, w[5]); vc.push(col.r, col.g, col.b); }
-      vi.push(o, o + 1, o + 2, o, o + 2, o + 3);
-    });
+  const walls = shellPart(), sokl = shellPart(), cellar = shellPart();
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
+  cells.forEach(function (c) { shellInto(c, walls, sokl, cellar, c.x, c.base, c.z); });
+  [[walls, mats.city], [sokl, mats.soklCity], [cellar, mats.cellar]].forEach(function (p) {
+    if (!p[0].idx.length) return;
+    const mesh = partMesh(p[0], p[1]);
+    mesh.castShadow = false;
+    scene.add(mesh);
   });
-  const mesh = new THREE.Mesh(meshFrom(vp, vn, vu, vc, vi), mats.city);
-  mesh.receiveShadow = true;
-  scene.add(mesh);
 
   const roofMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0x6a5c54 }), Math.max(1, cells.length));
   cells.forEach(function (c, i) {
     sc.set(c.w + 0.35, 0.28, c.d + 0.35);
-    pos.set(c.x, c.y - 0.5 + c.h + 0.12, c.z);
+    pos.set(c.x, c.top + 0.12, c.z);
     m.compose(pos, q, sc);
     roofMesh.setMatrixAt(i, m);
   });
@@ -733,7 +666,7 @@ function buildCity(scene, mats) {
   const unitMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0x8d8680 }), Math.max(1, cells.length));
   cells.forEach(function (c, i) {
     sc.set(1.6, 0.7, 1.2);
-    pos.set(c.x + c.w * 0.18, c.y - 0.5 + c.h + 0.55, c.z - c.d * 0.12);
+    pos.set(c.x + c.w * 0.18, c.top + 0.55, c.z - c.d * 0.12);
     m.compose(pos, q, sc);
     unitMesh.setMatrixAt(i, m);
   });
@@ -742,6 +675,7 @@ function buildCity(scene, mats) {
   unitMesh.instanceMatrix.needsUpdate = true;
   scene.add(unitMesh);
 
+  const shopGlass = new THREE.MeshPhongMaterial({ color: 0x2a3844, shininess: 60 });
   const awningCols = [0xb5492b, 0x2f5f8a, 0x3f6a32, 0xc4a15a];
   cells.forEach(function (c, i) {
     if (!nearRoad(c.x, c.z, 58) || c.h > 22) return;
@@ -759,14 +693,23 @@ function buildCity(scene, mats) {
     const faceX = useX ? sign * (c.w / 2) : 0;
     const faceZ = useX ? 0 : sign * (c.d / 2);
     const yaw = useX ? (sign > 0 ? Math.PI / 2 : -Math.PI / 2) : (sign > 0 ? 0 : Math.PI);
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(Math.min(4.2, (useX ? c.d : c.w) * 0.45), 0.08, 1.15), new THREE.MeshLambertMaterial({ color: awningCols[i % awningCols.length] }));
-    awning.position.set(c.x + faceX + (useX ? sign * 0.55 : 0), c.y + 2.55, c.z + faceZ + (useX ? 0 : sign * 0.55));
-    awning.rotation.y = yaw;
-    scene.add(awning);
-    const shop = new THREE.Mesh(new THREE.BoxGeometry(Math.min(3.4, (useX ? c.d : c.w) * 0.38), 2.1, 0.08), new THREE.MeshPhongMaterial({ color: 0x2a3844, shininess: 60 }));
-    shop.position.set(c.x + faceX + (useX ? sign * 0.05 : 0), c.y + 1.15, c.z + faceZ + (useX ? 0 : sign * 0.05));
-    shop.rotation.y = yaw;
-    scene.add(shop);
+    // výloha přes celé osy: hladký portál zakryje okna, která by jinak koukala za sklem
+    const face = c.faces[useX ? (sign > 0 ? 1 : 3) : (sign > 0 ? 0 : 2)], len = useX ? c.d : c.w, wide = (face.n % 2 ? 1 : 2) * len / face.n;
+    let gy = -Infinity, low = Infinity;
+    for (let s = -0.5; s <= 0.5; s += 0.25) for (let o = 0; o <= 0.8; o += 0.4) {
+      const y = heightAt(c.x + faceX + (useX ? sign * o : s * wide), c.z + faceZ + (useX ? s * wide : sign * o));
+      gy = Math.max(gy, y); low = Math.min(low, y);
+    }
+    const put = function (w, h, d, mat, y, out) {
+      const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      o.position.set(c.x + faceX + (useX ? sign * out : 0), y, c.z + faceZ + (useX ? 0 : sign * out));
+      o.rotation.y = yaw;
+      scene.add(o);
+    };
+    const line = c.base + Math.ceil((gy + 2.75 - c.base) / c.floorH) * c.floorH;
+    put(wide, line - low + 0.5, 0.14, mats.soklDark, (line + low - 0.5) / 2, 0.05);
+    put(wide - 0.5, 2.15, 0.08, shopGlass, gy + 1.2, 0.12);
+    put(wide - 0.2, 0.08, 1.15, new THREE.MeshLambertMaterial({ color: awningCols[i % awningCols.length] }), gy + 2.52, 0.62);
   });
 }
 
@@ -976,12 +919,17 @@ function toLinearColors(scene) {
 
 // Hlavní sestavení světa. Volá se jednou z game.js.
 function buildWorld(scene) {
+  const soklTex = makeSoklTexture();
   const mats = {
     terrain: terrainMaterial(makeGrassTexture()),
     road: new THREE.MeshStandardMaterial({ map: makeAsphaltTexture(), roughness: 1, metalness: 0, side: THREE.DoubleSide }),
     pavement: new THREE.MeshLambertMaterial({ map: makePavementTexture(), side: THREE.DoubleSide }),
     curb: new THREE.MeshLambertMaterial({ color: 0xa8a49a }),
     roof: new THREE.MeshLambertMaterial({ map: makeRoofTexture() }),
+    sokl: new THREE.MeshLambertMaterial({ map: soklTex, color: 0xd8d4ca }),
+    soklDark: new THREE.MeshLambertMaterial({ map: soklTex, color: 0xaaa297 }),
+    soklCity: new THREE.MeshLambertMaterial({ map: soklTex, vertexColors: true }),
+    cellar: new THREE.MeshLambertMaterial({ map: makeCellarTexture() }),
     bark: new THREE.MeshLambertMaterial({ map: makeBarkTexture() }),
     birch: new THREE.MeshLambertMaterial({ map: makeBirchTexture() }),
     leaves: foliageMaterial(makeLeafTexture(), 0.42, '0.035 * (0.4 + position.y * 0.6)'),
