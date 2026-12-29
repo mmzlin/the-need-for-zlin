@@ -112,7 +112,7 @@ const Kit = (function () {
   // zmenší mnohoúhelník o d směrem dovnitř
   function inset(pts, d) {
     const n = pts.length, s = area(pts) > 0 ? 1 : -1;
-    return pts.map(function (c, i) {
+    const moved = pts.map(function (c, i) {
       const p = pts[(i + n - 1) % n], q = pts[(i + 1) % n];
       let ax = c[0] - p[0], ay = c[1] - p[1], bx = q[0] - c[0], by = q[1] - c[1];
       const la = Math.hypot(ax, ay) || 1, lb = Math.hypot(bx, by) || 1;
@@ -123,6 +123,16 @@ const Kit = (function () {
       const c2 = Math.max(0.5, nx * -ay * s + ny * ax * s);
       return [c[0] + nx * d / c2, c[1] + ny * d / c2];
     });
+    if (d <= 0) return moved;
+    // v ostrém rohu by se obrys překřížil a trčely by z něj ostny: takové body se vynechají
+    const clean = moved.filter(function (m) {
+      return pts.every(function (a, i) {
+        const b = pts[(i + 1) % n], ex = b[0] - a[0], ey = b[1] - a[1];
+        const t = Math.max(0, Math.min(1, ((m[0] - a[0]) * ex + (m[1] - a[1]) * ey) / (ex * ex + ey * ey || 1)));
+        return Math.hypot(a[0] + ex * t - m[0], a[1] + ey * t - m[1]) > d * 0.97;
+      });
+    });
+    return clean.length > 2 ? clean : moved;
   }
 
   function inside(pts, x, y) {
@@ -268,6 +278,50 @@ const Kit = (function () {
     return g;
   }
 
+  // profilovaná vzpěra: průřez jako křídlo (oblé čelo dopředu, ostrá hrana dozadu) tažený po oblouku pts.
+  // chord(t) = délka průřezu po směru jízdy, thick(t) = tloušťka
+  function strut(pts, chord, thick, n, m) {
+    const c = new THREE.CatmullRomCurve3(pts.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); }));
+    const P = new THREE.Vector3(), T = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
+    return weldSoft(grid(n, m, function (i, j) {
+      const t = i / (n - 1), a = j / (m - 1) * Math.PI * 2, x = Math.cos(a);
+      c.getPoint(t, P); c.getTangent(t, T);
+      C.set(0, 0, 1).addScaledVector(T, -T.z).normalize(); N.crossVectors(T, C);
+      const f = x * chord(t) / 2, h = Math.sin(a) * (0.62 + 0.38 * x) * thick(t) / 2;
+      return [P.x + C.x * f + N.x * h, P.y + C.y * f + N.y * h, P.z + C.z * f + N.z * h];
+    }, true));
+  }
+
+  // Levé vnější zrcátko: kapkovitý kryt, rámeček, sklo, blikač a raménko z ramene dveří. Pravé vznikne zrcadlením.
+  // Kryt se měří ve vlastních osách (x ven, y nahoru, z dopředu) a pak se natočí k řidiči.
+  function wingMirror() {
+    const HW = 0.100, HH = 0.060, LEN = 0.125, BACK = -0.036;
+    const place = function (g) { return at(g, 0.93, 1.005, 0.50, 0, 0.12, 0.05); };
+    const edge = function (a, k) {   // obrys: zaoblený obdélník, ven od auta nižší
+      const c = Math.cos(a), s = Math.sin(a), q = function (v) { return Math.sign(v) * Math.pow(Math.abs(v), 0.55); }, x = q(c) * HW;
+      return [x * k, q(s) * HH * (1 - 0.16 * x / HW) * k];
+    };
+    const skin = function (t, a, lift) {   // t 0 = hrana u skla, 1 = špička vpředu
+      const k = Math.pow(Math.max(0, 1 - Math.pow(t, 2.3)), 0.5) + (lift || 0), p = edge(a, k);
+      return [p[0] - 0.014 * t, p[1] - 0.004 * t, BACK + LEN * t + (lift || 0) * 0.05];
+    };
+    const ring = function (rows, flip) { return grid(rows.length, 49, function (i, j) { const p = edge(j / 48 * Math.PI * 2, rows[i][0]); return [p[0], p[1], rows[i][1]]; }, flip); };
+    const shell = weldSoft(grid(18, 49, function (i, j) { return skin(1 - Math.pow(1 - i / 17, 1.5), j / 48 * Math.PI * 2); }, false));
+    const bezel = ring([[1.0, BACK], [0.965, BACK - 0.004], [0.925, BACK - 0.002], [0.915, BACK + 0.006]], false);
+    // sklo jako vějíř; u0–u1 je výřez obrazu, který zrcátko ukazuje; side −1 = pravé
+    const glass = function (u0, u1, side) {
+      const g = grid(5, 49, function (i, j) { const p = edge(j / 48 * Math.PI * 2, 0.925 * i / 4); return [p[0], p[1], BACK + 0.003]; }, true), P = g.attributes.position, U = g.attributes.uv;
+      for (let i = 0; i < P.count; i++) U.setXY(i, u0 + (u1 - u0) * (0.5 + side * P.getX(i) / (2 * HW)), 0.5 + P.getY(i) / (2 * HH));
+      return side > 0 ? place(g) : mirrorX(place(g));
+    };
+    const line = [];
+    for (let i = 0; i <= 14; i++) { const p = skin(0.16 + 0.62 * i / 14, 0.12, 0.012); line.push(p); }
+    const flare = function (t, a, b, c) { return b + (a - b) * Math.pow(1 - t, 3) + (c - b) * Math.pow(t, 3); };   // k oběma koncům se rozšiřuje
+    const arm = strut([[0.772, 0.858, 0.520], [0.808, 0.880, 0.520], [0.848, 0.913, 0.526], [0.880, 0.958, 0.532]],
+      function (t) { return flare(t, 0.205, 0.084, 0.092); }, function (t) { return flare(t, 0.085, 0.026, 0.050); }, 22, 25);
+    return { shell: place(shell), bezel: place(bezel), glass: glass, amber: place(tube(line, 0.0042, 24, 8)), arm: arm };
+  }
+
   // sběrač dílů: add(materiál, geometrie…), both() přidá i zrcadlový díl; build() vrátí jednu síť na materiál
   function Parts() {
     const m = new Map();
@@ -347,7 +401,7 @@ const Kit = (function () {
 
   return {
     lin: lin, curve: curve, smooth: smooth, grid: grid, mirrorX: mirrorX, merge: merge, weld: weld, weldSoft: weldSoft, round: round, inset: inset, inside: inside,
-    lifted: lifted, patch: patch, ribbon: ribbon, rbox: rbox, extrudeX: extrudeX, tube: tube, at: at, Parts: Parts,
+    lifted: lifted, patch: patch, ribbon: ribbon, rbox: rbox, extrudeX: extrudeX, tube: tube, strut: strut, wingMirror: wingMirror, at: at, Parts: Parts,
     canvasTex: canvasTex, carbonTex: carbonTex, envMap: envMap
   };
 })();

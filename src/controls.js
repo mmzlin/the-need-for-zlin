@@ -42,8 +42,9 @@ const Controls = (function () {
         e.preventDefault();
         const rects = own.map(function (b) {
           const r = b.node.getBoundingClientRect();
-          return { key: b.key, left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-        });
+          return { key: b.key, left: r.left, top: r.top, right: r.right, bottom: r.bottom, wide: r.width };
+        }).filter(function (r) { return r.wide > 0; });   // schovaná tlačítka se nepočítají
+        if (!rects.length) return;
         fingers.set(e.pointerId, { key: nearest(rects, e.clientX, e.clientY), rects: rects });
         try { pad.setPointerCapture(e.pointerId); } catch { /* prst už je pryč */ }
         sync();

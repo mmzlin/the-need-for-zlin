@@ -257,16 +257,11 @@ function makeCar(envMap) {
     return [Math.cos(a) * w * (1 - 0.7 * Math.sin(a)), finP[1] - 0.012 + Math.sin(a) * h + 0.004, finP[2] + 0.09 - t * 0.2];
   }, true)));
   // zrcátka
-  const mir = new THREE.SphereGeometry(1, 20, 14), mp = mir.attributes.position;
-  for (let i = 0; i < mp.count; i++) {
-    const x = mp.getX(i), y = mp.getY(i), z = mp.getZ(i), q = function (v, e) { return Math.sign(v) * Math.pow(Math.abs(v), e); };
-    mp.setXYZ(i, q(x, 0.7) * 0.098, q(y, 0.7) * 0.058 * (1 + 0.12 * x), Math.max(-0.035, q(z, 0.85) * 0.085));
-  }
-  mir.computeVertexNormals();
-  P.both(paint, Kit.at(mir, 0.93, 1.005, 0.50, 0, 0.12, 0.05));
-  P.both(M.gloss, Kit.at(Kit.rbox(0.13, 0.022, 0.05, 0.01), 0.815, 0.955, 0.50, 0, 0, 0.42));
-  P.both(M.mirror, Kit.at(new THREE.PlaneGeometry(0.155, 0.082), 0.928, 1.006, 0.462, 0, Math.PI + 0.12, 0));
-  P.both(M.amber, Kit.at(Kit.rbox(0.075, 0.009, 0.01, 0.004), 0.955, 0.995, 0.583, 0, 0.28, 0.05));
+  const wm = Kit.wingMirror();
+  P.both(paint, wm.shell, wm.arm);
+  P.both(M.gap, wm.bezel);
+  P.add(M.mirror, wm.glass(0, 1, 1), wm.glass(0, 1, -1));
+  P.both(M.amber, wm.amber);
 
   // ---- záď ----
   const L = B.LEN, tl = Kit.round([[sR(0.30), 0.795], [sR(0.30), 0.86], [sR(0.60), 0.878], [sR(0.80), 0.885], [sR(0.80) - 0.16, 0.868], [sR(0.80) - 0.10, 0.80], [sR(0.80), 0.765], [sR(0.55), 0.772]], 0.018);

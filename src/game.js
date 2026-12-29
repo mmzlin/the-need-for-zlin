@@ -267,14 +267,22 @@
   const pads = Controls.create(touch);
   el.touch.querySelectorAll('.pad').forEach(pads.bind);
 
-  // Dotyková zařízení: tlačítka nebo řízení náklonem (iOS i Android)
-  const tilt = { on: false, zero: null, raw: 0, axis: 0, seen: false };
-  const DEAD = 0.04, FULL = 0.45;   // mrtvá zóna ≈ 2,3°, plný rejd ≈ 27°
+  // Dotyková zařízení: řízení náklonem, nebo tlačítky. Plyn a brzdy jsou na tlačítkách vždycky.
+  const tilt = Tilt.create();
+  let tilting = false;       // náklon právě řídí
+  let sensor = 'unknown';    // unknown | ask (prohlížeč se zeptá na svolení) | yes = data už chodí | no
+  let sensorAt = 0;          // kdy naposledy přišla data
+  const STEER_KEY = 'zlin-js-steer', SENS_KEY = 'zlin-js-tilt';
+  function recall(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } }
+  function remember(key, value) { try { localStorage.setItem(key, value); } catch { /* bez úložiště */ } }
+  let wanted = recall(STEER_KEY);   // '' = hráč si ještě nevybral
+  tilt.level(recall(SENS_KEY));
   let hasTouch = false;
   function enableTouchUI() {
     if (hasTouch) return;
     hasTouch = true;
     document.body.classList.add('has-touch');
+    probeSensor();
   }
   if (window.matchMedia && matchMedia('(pointer: coarse)').matches) enableTouchUI();
   window.addEventListener('touchstart', enableTouchUI, { passive: true, once: true });
@@ -285,63 +293,96 @@
     const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (window.orientation || 0);
     return ((a % 360) + 360) % 360;
   }
-  // Složka směru „nahoru“ (z gravitace) do osy vpravo na obrazovce: nezávisí na znaménkách beta/gamma
   function onOrient(e) {
     if (e.beta === null || e.gamma === null || e.beta === undefined) return;
-    tilt.seen = true;
-    const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
-    const ux = -Math.cos(b) * Math.sin(g), uy = Math.sin(b);
-    const a = screenAngle();
-    const r = a === 90 ? -uy : a === 180 ? -ux : a === 270 ? uy : ux;
-    tilt.raw = Math.asin(Math.max(-1, Math.min(1, r)));
-    if (tilt.zero === null) tilt.zero = tilt.raw;
-    const d = tilt.raw - tilt.zero, m = Math.min(1, Math.max(0, (Math.abs(d) - DEAD) / (FULL - DEAD)));
-    tilt.axis = Math.sign(d) * Math.pow(m, 1.3);   // kladná = doleva
+    sensorAt = performance.now();
+    if (sensor !== 'yes') { sensor = 'yes'; showControlMode(); }
+    if (tilting) tilt.feed(Tilt.up(e.beta, e.gamma, screenAngle()), sensorAt, !racing || resumeT > 0);
+  }
+  // Má zařízení čidlo? iPhone a iPad to prozradí až po svolení, Android obvykle začne posílat data hned.
+  function probeSensor() {
+    const DOE = window.DeviceOrientationEvent;
+    if (!DOE) sensor = 'no';
+    else {
+      window.addEventListener('deviceorientation', onOrient);
+      if (typeof DOE.requestPermission === 'function') sensor = 'ask';
+      else setTimeout(function () { if (sensor === 'unknown') { sensor = 'no'; showControlMode(); } }, 2500);
+    }
+    showControlMode();
+  }
+  // Náklon je na telefonech a tabletech s čidlem výchozí. Notebook s dotykovým displejem začíná na tlačítkách.
+  function plansTilt() {
+    return hasTouch && (sensor === 'yes' || sensor === 'ask') && (wanted ? wanted === 'tilt' : COARSE);
   }
   function showControlMode() {
-    show('steer', tilt.on ? 'Náklon' : 'Tlačítka');
-    if (window.ZLIN_SHELL) window.ZLIN_SHELL.holdOrientation(tilt.on);
-    $('steerBtns').hidden = tilt.on;
-    $('tilt').hidden = !tilt.on;
+    const on = started ? tilting : tilting || plansTilt();
+    show('steer', on ? 'Náklon' : 'Tlačítka');
+    show('sens', tilt.level().name);
+    document.querySelectorAll('[data-steer]').forEach(function (b) { b.setAttribute('aria-pressed', String((b.getAttribute('data-steer') === 'tilt') === on)); });
+    document.querySelectorAll('[data-need=sensor]').forEach(function (b) { b.hidden = sensor === 'no'; });
+    document.querySelectorAll('[data-need=tilt]').forEach(function (b) { b.hidden = !on; });
+    if (window.ZLIN_SHELL) window.ZLIN_SHELL.holdOrientation(tilting);
+    document.body.classList.toggle('tilting', tilting);
+    $('steerBtns').hidden = tilting;
+    $('tilt').hidden = $('tiltBrakes').hidden = !tilting;
   }
+  // Vrací '' když je náklon zapnutý, jinak důvod, proč zůstávají tlačítka.
   async function setTilt(on) {
+    pads.release();
     if (!on) {
-      window.removeEventListener('deviceorientation', onOrient);
-      tilt.on = false; tilt.axis = 0;
+      tilting = false;
       showControlMode();
-      return;
+      return '';
     }
     try {
       const DOE = window.DeviceOrientationEvent;
-      if (!DOE) throw new Error('nepodporováno');
-      if (typeof DOE.requestPermission === 'function') {
-        const res = await DOE.requestPermission();   // iOS: musí běžet z klepnutí
-        if (res !== 'granted') throw new Error('zamítnuto');
+      if (!DOE) throw new Error('Zařízení nemá gyroskop, zůstávají tlačítka');
+      if (sensor !== 'yes' && typeof DOE.requestPermission === 'function' && await DOE.requestPermission() !== 'granted') {   // musí běžet z klepnutí
+        throw new Error('zamítnuto');
       }
-    } catch {
-      showToast('Náklon není povolen nebo dostupný, zůstávají tlačítka', 2800);
+    } catch (err) {
+      showControlMode();
+      return /gyroskop/.test(err.message) ? err.message : 'Pohyb zařízení není povolený, zůstávají tlačítka. ' + (/Android/.test(navigator.userAgent)
+        ? 'Povolíte ho v prohlížeči v nastavení stránky, Pohybová čidla.' : 'Safari se zeptá znovu, až ho zavřete a otevřete.');
+    }
+    tilt.reset();
+    window.addEventListener('deviceorientation', onOrient);
+    tilting = true;
+    showControlMode();
+    const asked = performance.now();
+    setTimeout(function () {
+      if (tilting && sensorAt < asked) {
+        sensor = 'no';
+        setTilt(false);
+        showToast('Zařízení neposílá data z gyroskopu, zůstávají tlačítka', 3200);
+      }
+    }, 2000);
+    return '';
+  }
+  const TILT_HELP = 'Natáčejte zařízení jako volant · volant dole srovná střed';
+  async function chooseSteer(on) {
+    Sound.ensure();
+    wanted = on ? 'tilt' : 'buttons';
+    remember(STEER_KEY, wanted);
+    if (!started) {   // na úvodní obrazovce jde jen o volbu, zapne se s jízdou
+      showControlMode();
       return;
     }
-    tilt.zero = null; tilt.seen = false; tilt.axis = 0;
-    window.addEventListener('deviceorientation', onOrient);
-    tilt.on = true;
-    showControlMode();
-    showToast('Držte zařízení jako volant · klepnutím na ukazatel vynulujete', 3200);
-    setTimeout(function () {
-      if (tilt.on && !tilt.seen) { setTilt(false); showToast('Zařízení neposílá data náklonu, zůstávají tlačítka', 3000); }
-    }, 1500);
+    const why = await setTilt(on);
+    if (on) showToast(why || TILT_HELP, 3400);
   }
-  $('tilt').addEventListener('click', function () { tilt.zero = tilt.raw; tilt.axis = 0; });
+  $('tilt').addEventListener('click', function () { tilt.center(); haptic('LIGHT'); showToast('Střed srovnán', 900); });
   // Otočení displeje uprostřed jízdy: prsty ztratí tlačítka, proto se hra zastaví a počká.
   let wide = window.innerWidth > window.innerHeight;
   function onTurn() {
     const now = window.innerWidth > window.innerHeight;
     if (now === wide || typing({ target: document.activeElement })) return;   // klávesnice taky mění výšku
     wide = now;
-    tilt.zero = null;
+    tilt.reset();
     if (hasTouch) pause();
+    if (tilting && paused) showToast('Displej se otočil. Na plný rejd stačí menší natočení.', 3600);
   }
-  const tiltDot = $('tiltDot');
+  const tiltWheel = $('tiltWheel');
 
   // Displej zůstane svítit (kde to systém dovolí)
   function keepAwake() {
@@ -350,8 +391,8 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden && started) keepAwake(); });
 
   function readInput() {
-    inp.axis = tilt.on ? tilt.axis : 0;
-    if (tilt.on) tiltDot.style.left = (50 - tilt.axis * 38) + '%';
+    inp.axis = tilting ? tilt.axis() : 0;
+    if (tilting) tiltWheel.style.transform = 'rotate(' + (-inp.axis * 110).toFixed(1) + 'deg)';
     inp.left = !!(keys.ArrowLeft || keys.KeyA || touch.left);
     inp.right = !!(keys.ArrowRight || keys.KeyD || touch.right);
     inp.gas = !!(keys.ArrowUp || keys.KeyW || touch.gas);
@@ -494,7 +535,7 @@
     paused = boardFroze = false;
     el.pause.hidden = true;
     if (racing) resumeT = RESUME_S;
-    tilt.zero = null;
+    tilt.reset();
     syncMode();
   }
   function togglePause() { if (el.pause.hidden) pause(); else resume(); }
@@ -532,13 +573,17 @@
   const ACTIONS = {
     cam: function () { cycleCam(); redraw = 2; },
     sound: toggleSound,
-    steer: function () { Sound.ensure(); setTilt(!tilt.on); },
+    steer: function () { chooseSteer(!(started ? tilting : plansTilt())); },
+    sens: function () { remember(SENS_KEY, tilt.nextLevel().key); showControlMode(); },
     board: function () { setBoard(true); },
     pause: pause,
     resume: resume,
     restart: restart,
     full: function () { window.ZLIN_SHELL.setFullscreen(!window.ZLIN_SHELL.isFullscreen()); }
   };
+  document.querySelectorAll('[data-steer]').forEach(function (b) {
+    b.addEventListener('click', function () { b.blur(); chooseSteer(b.getAttribute('data-steer') === 'tilt'); });
+  });
   document.querySelectorAll('[data-act]').forEach(function (btn) {
     btn.addEventListener('click', function () { btn.blur(); ACTIONS[btn.getAttribute('data-act')](); });
   });
@@ -605,7 +650,7 @@
     el.pause.hidden = true;
     paused = boardFroze = false;
     resumeT = 0;
-    tilt.zero = null;
+    tilt.reset();
     syncMode();
     setLegal(false);
     el.cp.textContent = '0 / ' + CP_N;
@@ -613,11 +658,22 @@
     showToast('Připravte se', 1200);
   }
   el.go.addEventListener('pointerdown', function () { Sound.ensure(); });
-  el.go.addEventListener('click', function () {
+  let starting = false;
+  el.go.addEventListener('click', async function () {
+    if (starting) return;
     Sound.ensure();
-    el.go.blur(); beep(440, 0.05, 0.02); keepAwake(); restart();
+    el.go.blur(); beep(440, 0.05, 0.02); keepAwake();
+    if (plansTilt()) {   // iPhone se tu zeptá na svolení; odpočet počká na odpověď
+      starting = true;
+      const ask = setTilt(true);
+      const why = sensor === 'ask' ? await ask : '';
+      starting = false;
+      setTimeout(function () { showToast(why || TILT_HELP, 3400); }, 1300);
+    }
+    restart();
+    showControlMode();
     if (hasTouch && window.ZLIN_SHELL && window.ZLIN_SHELL.wantsFullscreen()) {
-      window.ZLIN_SHELL.setFullscreen(true).then(function () { if (tilt.on) window.ZLIN_SHELL.holdOrientation(true); });
+      window.ZLIN_SHELL.setFullscreen(true).then(function () { if (tilting) window.ZLIN_SHELL.holdOrientation(true); });
     }
     setTimeout(function () {
       showSoundState();

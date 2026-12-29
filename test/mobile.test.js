@@ -4,8 +4,9 @@ const vm = require('vm');
 const { read } = require('./helpers');
 
 const ctx = vm.createContext({ Math: Math });
-vm.runInContext(read('src/controls.js') + read('src/quality.js'), ctx);
+vm.runInContext(read('src/controls.js') + read('src/tilt.js') + read('src/quality.js'), ctx);
 const Controls = vm.runInContext('Controls', ctx);
+const Tilt = vm.runInContext('Tilt', ctx);
 const Quality = vm.runInContext('Quality', ctx);
 
 test('prst patří nejbližšímu tlačítku a na hraně nepřeskakuje', function () {
@@ -78,4 +79,49 @@ test('karoserie se neroztřese ani při 30 nebo 20 snímcích za sekundu', funct
   for (let i = 0; i < 30; i++) P.settle(a, 0, 1 / 30);
   for (let i = 0; i < 60; i++) P.settle(b, 0, 1 / 60);
   assert.ok(Math.abs(a.y - b.y) < 0.002, 'pohyb závisí na počtu snímků');
+});
+
+// Zařízení držené v ruce: lean = zaklonění od svislice, wheel = natočení jako volant (kladné doleva), roll = náklon do strany.
+// Vrací beta a gamma přesně tak, jak je hlásí prohlížeč, pro obraz otočený o angle.
+function hold(lean, wheel, roll, angle) {
+  const R = Math.PI / 180, l = lean * R, w = wheel * R, o = roll * R;
+  let v = [Math.sin(w) * Math.cos(l), Math.cos(w) * Math.cos(l), Math.sin(l)];
+  v = [v[0] * Math.cos(o) + v[2] * Math.sin(o), v[1], v[2] * Math.cos(o) - v[0] * Math.sin(o)];
+  const d = angle === 90 ? [v[1], -v[0], v[2]] : angle === 180 ? [-v[0], -v[1], v[2]] : angle === 270 ? [-v[1], v[0], v[2]] : v;
+  let beta = Math.asin(d[1]), gamma = Math.atan2(-d[0], d[2]);
+  if (Math.abs(gamma) > Math.PI / 2) { gamma -= Math.sign(gamma) * Math.PI; beta = Math.sign(beta || 1) * Math.PI - beta; }   // gamma je v prohlížeči jen ±90°
+  return Tilt.up(beta / R, gamma / R, angle);
+}
+
+test('náklon zatáčí stejně na výšku, na šířku i při různém zaklonění', function () {
+  [0, 90, 180, 270].forEach(function (angle) {
+    [0, 25, 45, 60].forEach(function (lean) {
+      const zero = hold(lean, 0, 0, angle);
+      [-30, -10, 10, 30].forEach(function (deg) {
+        const a = Tilt.angleFrom(zero, hold(lean, deg, 0, angle)) * 180 / Math.PI;
+        assert.ok(Math.abs(a - deg) < 1.5, 'obraz ' + angle + ', zaklonění ' + lean + ', natočení ' + deg + ': ' + a.toFixed(1));
+      });
+    });
+    // skoro naplocho rozhoduje náklon do strany
+    const a = Tilt.angleFrom(hold(88, 0, 0, angle), hold(88, 0, 20, angle)) * 180 / Math.PI;
+    assert.ok(Math.abs(a - 20) < 3, 'naplocho: ' + a.toFixed(1));
+  });
+});
+
+test('náklon: střed podle držení, klid uprostřed, plný rejd a plynulý průběh', function () {
+  const t = Tilt.create();
+  let now = 0;
+  const feed = function (wheel, seconds, follow) { for (let i = 0; i < seconds * 60; i++) { now += 1000 / 60; t.feed(hold(40, wheel, 0, 90), now, follow); } return t.axis(); };
+  assert.strictEqual(feed(12, 0.1, true), 0);           // hráč drží telefon trochu křivě
+  feed(4, 2, true);                                      // a během odpočtu ho srovná
+  assert.strictEqual(feed(4.8, 0.5, false), 0, 'chvění ruky zatáčí');
+  assert.strictEqual(feed(4 + 30, 0.6, false), 1);
+  assert.strictEqual(feed(4 - 30, 0.6, false), -1);
+  let last = -1;
+  for (let deg = -28; deg <= 28; deg += 1) { const a = feed(4 + deg, 0.5, false); assert.ok(a >= last - 1e-6 && a - last < 0.12, 'skok u ' + deg); last = a; }
+  // z klidu do poloviny rejdu má reagovat do desetiny sekundy
+  feed(4, 1, false);
+  assert.ok(feed(4 + 20, 0.1, false) > 0.45, 'náklon se zpožďuje');
+  t.center();
+  assert.strictEqual(t.axis(), 0);
 });

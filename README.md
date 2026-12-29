@@ -112,7 +112,7 @@ Denní dobu a počasí losuje každá jízda. Na zkoušku je zamkne adresa: `?po
 
 `npm start` čte `site/config.js`, takže i místní hra zapisuje do ostré tabulky. Na zkoušení dejte v `public/config.js` `api: "/api"`, další build to vrátí.
 
-Ovládání: šipky nebo WASD, mezerník ruční brzda, C pohled, T tabulka, M zvuk, R nová jízda. P pauza. Na telefonu a tabletu tlačítka nebo náklon, na výšku i na šířku.
+Ovládání: šipky nebo WASD, mezerník ruční brzda, C pohled, T tabulka, M zvuk, R nová jízda. P pauza. Na telefonu a tabletu s gyroskopem se zatáčí náklonem (`src/tilt.js`), plyn a brzdy jsou na tlačítkách; bez gyroskopu nebo podle volby hráče i zatáčení na tlačítkách. Na výšku i na šířku.
 
 Na Macu `npm run test:browser` spustí hru ve WebKitu (jádro Safari): 12 velikostí telefonů a tabletů v obou otočeních, dotyky, pauzu, ztrátu grafiky a celou jízdu prsty. Stačí Command Line Tools. Pro Android otevřete hru v Chromu s emulací telefonu (DevTools), vložte do konzole `test/browser/android.js` a spusťte `await checkAndroid()`; stejně jde pustit i ostatní soubory ze složky. Zkouška nenahrazuje skutečný telefon: výkon, zvuk a náklon ověří jen ten.
 

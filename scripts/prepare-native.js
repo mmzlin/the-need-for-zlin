@@ -24,7 +24,7 @@ if (fs.existsSync(gradle)) {
 }
 
 if (fs.existsSync(plist)) {
-  const motion = 'Náklon telefonu slouží jen k řízení auta, když si v jízdě zvolíte řízení náklonem. Údaj zůstává v telefonu.';
+  const motion = 'Náklon telefonu slouží jen k řízení auta, když řídíte náklonem. Údaj zůstává v telefonu.';
   const has = function (key) {
     try {
       execFileSync('plutil', ['-extract', key, 'raw', '-o', '-', plist], { stdio: 'pipe' });

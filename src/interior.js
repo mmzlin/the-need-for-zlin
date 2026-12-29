@@ -330,12 +330,14 @@ const Interior = (function () {
       return g;
     };
     const live = !!o.mirrorTex, face3 = function (g, x, y, z, ry, rx) { g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')).setPosition(x, y, z)); return g; };
-    P.add(M.black, face3(Kit.rbox(0.232, 0.066, 0.026, 0.012), 0, 1.325, 0.235, -0.34, 0.12), Kit.tube([[0, 1.35, 0.245], [0, 1.42, 0.27]], 0.008, 6, 8));
+    P.add(M.black, face3(Kit.rbox(0.232, 0.066, 0.026, 0.012), 0, 1.325, 0.235, -0.34, 0.12));
+    // vnitřní zrcátko visí na raménku s kloubem a patkou přilepenou nahoře na skle
+    const topZ = Math.min.apply(null, W.front.map(function (p) { return p[1]; })), foot = onGlass(0, topZ + 0.045, -0.004), up0 = onGlass(0, topZ + 0.075, -0.004), lean = Math.atan2(foot[1] - up0[1], up0[2] - foot[2]);
+    P.add(M.black, Kit.at(Kit.rbox(0.062, 0.016, 0.085, 0.007), 0, (foot[1] + up0[1]) / 2 - 0.006, (foot[2] + up0[2]) / 2 - 0.004, lean), Kit.at(new THREE.SphereGeometry(0.015, 16, 12), 0, 1.338, 0.252),
+      Kit.strut([[0, 1.338, 0.252], [0, 1.338 + (foot[1] - 1.338) * 0.45, 0.252 + (foot[2] - 0.252) * 0.25], [0, foot[1] - 0.004, (foot[2] + up0[2]) / 2]], function (t) { return 0.024 + 0.030 * t * t; }, function (t) { return 0.018 + 0.016 * t * t; }, 12, 17));
     P.add(live ? back : M.mirror, face3(mirrorPane(0.216, 0.051, 0, 1, 0, 1).rotateY(Math.PI).translate(0, 0, -0.0138), 0, 1.325, 0.235, -0.34, 0.12));
-    const mir = new THREE.SphereGeometry(1, 20, 14), mp = mir.attributes.position;
-    for (let i = 0; i < mp.count; i++) { const f = function (v, e) { return Math.sign(v) * Math.pow(Math.abs(v), e); }; mp.setXYZ(i, f(mp.getX(i), 0.7) * 0.098, f(mp.getY(i), 0.7) * 0.058, Math.max(-0.035, f(mp.getZ(i), 0.85) * 0.085)); }
-    mir.computeVertexNormals();
-    P.both(o.plain, Kit.at(mir, 0.93, 1.005, 0.50, 0, 0.12, 0.05)); P.both(M.black, Kit.at(new THREE.PlaneGeometry(0.176, 0.098), 0.9285, 1.006, 0.4635, 0, Math.PI + 0.12, 0)); [1, -1].forEach(function (q) { P.add(live ? back : M.mirror, Kit.at(mirrorPane(0.158, 0.084, q > 0 ? 0.52 : 0.12, q > 0 ? 0.88 : 0.48, 0, 1), q * 0.928, 1.006, 0.462, 0, Math.PI + q * 0.12, 0)); });
+    const wm = Kit.wingMirror(), glass = live ? back : M.mirror;
+    P.both(o.plain, wm.shell, wm.arm); P.both(M.black, wm.bezel); P.add(glass, wm.glass(0.52, 0.88, 1), wm.glass(0.12, 0.48, -1));
     P.build(scene);
 
     // ---- světlo ----
