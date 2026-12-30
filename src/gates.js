@@ -24,32 +24,31 @@ function drawGateBanner(canvas, label, passed, finish) {
   g.fillText(passed ? '✓ ' + label : label, w / 2, h / 2 + (finish && !passed ? 18 : 4));
 }
 
-const GATE_HALF = 3.9;   // polovina průjezdné šířky: střed auta musí protnout rovinu brány mezi sloupy
-
 function buildGates(scene) {
   const n = ROAD_CORE_N;
   const base = ROAD_SHIFT;
-  const idxs = [base + Math.floor(n * 0.15), base + Math.floor(n * 0.31), base + Math.floor(n * 0.47), base + Math.floor(n * 0.63), base + Math.floor(n * 0.8), base + n - 58];
+  const idxs = NadNet ? NadNet.gates : [base + Math.floor(n * 0.15), base + Math.floor(n * 0.31), base + Math.floor(n * 0.47), base + Math.floor(n * 0.63), base + Math.floor(n * 0.8), base + n - 58];
   const post = new THREE.MeshPhongMaterial({ color: 0xe8e4d8, shininess: 40 });
   const beamMat = new THREE.MeshPhongMaterial({ color: 0x2b2e33, shininess: 30 });
   idxs.forEach(function (idx, k) {
     const f = roadFrame(idx);
     const finish = k === idxs.length - 1;
+    const side = NadNet ? NadNet.gateSide(idx) : 4.6;   // na široké Okružní stojí sloupy dál od sebe
     const label = finish ? 'CÍL' : String(k + 1);
     const grp = new THREE.Group();
     grp.position.set(f.x, f.y, f.z);
     grp.rotation.y = f.yaw + Math.PI;
     [-1, 1].forEach(function (s) {
-      const px = f.x + f.px * s * 4.6;
-      const pz = f.z + f.pz * s * 4.6;
+      const px = f.x + f.px * s * side;
+      const pz = f.z + f.pz * s * side;
       const py = heightAt(px, pz) - f.y;
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 6.2, 10), post);
-      p.position.set(s * 4.6 * -1, py + 3.1, 0);
+      p.position.set(s * side * -1, py + 3.1, 0);
       p.castShadow = true;
       grp.add(p);
       OBSTACLES.push({ type: 'circle', x: px, z: pz, r: 0.24 });
     });
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.45, 0.45), beamMat);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(side * 2 + 0.6, 0.45, 0.45), beamMat);
     beam.position.set(0, 6.1, 0);
     beam.castShadow = true;
     grp.add(beam);
@@ -60,12 +59,17 @@ function buildGates(scene) {
     const tex = new THREE.CanvasTexture(canvas);
     tex.encoding = THREE.sRGBEncoding;
     tex.anisotropy = 4;
-    const banner = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.2), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.2), new THREE.MeshBasicMaterial({ map: tex, side: NadNet ? THREE.FrontSide : THREE.DoubleSide }));
     banner.position.set(0, 5.1, 0.05);
     grp.add(banner);
+    if (NadNet) {   // ulicí se jede i zpátky, z rubu proto není zrcadlový nápis
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.2), beamMat);
+      back.position.set(0, 5.1, 0.04); back.rotation.y = Math.PI;
+      grp.add(back);
+    }
     scene.add(grp);
     CHECKPOINTS.push({
-      idx: idx, x: f.x, y: f.y, z: f.z, tx: f.tx, tz: f.tz, rx: f.px, rz: f.pz,
+      idx: idx, x: f.x, y: f.y, z: f.z, tx: f.tx, tz: f.tz, rx: f.px, rz: f.pz, half: side - 0.7,
       label: label, finish: finish, done: false, canvas: canvas, tex: tex
     });
   });
@@ -78,7 +82,7 @@ function setGatePassed(c, passed) {
 }
 
 // Test průjezdu: úsečka pohybu středu auta v jednom kroku protne rovinu brány shora (ve směru jízdy)
-// a průsečík leží mezi sloupy. Vrací 'pass', 'miss' (projeto mimo brány) nebo null.
+// a průsečík leží mezi sloupy (c.half je polovina průjezdné šířky). Vrací 'pass', 'miss' (projeto mimo brány) nebo null.
 function crossedGate(c, x0, z0, x1, z1) {
   const s0 = (x0 - c.x) * c.tx + (z0 - c.z) * c.tz;
   const s1 = (x1 - c.x) * c.tx + (z1 - c.z) * c.tz;
@@ -87,7 +91,7 @@ function crossedGate(c, x0, z0, x1, z1) {
   const px = x0 + (x1 - x0) * t;
   const pz = z0 + (z1 - z0) * t;
   const lat = (px - c.x) * c.rx + (pz - c.z) * c.rz;
-  return Math.abs(lat) <= GATE_HALF ? 'pass' : 'miss';
+  return Math.abs(lat) <= c.half ? 'pass' : 'miss';
 }
 
 // Startovní semafor: portál s dvěma signálními hlavicemi (zadní deska, stínítka, záře) a LED tabulí s odpočtem.

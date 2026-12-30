@@ -4,7 +4,7 @@ Hra online: https://mmzlin.github.io/the-need-for-zlin/
 
 Jedna hra, tři místa, kde se hraje. Prohlížeč, Android a iOS berou stejnou složku `public/`.
 
-Časovka z ulice Okružní po Jižních svazích do centra Zlína. Semafor, pět kontrolních bran, cíl u Baťova mrakodrapu. Mapa je stylizovaná, není to navigace. Účet, reklama ani měření návštěvnosti tu nejsou.
+Dvě časovky, vybírají se na úvodní obrazovce. **1. Jižní svahy:** z ulice Okružní serpentinami do centra Zlína, cíl u Baťova mrakodrapu, mapa je stylizovaná. **2. Nad Stráněmi:** skutečné ulice 1 : 1 (Nad Stráněmi, Slunečná, Okružní, Družstevní, kolem univerzity zpátky), cíl u č. p. 4686. Obě mají semafor a pět kontrolních bran. Účet, reklama ani měření návštěvnosti tu nejsou.
 
 ## Kam s tím
 
@@ -106,11 +106,17 @@ Veřejný web má v `public/config.js` adresu sdílené tabulky (Supabase, Frank
 
 ## Vývoj
 
-`src/` jsou čitelné zdroje. `npm ci` nainstaluje nástroje, `npm run build` z nich udělá `public/` (esbuild, cíl ES2019, Three.js r128 leží v `vendor/`, žádné CDN). `npm test` ověří frontu časů, server, režim bez sítě a projede celou trať bez prohlížeče. `npm run icons` překreslí značku.
+`src/` jsou čitelné zdroje. `npm ci` nainstaluje nástroje, `npm run build` z nich udělá `public/` (esbuild, cíl ES2019, Three.js r128 leží v `vendor/`, žádné CDN). `npm test` ověří frontu časů, server, režim bez sítě a projede obě trati bez prohlížeče. `npm run icons` překreslí značku.
 
 Denní dobu a počasí losuje každá jízda. Na zkoušku je zamkne adresa: `?pocasi=` (jasno, polojasno, zatazeno, mlha, mrholeni, dest, bourka) a `?doba=` (rano, dopoledne, poledne, odpoledne, podvecer). `#debug` zpřístupní stav hry v konzoli jako `__g`.
 
 `npm start` čte `site/config.js`, takže i místní hra zapisuje do ostré tabulky. Na zkoušení dejte v `public/config.js` `api: "/api"`, další build to vrátí.
+
+Trať vybírá `src/track.js` podle volby hráče, adresa `?trat=1` nebo `?trat=2` má přednost. Svět se staví jednou při načtení, změna trati stránku načte znovu. Druhá trať: `src/naddata.js` jsou podklady vygenerované z map (ručně neupravovat), `src/nadnet.js` ulice, křižovatky a trasa, `src/nadtex.js` fasády kreslené podle skutečných domů, `src/nadworld.js` domy, Segment, značení a zeleň. Její časy zůstávají v zařízení, sdílená tabulka na serveru zná jen první trať.
+
+Vůz: `src/carbody.js` tvar, `src/racekit.js` závodní díly a polep (startovní číslo je `RACE_NUMBER`), `src/engine.js` počítá smyčky motoru, `src/sound.js` je míchá. Druhá trať má vůz naladěný ostřeji (`tune` v `src/track.js`): 6 stupňů, 200 km/h, silnější motor, brzdy i pneumatiky.
+
+Podklady druhé trati: © přispěvatelé OpenStreetMap (ODbL) a © ČÚZK, DMR 5G a DMP 1G (CC BY 4.0). Uvedení zdroje na úvodní obrazovce a na stránce Podpora musí zůstat.
 
 Ovládání: šipky nebo WASD, mezerník ruční brzda, C pohled, T tabulka, M zvuk, R nová jízda. P pauza. Na telefonu a tabletu s gyroskopem se zatáčí náklonem (`src/tilt.js`), plyn a brzdy jsou na tlačítkách; bez gyroskopu nebo podle volby hráče i zatáčení na tlačítkách. Na výšku i na šířku.
 

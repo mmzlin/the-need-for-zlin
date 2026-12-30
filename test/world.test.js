@@ -4,10 +4,10 @@ const { loadWorld } = require('./helpers');
 
 const W = loadWorld();
 
-function drive(limit) {
+function drive(W, limit) {
   const v = W.Physics.createVehicle();
   const R = W.ROAD;
-  const env = { heightAt: W.heightAt, roadDistAt: W.roadDistAt };
+  const env = { heightAt: W.heightAt, roadDistAt: W.roadDistAt }, places = [];
   const i0 = 16 + W.ROAD_SHIFT;
   W.Physics.resetVehicle(v, R[i0].x, R[i0].z, Math.atan2(R[i0 + 1].x - R[i0 - 1].x, R[i0 + 1].z - R[i0 - 1].z));
   const wrap = function (a) { return Math.atan2(Math.sin(a), Math.cos(a)); };
@@ -23,11 +23,11 @@ function drive(limit) {
     const axis = Math.max(-1, Math.min(1, wrap(Math.atan2(p.x - v.x, p.z - v.z) - v.th) * 3));
     const x = v.x, z = v.z;
     W.Physics.step(v, { left: false, right: false, hand: false, axis: axis, gas: v.speed < limit, brake: v.speed > limit + 2 }, 1 / 240, env);
-    W.Physics.collide(v, W.OBSTACLES, function () { hits++; });
+    W.Physics.collide(v, W.OBSTACLES, function () { hits++; places.push([Math.round(v.x), Math.round(v.z)]); });
     if (W.crossedGate(W.CHECKPOINTS[passed], x, z, v.x, v.z) === 'pass') passed++;
     t += 1 / 240;
   }
-  return { passed: passed, t: t, hits: hits, v: v };
+  return { passed: passed, t: t, hits: hits, places: places, v: v };
 }
 
 test('trať má pět bran a cíl, v pořadí', function () {
@@ -43,7 +43,7 @@ test('na vozovce nestojí žádná překážka', function () {
 });
 
 test('trať jde projet od startu do cíle bez nárazu', function () {
-  const r = drive(15);
+  const r = drive(W, 15);
   assert.strictEqual(r.passed, 6);
   assert.strictEqual(r.hits, 0);
   assert.ok(r.t > 20 && r.t < 120, 'čas ' + r.t);
@@ -76,13 +76,13 @@ test('dávkování nic nezahodí a ubere objekty', function () {
   assert.strictEqual(W.OBSTACLES.length, plain.OBSTACLES.length);
 });
 
-test('okna žádného domu nezasahují do terénu', function () {
-  const w = loadWorld({ noBatch: true });
+function buriedWindows(w) {
   const P = new w.THREE.Vector3(), Q = new w.THREE.Vector3(), N = new w.THREE.Vector3();
   let walls = 0;
   const buried = [];
   w.scene.updateMatrixWorld(true);
   w.scene.traverse(function (o) {
+    if (o.userData.door) return;   // vrata a dveře začínají u země
     if (!o.isMesh || !(Array.isArray(o.material) ? o.material : [o.material]).some(function (m) { return m.emissiveMap; })) return;
     const pos = o.geometry.attributes.position, nrm = o.geometry.attributes.normal, idx = o.geometry.index;
     for (let i = 0; i < idx.count; i += 3) {
@@ -100,6 +100,132 @@ test('okna žádného domu nezasahují do terénu', function () {
       }
     }
   });
-  assert.ok(walls > 500, 'stěn s okny je jen ' + walls);
-  assert.strictEqual(buried.length, 0, buried.length + ' z ' + walls + ' stěn má okna v zemi');
+  return { walls: walls, buried: buried };
+}
+
+test('okna žádného domu nezasahují do terénu', function () {
+  ['svahy', 'nad'].forEach(function (track) {
+    const r = buriedWindows(loadWorld({ noBatch: true, track: track }));
+    assert.ok(r.walls > 500, track + ': stěn s okny je jen ' + r.walls);
+    assert.strictEqual(r.buried.length, 0, track + ': ' + r.buried.length + ' z ' + r.walls + ' stěn má okna v zemi ' + JSON.stringify(r.buried.slice(0, 5)));
+  });
+});
+
+// ---- druhá trať, Nad Stráněmi
+
+const N = loadWorld({ track: 'nad' });
+
+test('druhá trať vede skutečnými ulicemi a brány jsou v pořadí', function () {
+  assert.strictEqual(N.CHECKPOINTS.length, 6);
+  N.CHECKPOINTS.forEach(function (c, i) { if (i) assert.ok(c.idx > N.CHECKPOINTS[i - 1].idx); });
+  const near = function (x, z) { return Math.min.apply(null, N.ROAD.map(function (p) { return Math.hypot(p.x - x, p.z - z); })); };
+  [[-65, 24], [21, -138], [-62, -168], [-200, -241], [-265, -100], [-200, 23.5], [104, -20]].forEach(function (p) { assert.ok(near(p[0], p[1]) < 4, 'mimo trasu ' + p); });
+  assert.ok(Math.abs(N.CHECKPOINTS[5].x - 205) < 4, 'cíl má být u č. p. 4686');
+});
+
+test('na vozovce ani na chodníku druhé trati nic nestojí v cestě', function () {
+  const poles = N.OBSTACLES.filter(function (o) { return o.type === 'circle' && N.roadDistAt(o.x, o.z) - o.r <= 3.6; });
+  assert.strictEqual(poles.length, 0);
+  N.OBSTACLES.forEach(function (o) {
+    if (o.type !== 'box') return;
+    N.ROAD.forEach(function (p) {
+      const dx = p.x - o.cx, dz = p.z - o.cz, a = Math.max(0, Math.abs(dx * o.ux + dz * o.uz) - o.hw), b = Math.max(0, Math.abs(-dx * o.uz + dz * o.ux) - o.hd);
+      assert.ok(Math.hypot(a, b) > 3.6, 'překážka u trati ' + o.cx + ', ' + o.cz);
+    });
+  });
+});
+
+test('druhá trať jde projet od startu do cíle bez nárazu', function () {
+  [11, 14].forEach(function (limit) {
+    const r = drive(N, limit);
+    assert.strictEqual(r.passed, 6);
+    assert.strictEqual(r.hits, 0, 'nárazy ' + JSON.stringify(r.places.slice(0, 4)));
+  });
+});
+
+test('terén nikde nevykukuje nad vozovkou druhé trati', function () {
+  N.ROAD.forEach(function (p) { assert.ok(N.heightAt(p.x, p.z) < p.y + 0.15, 'terén nad silnicí ' + p.x + ', ' + p.z); });
+});
+
+test('směr zatáčky na značkách odpovídá trati', function () {
+  [W, N].forEach(function (w) {
+    w.sharpBends().forEach(function (t) {
+      // kam se trať odchýlí od původního směru: vpravo je při pohledu po směru jízdy (−tz, tx)
+      const a = w.ROAD[t.i - 16], b = w.ROAD[t.i - 12], c = w.ROAD[t.i + 16], tx = b.x - a.x, tz = b.z - a.z;
+      const right = (c.x - a.x) * -tz + (c.z - a.z) * tx > 0;
+      assert.strictEqual(t.angle > 0, right, 'zatáčka u vzorku ' + t.i);
+      assert.strictEqual(w.curveDirection(t.i), right ? 'curveR' : 'curveL');
+    });
+  });
+});
+
+test('značení na vozovce se nepřekrývá', function () {
+  const solid = N.NAD_ARROWS.map(function (a) {   // body uvnitř trojúhelníků každé šipky
+    const p = a.mesh.geometry.attributes.position, x = a.mesh.geometry.index.array, out = [];
+    for (let i = 0; i < x.length; i += 3) for (let u = 0; u <= 4; u++) for (let v = 0; v <= 4 - u; v++) {
+      const w = [u / 4, v / 4, 1 - (u + v) / 4];
+      out.push([0, 1, 2].reduce(function (s, k) { return s + w[k] * p.getX(x[i + k]); }, 0), [0, 1, 2].reduce(function (s, k) { return s + w[k] * p.getZ(x[i + k]); }, 0));
+    }
+    return out;
+  });
+  const gap = function (a, b) { let d = Infinity; for (let i = 0; i < a.length; i += 2) for (let j = 0; j < b.length; j += 2) d = Math.min(d, Math.hypot(a[i] - b[j], a[i + 1] - b[j + 1])); return d; };
+  for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) assert.ok(gap(solid[i], solid[j]) > 0.25, 'šipky ' + i + ' a ' + j);
+  N.NAD_ZEBRAS.forEach(function (z) {
+    solid.forEach(function (s, k) {
+      for (let i = 0; i < s.length; i += 2) {
+        const f = N.NadNet.frame(z.s, z.i + 2), dx = s[i] - f.x, dz = s[i + 1] - f.z;
+        assert.ok(!(Math.abs(dx * f.px + dz * f.pz) < z.s.hw && Math.abs(dx * f.tx + dz * f.tz) < 2.2), 'šipka ' + k + ' na přechodu');
+      }
+    });
+  });
+});
+
+test('šipky na vozovce jsou před každou zatáčkou a leží na silnici', function () {
+  N.scene.updateMatrixWorld(true);
+  N.NAD_ARROWS.forEach(function (a) {
+    const p = a.mesh.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) assert.ok(N.roadDistAt(p.getX(i), p.getZ(i)) < 3.6, 'šipka mimo vozovku ' + p.getX(i) + ', ' + p.getZ(i));
+  });
+  N.sharpBends().forEach(function (t) {
+    const q = N.ROAD[t.i - 30];
+    assert.ok(N.NAD_ARROWS.some(function (a) { const p = a.mesh.geometry.attributes.position; return Math.hypot(p.getX(0) - q.x, p.getZ(0) - q.z) < 6; }), 'chybí šipka před zatáčkou ' + t.i);
+  });
+});
+
+test('naladění vozu: první trať zůstává na 120 km/h, druhá je rychlejší', function () {
+  const flat = { heightAt: function () { return 0; }, roadDistAt: function () { return 0; } };
+  const top = function (w, seconds) {
+    const v = w.Physics.createVehicle();
+    w.Physics.resetVehicle(v, 0, 0, 0);
+    for (let i = 0; i < seconds * 240; i++) { w.Physics.step(v, { gas: true }, 1 / 240, flat); assert.ok(v.rpm <= 7001); }
+    return [v.speed * 3.6, v.gear];
+  };
+  const a = top(W, 40), b = top(N, 40);
+  assert.ok(a[0] > 110 && a[0] <= 120.1, 'první trať ' + a[0]);
+  assert.ok(b[0] > 185 && b[0] <= 200.1, 'druhá trať ' + b[0]);
+  assert.strictEqual(b[1], 6);
+  assert.ok(top(N, 6)[0] > top(W, 6)[0] * 1.35, 'zrychlení druhé trati je málo vyšší');
+});
+
+test('smyčky motoru navazují beze švu a nepřebuzují', function () {
+  const E = require('../src/engine.js');
+  [E.LAYERS[0], E.LAYERS[3], E.LAYERS[6]].forEach(function (rpm) {
+    [true, false].forEach(function (on) {
+      E.get(rpm, on).forEach(function (d) {
+        let peak = 0, step = 0;
+        for (let i = 1; i < d.length; i++) { peak = Math.max(peak, Math.abs(d[i])); step = Math.max(step, Math.abs(d[i] - d[i - 1])); }
+        assert.ok(peak > 0.2 && peak < 1, rpm + ' špička ' + peak);
+        assert.ok(Math.abs(d[0] - d[d.length - 1]) <= step, rpm + ' lupne ve smyčce');
+      });
+    });
+  });
+});
+
+test('výhled na zatáčku funguje na celé trati i v cíli', function () {
+  [W, N].forEach(function (w) {
+    for (let i = 0; i < w.ROAD.length; i++) [34, 60, 120, 400].forEach(function (reach) {
+      const b = w.bendAhead(i, reach);
+      assert.ok(isFinite(b.angle) && b.at <= reach);
+    });
+  });
 });

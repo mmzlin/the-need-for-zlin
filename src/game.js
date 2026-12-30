@@ -105,7 +105,7 @@
   const mirrorCam = new THREE.PerspectiveCamera(15, 4, 3, 420);
   const mirrorTurn = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.03, 0, 0));
   let mirrorTick = 0;
-  const cockpit = Interior.build({ mirrorTex: mirrorRT && mirrorRT.texture, env: carEnv, road: ROAD, bodyGeo: carModel.bodyGeo, cabinGeo: carModel.cabin.geometry, paint: carModel.paint, plain: carModel.mats.paintPlain });
+  const cockpit = Interior.build({ mirrorTex: mirrorRT && mirrorRT.texture, env: carEnv, road: ROAD, bodyGeo: carModel.bodyGeo, cabinGeo: carModel.cabin.geometry, paint: carModel.paint, plain: carModel.mats.paintPlain, stripe: carModel.mats.stripe });
   const cabinLight = { sun: sun, hemi: hemi, rain: 0 };
   function matchWeather() {
     const old = envRT, shiny = new Set(), road = WORLD_MATS.road, wet = !!road.roughnessMap;
@@ -210,6 +210,7 @@
     show('sound', Sound.isMuted() ? 'Vypnuto' : Sound.blocked() ? 'Klepněte' : 'Zapnuto');
   }
   Sound.onChange(showSoundState);
+  setTimeout(EngineVoice.prepare, 900);   // zvuk motoru se spočítá na úvodní obrazovce
 
   function haptic(style) {
     try { if (window.ZLIN_SHELL) window.ZLIN_SHELL.haptic(style); } catch { /* bez vibrací */ }
@@ -272,6 +273,7 @@
   let tilting = false;       // náklon právě řídí
   let sensor = 'unknown';    // unknown | ask (prohlížeč se zeptá na svolení) | yes = data už chodí | no
   let sensorAt = 0;          // kdy naposledy přišla data
+  const SPLITS_KEY = 'zlin-js-splits-v2' + TRACK.key, BEST_KEY = 'zlin-js-bestms-v2' + TRACK.key;
   const STEER_KEY = 'zlin-js-steer', SENS_KEY = 'zlin-js-tilt';
   function recall(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } }
   function remember(key, value) { try { localStorage.setItem(key, value); } catch { /* bez úložiště */ } }
@@ -468,7 +470,7 @@
       st === 'stale' ? 'Sdílená tabulka všech hráčů · poslední stažení, zkouším znovu' :
       st === 'loading' ? 'Načítám tabulku všech hráčů…' :
       st === 'error' ? 'Tabulku teď nejde stáhnout. Zkouším znovu.' :
-      'Tabulka jen v tomto zařízení. Sdílení potřebuje server hry.';
+      TRACK.key ? 'Časy 2. etapy se zatím ukládají jen v tomto zařízení.' : 'Tabulka jen v tomto zařízení. Sdílení potřebuje server hry.';
     const waiting = Board.pending() ? ' · neodeslané časy: ' + Board.pending() : '';
     document.querySelectorAll('.board-note').forEach(function (n) { n.textContent = note + waiting; });
   }
@@ -489,7 +491,7 @@
       shiftTaps.length = 0;
       if (!Board.canReset()) return;
       Board.reset().then(function () {
-        try { localStorage.removeItem('zlin-js-splits-v2'); } catch { /* bez úložiště */ }
+        try { localStorage.removeItem(SPLITS_KEY); } catch { /* bez úložiště */ }
         bestSplits = null;
         renderBoard();
         showToast('Tabulka vynulována', 1800);
@@ -581,6 +583,13 @@
     restart: restart,
     full: function () { window.ZLIN_SHELL.setFullscreen(!window.ZLIN_SHELL.isFullscreen()); }
   };
+  document.querySelectorAll('[data-track]').forEach(function (b) {
+    const id = b.getAttribute('data-track');
+    b.setAttribute('aria-pressed', String(id === TRACK.id));
+    b.addEventListener('click', function () { if (switchTrack(id)) document.querySelectorAll('[data-track]').forEach(function (o) { o.disabled = true; o.setAttribute('aria-pressed', String(o === b)); }); });
+  });
+  document.querySelectorAll('[data-text]').forEach(function (n) { n.textContent = TRACK[n.getAttribute('data-text')]; });
+  document.querySelectorAll('[data-only]').forEach(function (n) { n.hidden = n.getAttribute('data-only') !== TRACK.id; });
   document.querySelectorAll('[data-steer]').forEach(function (b) {
     b.addEventListener('click', function () { b.blur(); chooseSteer(b.getAttribute('data-steer') === 'tilt'); });
   });
@@ -624,6 +633,7 @@
     passed = 0;
     splits = [];
     CHECKPOINTS.forEach(function (c) { setGatePassed(c, false); });
+    if (NadNet) showArrows(0);
   }
 
   function restart() {
@@ -654,7 +664,7 @@
     syncMode();
     setLegal(false);
     el.cp.textContent = '0 / ' + CP_N;
-    try { bestSplits = JSON.parse(localStorage.getItem('zlin-js-splits-v2') || 'null'); } catch { bestSplits = null; }
+    try { bestSplits = JSON.parse(localStorage.getItem(SPLITS_KEY) || 'null'); } catch { bestSplits = null; }
     showToast('Připravte se', 1200);
   }
   el.go.addEventListener('pointerdown', function () { Sound.ensure(); });
@@ -691,6 +701,7 @@
       return;
     }
     passed++;
+    if (NadNet) showArrows(passed);
     splits.push(simT);
     el.cp.textContent = passed + ' / ' + CP_N;
     let delta = '';
@@ -725,10 +736,10 @@
     lastRun = simT;
     let line = 'Čas ' + formatTime(simT, 2) + '.';
     try {
-      const best = parseFloat(localStorage.getItem('zlin-js-bestms-v2')) || 0;
+      const best = parseFloat(localStorage.getItem(BEST_KEY)) || 0;
       if (!best || simT < best) {
-        localStorage.setItem('zlin-js-bestms-v2', String(simT));
-        localStorage.setItem('zlin-js-splits-v2', JSON.stringify(splits));
+        localStorage.setItem(BEST_KEY, String(simT));
+        localStorage.setItem(SPLITS_KEY, JSON.stringify(splits));
         line += ' Nejlepší jízda na tomto zařízení.';
       }
     } catch { /* bez úložiště */ }
@@ -816,8 +827,11 @@
     const n = ROAD.length;
     let best = Infinity, bi = hintIdx;
     for (let pass = 0; pass < 2 && best > 9; pass++) {
-      const lo = pass === 0 ? Math.max(0, hintIdx - 30) : 0;
-      const hi = pass === 0 ? Math.min(n - 1, hintIdx + 30) : n - 1;
+      // druhá trať jede kus ulice dvakrát, hledá se proto jen mezi poslední projetou a příští bránou
+      const from = NadNet && passed ? CHECKPOINTS[passed - 1].idx - 40 : 0;
+      const to = NadNet && CHECKPOINTS[passed] ? CHECKPOINTS[passed].idx + 40 : n - 1;
+      const lo = pass === 0 ? Math.max(0, hintIdx - 30) : Math.max(0, from);
+      const hi = pass === 0 ? Math.min(n - 1, hintIdx + 30) : Math.min(n - 1, to);
       const stp = pass === 0 ? 1 : 3;
       for (let i = lo; i <= hi; i += stp) {
         const dx = x - ROAD[i].x, dz = z - ROAD[i].z;
@@ -830,6 +844,7 @@
   }
   function surfaceAt(x, z) {
     const d = roadLateral(x, z);
+    if (NadNet) return NadNet.surfaceAt(x, z);
     const i = hintIdx, n = ROAD.length;
     const p = ROAD[i];
     // výška osy vozovky v kolmém průmětu na úsečku mezi sousedními vzorky (příčný profil vozovky je rovný)
@@ -956,7 +971,7 @@
   }
   function updateCamera(dt) {
     const px = pose.x, pz = pose.z, py = carModel.root.position.y;
-    const speedFov = Math.min(12, veh.speed * 0.22);
+    const speedFov = Math.min(18, veh.speed * 0.22 + Math.max(0, veh.speed - 30) * 0.22);
     fovKick *= Math.exp(-dt * 5);
     const kick = (inp.gas && racing ? 2.4 : 0) + fovKick;
     if (camMode === 2) {
@@ -977,7 +992,7 @@
       const floor = heightAt(camTarget.x, camTarget.z) + 1.5;
       if (camTarget.y < floor) camTarget.y = floor;
       if (!camInitialized) { camera.position.copy(camTarget); camInitialized = true; }
-      camera.position.lerp(camTarget, 1 - Math.exp(-dt * 7));
+      camera.position.lerp(camTarget, 1 - Math.exp(-dt * 7 * Math.max(1, veh.speed / 34)));   // při vyšší rychlosti nezůstává pozadu
       camLook.set(px + fx * 4, py + 1.1, pz + fz * 4);
       camera.lookAt(camLook);
       fov += ((60 + speedFov + kick) - fov) * (1 - Math.exp(-dt * 3));
@@ -1055,19 +1070,14 @@
     } else el.guide.hidden = true;
     let bendAng = 0;
     let bendAt = 0;
-    if (racing && !finished) {
-      for (let s = 10; s <= 34; s += 4) {
-        const i = hintIdx + s;
-        if (i < 8 || i > ROAD.length - 8) continue;
-        const ang = roadTurn(i - 8, i + 8);
-        if (Math.abs(ang) > Math.abs(bendAng)) { bendAng = ang; bendAt = s; }
-      }
-    }
+    // rychlý vůz potřebuje vědět o zatáčce dřív: kolik vzorků trati zabere dobrzdění na 50 km/h
+    const needs = NadNet ? Math.max(0, (veh.speed * veh.speed - 190) / (2 * Physics.tuning.brake) / 1.09 - 14) : 0, brakeNow = veh.speed > 16;
+    if (racing && !finished) { const b = bendAhead(hintIdx, 34 + needs); bendAng = b.angle; bendAt = b.at; }
     if (Math.abs(bendAng) > 0.5) {
-      const left = bendAng > 0;
+      const left = bendAng < 0;
       el.bendArrow.style.transform = 'rotate(' + (left ? -90 : 90) + 'deg)';
-      el.bendTxt.textContent = veh.speed > 16 && bendAt < 22 ? 'Brzdi' : (left ? 'Vlevo' : 'Vpravo');
-      el.bend.classList.toggle('hard', Math.abs(bendAng) > 0.85 || (veh.speed > 16 && bendAt < 22));
+      el.bendTxt.textContent = brakeNow && bendAt < 22 + needs ? 'Brzdi' : (left ? 'Vlevo' : 'Vpravo');
+      el.bend.classList.toggle('hard', Math.abs(bendAng) > 0.85 || (brakeNow && bendAt < 22 + needs));
       el.bend.hidden = false;
     } else el.bend.hidden = true;
     el.rev.style.width = Math.min(100, Math.max(0, (veh.rpm - 900) / (Physics.SPEC.redline - 900) * 100)) + '%';
@@ -1203,6 +1213,7 @@
     } else if (finished) {
       // po dojezdu auto dobrzdí samo
       Physics.step(veh, { left: false, right: false, gas: false, brake: veh.u > 0.8, hand: false, axis: 0 }, Math.min(dt, 0.02), ENV);
+      if (NadNet && veh.speed > 1.2) { const k = Math.max(0, 1 - 14 * dt / veh.speed); veh.vx *= k; veh.vz *= k; }   // za cílem je slepý konec ulice, dojezd musí být kratší
       if (veh.speed < 1.2) { veh.vx *= 0.8; veh.vz *= 0.8; }
       Physics.collide(veh, OBSTACLES, null);
       prev.x = veh.x; prev.z = veh.z; prev.th = veh.th;
@@ -1214,7 +1225,7 @@
     if (riding() && resumeT <= 0) {
       const lateral = roadDistAt(veh.x, veh.z);
       const edge = lateral <= 3.6 ? 0 : lateral >= 6.4 ? 1 : (lateral - 3.6) / 2.8;
-      Sound.update(veh, inp, dt, lateral < 5.6, edge);
+      Sound.update(veh, inp, dt, lateral < 5.6, edge, camMode === 2);
     } else Sound.silence();
     updateCamera(dt);
     Weather.update(dt, camera);

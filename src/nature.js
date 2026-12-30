@@ -209,9 +209,9 @@ function plantShrubs(scene, mats, list) {
   });
 }
 
-// Vyšší tráva a luční kvítí podél chodníků. Hustší u cesty, dál od ní řídne.
-function plantVerge(scene, mats) {
-  const rnd = seededRandom(5150), sets = [[], [], []], n = ROAD.length;
+// Vyšší tráva a luční kvítí podél chodníků. Hustší u cesty, dál od ní řídne. to = kde na trati skončit.
+function plantVerge(scene, mats, to) {
+  const rnd = seededRandom(5150), sets = [[], [], []], n = to || ROAD.length;
   for (let i = 6; i < n - 6; i++) {
     const f = roadFrame(i);
     for (let k = 0; k < (LIGHT_WORLD ? 4 : 8); k++) {

@@ -1,11 +1,10 @@
-// Zvuk: syntetický V8 (cross-plane) se dvěma výfuky. Každá řada válců je vlastní zdroj s nerovnoměrným
-// sledem výbuchů (z toho vzniká typické V8 "bublání"), levý a pravý výfuk jsou v panoramatu rozdělené.
-// Dále: nasávání, hluk větru, pískání pneumatik, doznívání s lupáním při puštění plynu, rány při nárazu a dopadu.
+// Zvuk: závodní V8 se dvěma výfuky ze smyček v engine.js (prolínají se podle otáček a plynu), sání, kvílení převodů,
+// řazení s přerušením tahu, střílení do výfuku, ozvěna mezi domy, vítr, valení a pískání pneumatik, rány při nárazu a dopadu.
 // AudioContext v Chromiu (včetně Dia) vzniká ve stavu suspended, dokud ho ve stejném gestu nespustí resume().
 const Sound = (function () {
   let ac = null, master = null, ready = false, muted = false, unlocking = false, watched = false;
-  const banks = [];
-  let wind = null, squeal = null, intake = null, rainFx = null, rainLevel = 0, noiseBuf = null;
+  let engine = null, engineEcho = null;
+  let wind = null, squeal = null, roll = null, rainFx = null, rainLevel = 0, noiseBuf = null;
   let lastThr = 0, popCool = 0, lastGear = 1, rumbleCool = 0;
   const MASTER = 0.55;
   const listeners = [];
@@ -25,24 +24,6 @@ const Sound = (function () {
     const s = ac.createBufferSource();
     s.buffer = noiseBuf; s.loop = true;
     return s;
-  }
-  function curve(k) {
-    const n = 1024, c = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(x * k) / Math.tanh(k); }
-    return c;
-  }
-  // Perioda = dva otáčky klikového hřídele; pulzy vybuchů v dané řadě (zlomek periody).
-  function pulseWave(positions) {
-    const N = 64;
-    const re = new Float32Array(N + 1), im = new Float32Array(N + 1);
-    for (let n = 1; n <= N; n++) {
-      let r = 0, q = 0;
-      positions.forEach(function (p) { r += Math.cos(2 * Math.PI * n * p); q -= Math.sin(2 * Math.PI * n * p); });
-      const env = 1 / (1 + Math.pow(n / 9, 2));     // měkký, zaoblený pulz
-      re[n] = r * env / n * 2.2;
-      im[n] = q * env / n * 2.2;
-    }
-    return ac.createPeriodicWave(re, im);
   }
 
   function kick() {
@@ -84,46 +65,78 @@ const Sound = (function () {
     } catch { return null; }
   }
 
-  function buildBanks() {
-    const L = [0, 0.25, 0.375, 0.75], R = [0.125, 0.5, 0.625, 0.875];
-    [[L, -0.65], [R, 0.65]].forEach(function (cfg) {
-      const osc = ac.createOscillator();
-      try { osc.setPeriodicWave(pulseWave(cfg[0])); } catch { osc.type = 'sawtooth'; }
-      osc.frequency.value = 12;
-      const body = ac.createOscillator();
-      body.type = 'triangle'; body.frequency.value = 24;
-      const bodyG = ac.createGain(); bodyG.gain.value = 0.12;
-      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.2; lp.frequency.value = 600;
-      const shaper = ac.createWaveShaper(); shaper.curve = curve(2.4);
-      try { shaper.oversample = 'none'; } catch { /* bez oversample */ }
-      const drive = ac.createGain(); drive.gain.value = 1.2;
-      const pipe = ac.createBiquadFilter(); pipe.type = 'peaking'; pipe.frequency.value = 140; pipe.gain.value = 5; pipe.Q.value = 1.1;
-      const out = ac.createGain(); out.gain.value = 0.0;
-      const pan = panNode(cfg[1]);
-      osc.connect(drive); body.connect(bodyG); bodyG.connect(drive);
-      drive.connect(shaper); shaper.connect(lp); lp.connect(pipe); pipe.connect(out);
-      if (pan) { out.connect(pan); pan.connect(master); } else out.connect(master);
-      const nz = noiseSrc();
-      const nf = ac.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 900; nf.Q.value = 0.8;
-      const ng = ac.createGain(); ng.gain.value = 0;
-      nz.connect(nf); nf.connect(ng);
-      if (pan) { const pan2 = panNode(cfg[1]); if (pan2) { ng.connect(pan2); pan2.connect(master); } else ng.connect(master); } else ng.connect(master);
-      osc.start(); body.start(); nz.start();
-      banks.push({ osc: osc, body: body, lp: lp, out: out, drive: drive, nf: nf, ng: ng });
+  // Smyčky motoru: pro každé otáčky jedna v tahu a jedna bez plynu. Všechny běží pořád, mění se jen hlasitost a rychlost.
+  function buildEngine() {
+    const bus = ac.createGain(); bus.gain.value = 0;
+    const cut = ac.createGain();                                   // přerušení tahu při řazení a omezovač
+    const wall = ac.createBiquadFilter(); wall.type = 'lowpass'; wall.frequency.value = 16000; wall.Q.value = 0.4;   // karoserie, když se jede z kabiny
+    const boom = ac.createBiquadFilter(); boom.type = 'lowshelf'; boom.frequency.value = 130; boom.gain.value = 2;
+    bus.connect(cut); cut.connect(wall); wall.connect(boom); boom.connect(master);
+    const layers = EngineVoice.LAYERS.map(function (rpm) {
+      const half = [true, false].map(function (on) {
+        const d = EngineVoice.get(rpm, on), b = ac.createBuffer(2, d[0].length, EngineVoice.RATE), src = ac.createBufferSource(), g = ac.createGain();
+        b.getChannelData(0).set(d[0]); b.getChannelData(1).set(d[1]);
+        g.gain.value = 0;
+        src.buffer = b; src.loop = true; src.connect(g); g.connect(bus);
+        src.start(0, Math.random() * b.duration);
+        return { src: src, g: g };
+      });
+      return { rpm: rpm, on: half[0], off: half[1] };
     });
+    // sání: hluboký řev před řidičem, jen v tahu
+    const roar = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
+    roar.f.type = 'bandpass'; roar.f.Q.value = 2.2; roar.g.gain.value = 0;
+    roar.n.connect(roar.f); roar.f.connect(roar.g); roar.g.connect(master); roar.n.start();
+    // přímé ozubení závodní převodovky: dva tóny podle rychlosti
+    const whine = [1, 2.76].map(function (k) {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = k === 1 ? 'triangle' : 'sine'; o.frequency.value = 60 * k; g.gain.value = 0;
+      o.connect(g); g.connect(master); o.start();
+      return { o: o, g: g, k: k };
+    });
+    // krátká ozvěna mezi domy
+    try {
+      const n = Math.floor(ac.sampleRate * 0.42), ir = ac.createBuffer(2, n, ac.sampleRate), conv = ac.createConvolver(), send = ac.createGain();
+      for (let c = 0; c < 2; c++) {
+        const d = ir.getChannelData(c);
+        let lp = 0;
+        for (let i = Math.floor(ac.sampleRate * 0.012); i < n; i++) { lp += ((Math.random() * 2 - 1) - lp) * 0.35; d[i] = lp * Math.exp(-i / ac.sampleRate * 11); }
+        [0.031, 0.052, 0.083].forEach(function (t, q) { d[Math.floor((t + c * 0.007) * ac.sampleRate)] += 0.5 / (q + 1); });
+      }
+      conv.buffer = ir; send.gain.value = 0.2;
+      cut.connect(send); send.connect(conv); conv.connect(master);
+      engineEcho = send;
+    } catch { engineEcho = null; }
+    engine = { bus: bus, cut: cut, wall: wall, boom: boom, layers: layers, roar: roar, whine: whine, rpm: 900, load: 0, blip: 0, limit: 0 };
   }
 
+  // Nouzový motor, kdyby smyčky nešly vytvořit.
   function buildSimple() {
-    const osc = ac.createOscillator();
-    osc.type = 'sawtooth'; osc.frequency.value = 40;
-    const out = ac.createGain(); out.gain.value = 0;
-    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 800;
-    const drive = ac.createGain(); drive.gain.value = 1;
-    const nf = ac.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 900; nf.Q.value = 0.8;
-    const ng = ac.createGain(); ng.gain.value = 0;
-    osc.connect(drive); drive.connect(lp); lp.connect(out); out.connect(master);
-    osc.start();
-    banks.push({ osc: osc, body: osc, lp: lp, out: out, drive: drive, nf: nf, ng: ng });
+    const osc = ac.createOscillator(), lp = ac.createBiquadFilter(), bus = ac.createGain();
+    osc.type = 'sawtooth'; osc.frequency.value = 40; lp.type = 'lowpass'; lp.frequency.value = 700; bus.gain.value = 0;
+    osc.connect(lp); lp.connect(bus); bus.connect(master); osc.start();
+    engine = { bus: bus, simple: osc, rpm: 900, load: 0, blip: 0, limit: 0 };
+  }
+
+  // Výstřel do výfuku: krátká rána s hloubkou, prasknutím a dozvukem v tlumiči.
+  function pop(vol, when) {
+    if (!ready || !engine) return;
+    const t = ac.currentTime + (when || 0), pan = panNode(Math.random() < 0.5 ? -0.45 : 0.45), out = ac.createGain();
+    out.gain.value = vol;
+    if (pan) { out.connect(pan); pan.connect(master); } else out.connect(master);
+    if (engineEcho) out.connect(engineEcho);
+    const hit = function (type, freq, q, level, dur) {
+      const n = noiseSrc(), f = ac.createBiquadFilter(), g = ac.createGain();
+      f.type = type; f.frequency.value = freq; f.Q.value = q;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(level, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      n.connect(f); f.connect(g); g.connect(out); n.start(t, Math.random()); n.stop(t + dur + 0.02);
+    };
+    const k = 0.8 + Math.random() * 0.5;
+    hit('bandpass', 210 * k, 1.1, 1.5, 0.11); hit('bandpass', 620 * k, 1.6, 0.8, 0.06); hit('highpass', 2400, 0.5, 0.28, 0.018);
+    const o = ac.createOscillator(), og = ac.createGain();
+    o.frequency.setValueAtTime(120 * k, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.09);
+    og.gain.setValueAtTime(0.7, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.13);
   }
 
   function buildFx() {
@@ -135,9 +148,9 @@ const Sound = (function () {
     squeal.f.type = 'bandpass'; squeal.f.frequency.value = 1900; squeal.f.Q.value = 7; squeal.g.gain.value = 0;
     squeal.n.connect(squeal.f); squeal.f.connect(squeal.g); squeal.g.connect(master); squeal.n.start();
 
-    intake = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
-    intake.f.type = 'bandpass'; intake.f.frequency.value = 500; intake.f.Q.value = 1.4; intake.g.gain.value = 0;
-    intake.n.connect(intake.f); intake.f.connect(intake.g); intake.g.connect(master); intake.n.start();
+    roll = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
+    roll.f.type = 'bandpass'; roll.f.frequency.value = 500; roll.f.Q.value = 1.4; roll.g.gain.value = 0;
+    roll.n.connect(roll.f); roll.f.connect(roll.g); roll.g.connect(master); roll.n.start();
 
     rainFx = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
     rainFx.f.type = 'bandpass'; rainFx.f.frequency.value = 1400; rainFx.f.Q.value = 0.45; rainFx.g.gain.value = 0;
@@ -174,7 +187,7 @@ const Sound = (function () {
             } catch { master.connect(ac.destination); }
           }
           tick();
-          if (!banks.length) { try { buildBanks(); } catch { banks.length = 0; buildSimple(); } }
+          if (!engine) { try { buildEngine(); } catch { buildSimple(); } }
           if (!wind) buildFx();
           setRain(rainLevel);
           ready = true;
@@ -201,7 +214,7 @@ const Sound = (function () {
         master.connect(comp); comp.connect(ac.destination);
       } catch { master.connect(ac.destination); }
       tick();
-      try { buildBanks(); } catch { banks.length = 0; buildSimple(); }
+      try { buildEngine(); } catch { buildSimple(); }
       buildFx();
       ready = true;
     } catch {
@@ -262,33 +275,67 @@ const Sound = (function () {
     play();
   }
 
-  // v: vozidlo, inp: vstupy, dt, onRoad: jede po vozovce
-  function update(v, inp, dt, onRoad, edge) {
+  function updateEngine(v, thr, dt, t, inside) {
+    const E = engine, sp = v.speed || 0;
+    // řazení nahoru: na chvíli bez tahu a výstřel, dolů: meziplyn
+    if (v.gear !== lastGear) {
+      if (v.gear > lastGear && thr > 0) {
+        if (E.cut) { E.cut.gain.cancelScheduledValues(t); E.cut.gain.setTargetAtTime(0.16, t, 0.008); E.cut.gain.setTargetAtTime(1, t + 0.07, 0.022); }
+        pop(0.34, 0.035);
+      } else if (v.gear < lastGear && sp > 5) { E.blip = 0.16; if (Math.random() < 0.6) pop(0.2, 0.12); }
+      lastGear = v.gear;
+    }
+    E.blip = Math.max(0, E.blip - dt);
+    const want = Math.max(880, v.rpm) + (E.blip > 0 ? 750 : 0) + (sp < 0.5 && !thr ? Math.sin(t * 7.3) * 18 + Math.sin(t * 3.1) * 14 : 0);
+    E.rpm += (want - E.rpm) * (1 - Math.exp(-dt * 22));
+    const load = E.blip > 0 ? 0.8 : thr;
+    E.load += (load - E.load) * (1 - Math.exp(-dt * (load > E.load ? 26 : 13)));
+    const rpm = E.rpm, high = Math.min(1, (rpm - 900) / 5900);
+    // omezovač otáček: rychlé vynechávání zážehů
+    E.limit = rpm > 6850 && thr ? E.limit + dt : 0;
+    const chop = E.limit > 0.05 && Math.floor(E.limit * 26) % 2 ? 0.35 : 1;
+    const loud = (0.46 + 0.6 * E.load + 0.4 * high) * (inside ? 0.86 : 1) * chop;
+    E.bus.gain.setTargetAtTime(E.simple ? loud * 0.3 : loud, t, chop < 1 ? 0.006 : 0.03);
+    if (E.simple) { E.simple.frequency.setTargetAtTime(rpm / 30, t, 0.03); return; }
+    const L = E.layers, on = Math.sin(E.load * Math.PI / 2), off = Math.cos(E.load * Math.PI / 2);
+    let k = 0;
+    while (k < L.length - 2 && rpm > L[k + 1].rpm) k++;
+    const x = Math.max(0, Math.min(1, (rpm - L[k].rpm) / (L[k + 1].rpm - L[k].rpm)));
+    L.forEach(function (l, i) {
+      const w = i === k ? Math.cos(x * Math.PI / 2) : i === k + 1 ? Math.sin(x * Math.PI / 2) : 0;
+      l.on.g.gain.setTargetAtTime(w * on, t, 0.018); l.off.g.gain.setTargetAtTime(w * off * 0.6, t, 0.018);
+      if (Math.abs(i - k) > 2) return;
+      const rate = Math.max(0.4, Math.min(2.2, rpm / l.rpm));
+      l.on.src.playbackRate.setTargetAtTime(rate, t, 0.012); l.off.src.playbackRate.setTargetAtTime(rate, t, 0.012);
+    });
+    E.wall.frequency.setTargetAtTime(inside ? 1500 + 1500 * E.load : 6500 + 9000 * E.load, t, 0.06);
+    E.boom.gain.setTargetAtTime(inside ? 5 : 2, t, 0.1);
+    if (engineEcho) engineEcho.gain.setTargetAtTime(inside ? 0.05 : 0.2, t, 0.1);
+    E.roar.f.frequency.setTargetAtTime(150 + rpm * 0.072, t, 0.04);
+    E.roar.g.gain.setTargetAtTime(E.load * (0.05 + 0.16 * high) * (inside ? 1.5 : 0.7), t, 0.05);
+    E.whine.forEach(function (w) {
+      const f = (90 + sp * 31) * w.k;
+      w.o.frequency.setTargetAtTime(f, t, 0.03);
+      w.g.gain.setTargetAtTime(Math.min(1, sp / 22) * (w.k === 1 ? 0.011 : 0.005) * (0.45 + 0.55 * E.load) * (inside ? 1.5 : 1), t, 0.06);
+    });
+  }
+
+  // v: vozidlo, inp: vstupy, dt, onRoad: jede po vozovce, edge: jízda po krajnici 0–1, inside: pohled z kabiny
+  function update(v, inp, dt, onRoad, edge, inside) {
     if (!ready) { ensure(); if (!ready) return; }
     if (ac.state === 'suspended' || ac.state === 'interrupted') kick();
     const t = ac.currentTime;
     const thr = inp.gas ? 1 : 0;
     const rpm = Math.max(800, v.rpm);
-    const cyc = rpm / 120;                       // kmitočet periody (dvě otáčky)
-    const load = thr * 0.75 + 0.25;
-    banks.forEach(function (b, i) {
-      b.osc.frequency.setTargetAtTime(cyc, t, 0.03);
-      if (b.body !== b.osc) b.body.frequency.setTargetAtTime(cyc * 4, t, 0.03);
-      b.lp.frequency.setTargetAtTime(380 + rpm * 0.55 + thr * 1400, t, 0.05);
-      b.drive.gain.setTargetAtTime(0.9 + thr * 1.6, t, 0.06);
-      b.out.gain.setTargetAtTime((0.1 + 0.25 * load + (rpm - 900) / 6000 * 0.12) * (i ? 1 : 0.97), t, 0.05);
-      if (b.nf && b.ng && b.nf.frequency) {
-        b.nf.frequency.setTargetAtTime(600 + rpm * 0.45, t, 0.05);
-        b.ng.gain.setTargetAtTime(0.012 + 0.05 * thr * (rpm / 7000), t, 0.05);
-      }
-    });
+    updateEngine(v, thr, dt, t, !!inside);
     if (!wind) return;
     const sp = v.speed || 0;
     const dirt = onRoad ? 0 : Math.min(0.06, sp * 0.004);
-    wind.g.gain.setTargetAtTime(Math.min(0.22, sp * sp * 0.00018 + dirt), t, 0.15);
+    wind.g.gain.setTargetAtTime(Math.min(0.15, sp * sp * 0.00008 + dirt), t, 0.15);
     wind.f.frequency.setTargetAtTime(500 + sp * 25, t, 0.2);
-    intake.g.gain.setTargetAtTime(thr * 0.03 * (rpm / 6000), t, 0.06);
-    intake.f.frequency.setTargetAtTime(300 + rpm * 0.5, t, 0.1);
+    // valení pneumatik po asfaltu
+    roll.g.gain.setTargetAtTime(v.air > 0.05 ? 0 : Math.min(0.075, sp * 0.0021) * (onRoad ? 1 : 1.5), t, 0.08);
+    roll.f.frequency.setTargetAtTime((onRoad ? 170 : 110) + sp * 7, t, 0.1);
     let sq = 0;
     if (!v.air) {
       const slide = Math.abs(v.vl || 0);
@@ -306,10 +353,12 @@ const Sound = (function () {
       burst(0.045, 0.045 * rim, 78, 0.55);
       rumbleCool = 0.11;
     }
-    if (lastThr > 0.5 && thr === 0 && rpm > 3200) { burst(0.12, 0.35, 220, 1.2); popCool = 0.12; for (let k = 1; k <= 3; k++) setTimeout(function () { burst(0.08, 0.22 + Math.random() * 0.12, 180 + Math.random() * 200, 1.4); }, 90 * k + Math.random() * 60); }
-    else if (thr === 0 && rpm > 3000 && sp > 6 && popCool <= 0 && Math.random() < dt * 5) { burst(0.07, 0.18, 200 + Math.random() * 250, 1.4); popCool = 0.15; }
-    if (v.gear !== lastGear && thr > 0 && v.gear > lastGear) burst(0.1, 0.16, 260, 1);
-    lastGear = v.gear;
+    // ubrání plynu ve vysokých otáčkách: série výstřelů, pak občas další
+    if (lastThr > 0.5 && thr === 0 && rpm > 3400) {
+      const n = 2 + Math.floor(Math.random() * 4);
+      for (let k = 0; k < n; k++) pop(0.42 * (1 - k * 0.13) * (0.7 + Math.random() * 0.5), 0.05 + k * 0.065 + Math.random() * 0.05);
+      popCool = 0.45;
+    } else if (thr === 0 && rpm > 3000 && sp > 6 && popCool <= 0 && Math.random() < dt * 4) { pop(0.16 + Math.random() * 0.16); popCool = 0.14; }
     lastThr = thr;
   }
 
@@ -322,8 +371,12 @@ const Sound = (function () {
   function silence() {
     if (!ready) return;
     const t = ac.currentTime;
-    banks.forEach(function (b) { b.out.gain.setTargetAtTime(0, t, 0.1); if (b.ng) b.ng.gain.setTargetAtTime(0, t, 0.1); });
-    if (wind) { wind.g.gain.setTargetAtTime(0, t, 0.1); squeal.g.gain.setTargetAtTime(0, t, 0.1); intake.g.gain.setTargetAtTime(0, t, 0.1); }
+    if (engine) {
+      engine.bus.gain.setTargetAtTime(0, t, 0.1);
+      if (engine.roar) engine.roar.g.gain.setTargetAtTime(0, t, 0.1);
+      if (engine.whine) engine.whine.forEach(function (w) { w.g.gain.setTargetAtTime(0, t, 0.1); });
+    }
+    if (wind) { wind.g.gain.setTargetAtTime(0, t, 0.1); squeal.g.gain.setTargetAtTime(0, t, 0.1); roll.g.gain.setTargetAtTime(0, t, 0.1); }
     if (rainFx) rainFx.g.gain.setTargetAtTime(rainLevel * 0.11, t, 0.2);
   }
 

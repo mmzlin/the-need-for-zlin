@@ -1,0 +1,74 @@
+// Hlas motoru: smyčky spočítané z modelu výfuku. V8 s křížovým hřídelem, každá řada válců má vlastní svod.
+// Výbuch = tlakový pulz a turbulence, ty projdou svodem (vlna se vrací s opačným znaménkem), propojkou mezi řadami,
+// tlumičem (pevné rezonance) a nakonec přebuzením. Pro každé otáčky je smyčka v tahu a smyčka bez plynu, sound.js mezi nimi prolíná.
+const EngineVoice = (function () {
+  const RATE = 32000;
+  const LAYERS = [900, 1500, 2300, 3300, 4500, 5700, 6900];
+  const FIRE = [[0, 0.25, 0.375, 0.75], [0.125, 0.5, 0.625, 0.875]];   // zážehy levé a pravé řady ve dvou otáčkách hřídele
+  const BODY = [[92, 1.1, 1.5], [178, 1.8, 1.0], [395, 1.6, 0.6], [860, 1.6, 0.7], [1750, 1.4, 0.55]];   // rezonance tlumiče: Hz, Q, síla
+  const store = {};
+
+  function random(seed) { let s = seed; return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
+
+  function render(rpm, on) {
+    const rnd = random(rpm * 2 + (on ? 1 : 7919)), cycles = Math.max(14, Math.round(rpm / 120 * 1.1));
+    const N = Math.round(cycles * 120 / rpm * RATE), out = [];
+    const raw = FIRE.map(function (fire, bank) {
+      const e = new Float32Array(N), hold = 0.0008 + 0.75 / rpm, len = Math.min(N, Math.floor(RATE * hold * 7));
+      const own = fire.map(function () { return (0.72 + rnd() * 0.56) * (bank ? 0.84 : 1); });   // žádné dva válce netáhnou stejně
+      for (let c = 0; c < cycles; c++) fire.forEach(function (p, k) {
+        let amp = own[k] * (0.94 + rnd() * 0.12);
+        if (!on) { const q = rnd(); amp *= q < 0.14 ? 0.15 : q > 0.94 ? 2.3 : 0.55 + rnd() * 0.6; }   // bez plynu motor vynechává a střílí
+        const t0 = Math.floor((c + p + (rnd() - 0.5) * (on ? 0.006 : 0.016)) / cycles * N) + N;
+        for (let i = 0; i < len; i++) {
+          const t = i / RATE, env = (1 - Math.exp(-t / 0.00022)) * Math.exp(-t / hold);
+          const back = -0.34 * Math.exp(-Math.pow((t - hold * 3.1) / (hold * 0.9), 2));   // podtlak za pulzem
+          e[(t0 + i) % N] += amp * (env + back + env * (rnd() * 2 - 1) * (on ? 0.42 : 0.24));
+        }
+      });
+      // svod: odražená vlna, zvukem laděný podle délky, u každé řady jiné
+      const D = Math.round(RATE * (bank ? 0.0064 : 0.0057)), g = on ? 0.52 : 0.6, y = new Float32Array(N);
+      let lp = 0;
+      for (let pass = 0; pass < 2; pass++) for (let n = 0; n < N; n++) { lp += (y[(n - D + N) % N] - lp) * 0.42; y[n] = e[n] - g * lp; }
+      return y;
+    });
+    const cross = Math.round(RATE * 0.0031);
+    for (let b = 0; b < 2; b++) {
+      const own = raw[b], other = raw[1 - b], y = new Float32Array(N);
+      const F = BODY.map(function (f) {   // pásmové propusti
+        const w = 2 * Math.PI * f[0] * (b ? 1.04 : 0.97) / RATE, al = Math.sin(w) / (2 * f[1]), a0 = 1 + al;
+        return { b0: al / a0, a1: -2 * Math.cos(w) / a0, a2: (1 - al) / a0, k: f[2] * (on || f[0] < 600 ? 1 : 0.45), x1: 0, x2: 0, y1: 0, y2: 0 };
+      });
+      let hx = 0, hy = 0;
+      for (let pass = 0; pass < 2; pass++) for (let n = 0; n < N; n++) {   // druhý průchod naváže na první, smyčka nemá šev
+        const x0 = own[n] + 0.24 * other[(n - cross + N) % N];
+        hy = 0.9935 * (hy + x0 - hx); hx = x0;   // bez stejnosměrné složky
+        let s = hy * (on ? 0.75 : 0.3);
+        for (let q = 0; q < F.length; q++) {
+          const f = F[q], v = f.b0 * (hy - f.x2) - f.a1 * f.y1 - f.a2 * f.y2;
+          f.x2 = f.x1; f.x1 = hy; f.y2 = f.y1; f.y1 = v; s += v * f.k;
+        }
+        y[n] = s;
+      }
+      let sum = 0;
+      for (let n = 0; n < N; n++) sum += y[n] * y[n];
+      const lift = (on ? 1.05 : 0.55) / Math.sqrt(sum / N + 1e-9);
+      sum = 0;
+      for (let n = 0; n < N; n++) { const v = Math.tanh(y[n] * lift + 0.3) - Math.tanh(0.3); y[n] = v; sum += v * v; }
+      const level = 0.24 / Math.sqrt(sum / N + 1e-9);
+      for (let n = 0; n < N; n++) y[n] *= level;
+      out.push(y);
+    }
+    return out;
+  }
+
+  function get(rpm, on) { const k = rpm + (on ? 'a' : 'b'); return store[k] || (store[k] = render(rpm, on)); }
+  // připraví smyčky po jedné mezi snímky, ať první klepnutí na start nečeká
+  function prepare() {
+    const todo = [];
+    LAYERS.forEach(function (r) { todo.push([r, true], [r, false]); });
+    (function next() { const q = todo.shift(); if (q) { get(q[0], q[1]); setTimeout(next, 30); } })();
+  }
+  return { RATE: RATE, LAYERS: LAYERS, get: get, prepare: prepare };
+})();
+if (typeof module !== 'undefined') module.exports = EngineVoice;

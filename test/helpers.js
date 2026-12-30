@@ -35,13 +35,14 @@ function loadWorld(opts) {
     console: console,
     document: { createElement: fakeCanvas, createElementNS: fakeCanvas }
   });
+  ctx.TRACK_FORCE = opts && opts.track || 'svahy';
   vm.runInContext(read('vendor/three.min.js'), ctx);
-  ['textures', 'textures2', 'nature', 'sky', 'walls', 'world', 'batch', 'landmarks', 'signs', 'gates', 'physics'].forEach(function (n) {
+  ['track', 'naddata', 'nadnet', 'textures', 'textures2', 'nature', 'sky', 'walls', 'world', 'nadtex', 'nadworld', 'batch', 'landmarks', 'signs', 'gates', 'physics'].forEach(function (n) {
     vm.runInContext(read('src/' + n + '.js'), ctx, { filename: n + '.js' });
   });
   if (opts && opts.noBatch) vm.runInContext('batchStatic = function () {};', ctx);
   return vm.runInContext('const scene = new THREE.Scene(); buildWorld(scene);' +
-    '({ THREE, scene, ROAD, ROAD_SHIFT, CHECKPOINTS, OBSTACLES, WORLD_HALF, Physics, heightAt, roadDistAt, crossedGate, sharpBends })', ctx);
+    '({ THREE, scene, ROAD, ROAD_SHIFT, CHECKPOINTS, OBSTACLES, WORLD_HALF, Physics, heightAt, roadDistAt, crossedGate, sharpBends, curveDirection, bendAhead, NAD_ARROWS, NAD_ZEBRAS, NadNet })', ctx);
 }
 
 module.exports = { ROOT: ROOT, read: read, storage: storage, loadWorld: loadWorld };

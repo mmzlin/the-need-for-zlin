@@ -14,14 +14,14 @@ function partMesh(p, mat) {
   return m;
 }
 
-// h = { cx, cz, tx, tz, W, D, floors, floorH, bayW, shift, tint, soklTint }. Doplní base (výška přízemí), lo a faces:
+// h = { cx, cz, tx, tz, W, D, floors, floorH, bayW (nebo bayWs pro každou stěnu), shift, tint, soklTint }. Doplní base (výška přízemí), lo a faces:
 // 0 čelo +z, 1 bok +x, 2 zadní −z, 3 bok −x; u každé stěny osy zleva doprava při pohledu zvenku.
 function settleHouse(h) {
   const a = h.W / 2, b = h.D / 2;
   const at = function (x, z) { return heightAt(h.cx + h.tx * x - h.tz * z, h.cz + h.tz * x + h.tx * z); };
   h.at = at;
-  h.faces = [[-a, b, a, b, 0, 1], [a, b, a, -b, 1, 0], [a, -b, -a, -b, 0, -1], [-a, -b, -a, b, -1, 0]].map(function (w) {
-    const len = Math.hypot(w[2] - w[0], w[3] - w[1]), n = Math.max(h.minBays || 1, Math.round(len / h.bayW)), bays = [];
+  h.faces = [[-a, b, a, b, 0, 1], [a, b, a, -b, 1, 0], [a, -b, -a, -b, 0, -1], [-a, -b, -a, b, -1, 0]].map(function (w, k) {
+    const len = Math.hypot(w[2] - w[0], w[3] - w[1]), n = Math.max(h.minBays || 1, Math.round(len / (h.bayWs ? h.bayWs[k] : h.bayW))), bays = [];
     for (let i = 0; i < n; i++) {
       let hi = -Infinity, lo = Infinity;
       const steps = Math.max(2, Math.ceil(len / n / 0.75));
@@ -31,7 +31,7 @@ function settleHouse(h) {
       }
       bays.push({ hi: hi, lo: lo, row: 0 });
     }
-    return { w: w, n: n, bays: bays };
+    return { w: w, n: n, bays: bays, flip: !!(h.flips && h.flips[k]) };
   });
   h.base = -Infinity; h.lo = Infinity;
   h.faces.forEach(function (f) { f.bays.forEach(function (c) { h.base = Math.max(h.base, c.hi + SOKL); h.lo = Math.min(h.lo, c.lo); }); });
@@ -54,10 +54,11 @@ function shellInto(h, walls, sokl, cellar, ox, oy, oz) {
   const sh = h.shift || 0;
   h.faces.forEach(function (f) {
     const w = f.w, n = f.n, len = Math.hypot(w[2] - w[0], w[3] - w[1]);
-    quad(walls, w, 0, 1, 0, h.H, 0, sh, sh + n, sh, sh + h.floors, h.tint);
+    // flip = zrcadlově otočená kresba stěny (druhé nároží téhož domu)
+    quad(walls, w, 0, 1, 0, h.H, 0, sh + (f.flip ? n : 0), sh + (f.flip ? 0 : n), sh, sh + h.floors, h.tint);
     f.bays.forEach(function (c, i) {
       const y = c.row * h.floorH, t0 = i / n, t1 = (i + 1) / n, bottom = h.lo - h.base - 0.8;
-      if (c.row < 0) quad(walls, w, t0, t1, y, 0, 0, sh + i, sh + i + 1, sh + c.row, sh, h.tint);
+      if (c.row < 0) quad(walls, w, t0, t1, y, 0, 0, sh + (f.flip ? n - i : i), sh + (f.flip ? n - i - 1 : i + 1), sh + c.row, sh, h.tint);
       quad(sokl, w, t0, t1, bottom, y, 0, t0 * len / 3, t1 * len / 3, (bottom - y) / 3, 0, h.soklTint);
       if (h.base + y - c.hi > 1.25) {
         const mid = (i + 0.7) / n, half = 0.42 / len;
@@ -67,12 +68,22 @@ function shellInto(h, walls, sokl, cellar, ox, oy, oz) {
   });
 }
 
+// wallMat může být pole čtyř materiálů, pro každou stěnu jiný.
 // Samostatný dům jako skupina s počátkem ve středu půdorysu ve výšce přízemí. Osa x běží podél silnice.
 function buildHouse(scene, mats, h, wallMat, roofMat, soklMat) {
   settleHouse(h);
   const walls = shellPart(), sokl = shellPart(), cellar = shellPart(), g = new THREE.Group();
-  shellInto(h, walls, sokl, cellar, 0, 0, 0);
-  g.add(partMesh(walls, wallMat), partMesh(sokl, soklMat));
+  if (Array.isArray(wallMat)) {
+    h.faces.forEach(function (f, k) {
+      const own = shellPart();
+      shellInto(Object.assign({}, h, { faces: [f] }), own, sokl, cellar, 0, 0, 0);
+      g.add(partMesh(own, wallMat[k]));
+    });
+  } else {
+    shellInto(h, walls, sokl, cellar, 0, 0, 0);
+    g.add(partMesh(walls, wallMat));
+  }
+  g.add(partMesh(sokl, soklMat));
   if (cellar.idx.length) { const m = partMesh(cellar, mats.cellar); m.castShadow = false; g.add(m); }
   const roof = new THREE.PlaneGeometry(h.W, h.D), uv = roof.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * h.W / 6, uv.getY(i) * h.D / 6);

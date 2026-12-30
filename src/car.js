@@ -69,7 +69,7 @@ function makeCar(envMap) {
     gap: new THREE.MeshBasicMaterial({ color: lin(0x120304) }),
     chrome: std(0xdfe3e8, 0.14, 1, { envMapIntensity: 1.1 }),
     steel: std(0x9aa0a6, 0.32, 0.9),
-    alloy: std(0xb9bec4, 0.26, 0.85, { side: THREE.DoubleSide }),
+    alloy: std(0xb07a35, 0.3, 0.75, { side: THREE.DoubleSide }),
     tire: new THREE.MeshLambertMaterial({ color: lin(0x26262a) }),
     glass: std(0x0b1114, 0.04, 0.0, { transparent: true, opacity: 0.66, envMapIntensity: 1.0, depthWrite: false }),
     lens: std(0xffffff, 0.05, 0.0, { transparent: true, opacity: 0.16, envMapIntensity: 1.2, depthWrite: false }),
@@ -225,7 +225,7 @@ function makeCar(envMap) {
   };
   const deco = function (map, rough) { return std(0xffffff, rough || 0.4, 0, { map: map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); };
   M.decal = deco(textTex('the need for zlin', 1024, 96, 'italic 900 74px Arial, Helvetica, sans-serif', '#f4f1e8'));
-  const dl = Kit.patch(S, toS([[0.42, 0.345], [-0.44, 0.345], [-0.44, 0.272], [0.42, 0.272]]), 0.004, 3), dr = Kit.mirrorX(dl), du = dr.attributes.uv;
+  const dl = Kit.patch(S, toS([[0.42, 0.345], [-0.44, 0.345], [-0.44, 0.272], [0.42, 0.272]]), 0.006, 3), dr = Kit.mirrorX(dl), du = dr.attributes.uv;
   for (let i = 0; i < du.count; i++) du.setX(i, 1 - du.getX(i));
   P.add(M.decal, dl, dr);
 
@@ -288,8 +288,6 @@ function makeCar(envMap) {
   P.add(plateMat, Kit.at(new THREE.PlaneGeometry(0.50, 0.112), 0, 0.655, S(L, 0.655, 0)[2] - 0.014, 0, Math.PI, 0));
   P.add(M.trim, Kit.at(Kit.rbox(0.53, 0.138, 0.012, 0.006), 0, 0.655, S(L, 0.655, 0)[2] - 0.006), Kit.at(Kit.rbox(0.30, 0.014, 0.025, 0.006), 0, 0.735, S(L, 0.735, 0)[2] - 0.012));
   P.both(M.lamp, Kit.at(new THREE.BoxGeometry(0.03, 0.004, 0.012), 0.09, 0.727, S(L, 0.735, 0)[2] - 0.016));
-  P.add(plateMat, Kit.at(new THREE.PlaneGeometry(0.50, 0.112), 0, 0.352, S(0, 0.352, 0)[2] + 0.034));
-  P.add(M.trim, Kit.at(Kit.rbox(0.53, 0.138, 0.02, 0.006), 0, 0.352, S(0, 0.352, 0)[2] + 0.022));
   badge(S(L, 0.905, 0), Math.PI / 2 + 0.05);
   M.script = deco(textTex('ZLÍN', 256, 64, 'italic 900 52px Arial, Helvetica, sans-serif', '#dfe3e8'), 0.25);
   const sc = S(sR(0.52), 0.70, 0.006);
@@ -333,7 +331,10 @@ function makeCar(envMap) {
     Kit.tube([[0.50, 1.12, -0.70], [-0.60, 0.62, -0.70]], 0.016, 8, 8), Kit.tube([[0.44, 1.15, -0.70], [0.46, 0.86, -1.25]], 0.016, 8, 8), Kit.tube([[-0.44, 1.15, -0.70], [-0.46, 0.86, -1.25]], 0.016, 8, 8));
   P.add(M.mirror, Kit.at(Kit.rbox(0.2, 0.055, 0.015, 0.006), 0, 1.20, 0.27));
 
+  RaceKit.add(P, M, std, deco);
   const extra = P.build(root);
+  // křídlo a lemy vrhají stín s karoserií
+  extra.forEach(function (m) { if (m.material === M.carbon || m.material === M.gloss) m.castShadow = true; });
   extra.forEach(function (m) { if (m.material === M.glass || m.material === M.lens) m.renderOrder = 2; });
 
   // ---- kola ----
@@ -375,6 +376,6 @@ function makeCar(envMap) {
   }
   return {
     root: root, cabin: cabin, wheels: wheels, tailMats: [M.tail], reverseMat: M.reverse, setInside: setInside, paint: bodyPaint, bodyGeo: bodyGeo, mats: M,
-    exhaust: [{ x: -0.47, y: 0.292, z: -2.24 }, { x: 0.47, y: 0.292, z: -2.24 }]
+    exhaust: [{ x: -0.47, y: 0.292, z: -2.30 }, { x: 0.47, y: 0.292, z: -2.30 }]
   };
 }

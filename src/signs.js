@@ -27,39 +27,46 @@ function hitLamp(o, speed) {
   o.lamp.t = 0;
 }
 
+// Lampa na místě (x, z), (dx, dz) míří nad silnici. globe = nízká lampa s mléčnou koulí, jinak výložník; k = výška proti běžné lampě.
+let lampParts = null;
+function addLamp(scene, x, z, dx, dz, globe, k) {
+  if (!lampParts) {
+    const pole = new THREE.MeshPhongMaterial({ color: 0x6c7075, shininess: 30 });
+    const part = function (geo, y, z) { const m = new THREE.Mesh(geo, pole); m.position.set(0, y, z); m.updateMatrixWorld(true); return m; };
+    LAMP_HALO.map = makeGlowTexture();
+    lampParts = {
+      pole: pole, housing: new THREE.MeshPhongMaterial({ color: 0x4a4d52, shininess: 40 }),
+      mast: mergeMeshes([part(new THREE.CylinderGeometry(0.07, 0.11, 6.4, 8), 3.2, 0), part(new THREE.CylinderGeometry(0.18, 0.22, 0.28, 8), 0.14, 0), part(new THREE.BoxGeometry(0.09, 0.09, 2.5), 6.35, 1.25)]).geometry,
+      low: mergeMeshes([part(new THREE.CylinderGeometry(0.05, 0.075, 4.1, 8), 2.05, 0), part(new THREE.CylinderGeometry(0.12, 0.15, 0.7, 8), 0.35, 0), part(new THREE.CylinderGeometry(0.13, 0.08, 0.12, 10), 4.12, 0)]).geometry
+    };
+  }
+  const P = lampParts, g = new THREE.Group(), toward = new THREE.Group();   // výložník se svítidlem míří nad silnici
+  g.position.set(x, heightAt(x, z), z);
+  toward.rotation.y = Math.atan2(dx, dz);
+  if (k) toward.scale.setScalar(k);
+  const mast = new THREE.Mesh(globe ? P.low : P.mast, P.pole);
+  mast.castShadow = true;
+  const lamp = new THREE.Mesh(globe ? new THREE.SphereGeometry(0.27, 12, 5, 0, 6.2832, 0, 1.25) : new THREE.BoxGeometry(0.5, 0.14, 0.95), P.housing);
+  const bulb = new THREE.Mesh(globe ? new THREE.SphereGeometry(0.25, 14, 10) : new THREE.BoxGeometry(0.4, 0.04, 0.75), LAMP_LIGHT);
+  const halo = new THREE.Sprite(LAMP_HALO), off = globe ? 0 : 2.4;
+  lamp.position.set(0, globe ? 4.42 : 6.3, off);
+  bulb.position.set(0, globe ? 4.4 : 6.22, off);
+  halo.position.set(0, globe ? 4.4 : 6.12, off);
+  halo.scale.set(3.4, 3.4, 1);
+  toward.add(mast, lamp, bulb, halo);
+  g.add(toward);
+  scene.add(g);
+  const rec = { group: g, amp: 0, t: 0, dx: dz, dz: -dx };
+  LAMPS.push(rec);
+  OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.11, lamp: rec });
+}
+
 function buildLamps(scene) {
-  const pole = new THREE.MeshPhongMaterial({ color: 0x6c7075, shininess: 30 });
-  const headMat = LAMP_LIGHT;
-  LAMP_HALO.map = makeGlowTexture();
-  const housing = new THREE.MeshPhongMaterial({ color: 0x4a4d52, shininess: 40 });
-  const part = function (geo, y, z) { const m = new THREE.Mesh(geo, pole); m.position.set(0, y, z); m.updateMatrixWorld(true); return m; };
-  const mastGeo = mergeMeshes([part(new THREE.CylinderGeometry(0.07, 0.11, 6.4, 8), 3.2, 0), part(new THREE.CylinderGeometry(0.18, 0.22, 0.28, 8), 0.14, 0), part(new THREE.BoxGeometry(0.09, 0.09, 2.5), 6.35, 1.25)]).geometry;
   const n = ROAD.length;
   for (let i = 10; i < n - 10; i += 34) {
     const f = roadFrame(i);
     const side = (i / 34) % 2 ? 1 : -1;
-    const x = f.x + f.px * side * POLE_OFF;
-    const z = f.z + f.pz * side * POLE_OFF;
-    const y = heightAt(x, z);
-    const g = new THREE.Group();
-    g.position.set(x, y, z);
-    const toward = new THREE.Group();   // výložník se svítidlem míří nad silnici
-    toward.rotation.y = Math.atan2(-f.px * side, -f.pz * side);
-    const mast = new THREE.Mesh(mastGeo, pole);
-    mast.castShadow = true;
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.95), housing);
-    lamp.position.set(0, 6.3, 2.4);
-    const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.75), headMat);
-    bulb.position.set(0, 6.22, 2.4);
-    const halo = new THREE.Sprite(LAMP_HALO);
-    halo.position.set(0, 6.12, 2.4);
-    halo.scale.set(3.4, 3.4, 1);
-    toward.add(mast, lamp, bulb, halo);
-    g.add(toward);
-    scene.add(g);
-    const rec = { group: g, amp: 0, t: 0, dx: -f.pz * side, dz: f.px * side };
-    LAMPS.push(rec);
-    OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.11, lamp: rec });
+    addLamp(scene, f.x + f.px * side * POLE_OFF, f.z + f.pz * side * POLE_OFF, -f.px * side, -f.pz * side);
   }
 }
 
@@ -83,7 +90,7 @@ function addSign(scene, tex, w, h, idx, off, poleH) {
 }
 
 function curveDirection(i) {
-  return roadTurn(i - 10, i + 10) > 0 ? 'curveL' : 'curveR';
+  return roadTurn(i - 10, i + 10) > 0 ? 'curveR' : 'curveL';
 }
 
 function buildZebra(scene, i0, mat) {
@@ -92,9 +99,11 @@ function buildZebra(scene, i0, mat) {
   scene.add(mesh);
 }
 
-function buildBusStop(scene, idx, name) {
-  const f = roadFrame(idx);
-  const off = 7.4;
+// f a off: jiné místo než trať u vzorku idx (zastávka v ulici mimo závodní trasu, bez značek).
+function buildBusStop(scene, idx, name, f, off) {
+  const aside = !!f;
+  f = f || roadFrame(idx);
+  off = off || 7.4;
   const cx = f.x + f.px * off;
   const cz = f.z + f.pz * off;
   const y = heightAt(cx, cz);
@@ -119,44 +128,47 @@ function buildBusStop(scene, idx, name) {
   g.traverse(function (m) { if (m.isMesh) m.castShadow = false; });
   scene.add(g);
   OBSTACLES.push({ type: 'box', cx: cx, cz: cz, ux: f.tx, uz: f.tz, hw: 1.8, hd: 0.75 });
+  if (aside) return;
   addSign(scene, makeRoadSignTexture('stop'), 0.9, 0.9, idx - 3, 5.6, 2.6);
   addSign(scene, makeStreetSignTexture(name, 'zastávka'), 1.5, 0.375, idx - 3, 5.6, 2.1);
 }
 
 // Trolejové vedení: sloupy s výložníkem nad osou silnice a dva dráty se zavěšením mezi sloupy.
-function buildTrolleyWires(scene) {
+// Bez dalších údajů vede nad závodní tratí. o = { poles: indexy sloupů, frame(i), off: vzdálenost sloupu, lanes: osy stop }.
+function buildTrolleyWires(scene, o) {
   const pole = new THREE.MeshPhongMaterial({ color: 0x55595e, shininess: 25 });
   const n = ROAD.length;
-  const poles = [];
-  for (let i = 27; i < n - 20; i += 34) poles.push(i);
+  const frame = o ? o.frame : roadFrame, off = o ? o.off : POLE_OFF, lanes = o ? o.lanes : [0], reach = off + 0.15 - lanes[0];
+  const poles = o ? o.poles : [];
+  if (!o) for (let i = 27; i < n - 20; i += 34) poles.push(i);
   const verts = [];
   poles.forEach(function (i, k) {
-    const f = roadFrame(i);
-    const x = f.x + f.px * POLE_OFF;
-    const z = f.z + f.pz * POLE_OFF;
+    const f = frame(i);
+    const x = f.x + f.px * off;
+    const z = f.z + f.pz * off;
     const y = heightAt(x, z);
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 7.4, 8), pole);
     shaft.position.set(x, y + 3.7, z);
     shaft.castShadow = true;
     scene.add(shaft);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.09, 0.09), pole);
-    arm.position.set(x - f.px * 3.05, y + 6.5, z - f.pz * 3.05);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(o ? reach : 6.2, 0.09, 0.09), pole);
+    arm.position.set(x - f.px * (o ? reach / 2 : 3.05), y + 6.5, z - f.pz * (o ? reach / 2 : 3.05));
     arm.rotation.y = Math.atan2(f.pz, -f.px);
     scene.add(arm);
     OBSTACLES.push({ type: 'circle', x: x, z: z, r: 0.15 });
     if (k < poles.length - 1) {
       const j = poles[k + 1];
-      for (let side = -1; side <= 1; side += 2) {
+      lanes.forEach(function (lane) { for (let side = -1; side <= 1; side += 2) {
         let prev = null;
         for (let s = i; s <= j; s += 3) {
           const t = (s - i) / (j - i);
-          const sg = roadFrame(s);
+          const sg = frame(s);
           const sag = 0.5 * Math.sin(Math.PI * t);
-          const p = [sg.x + sg.px * side * 0.55, ROAD[s].y + 6.5 - sag, sg.z + sg.pz * side * 0.55];
+          const p = [sg.x + sg.px * (lane + side * 0.55 * (o ? 0.6 : 1)), sg.y + 6.5 - sag, sg.z + sg.pz * (lane + side * 0.55 * (o ? 0.6 : 1))];
           if (prev) verts.push(prev[0], prev[1], prev[2], p[0], p[1], p[2]);
           prev = p;
         }
-      }
+      } });
     }
   });
   const geo = new THREE.BufferGeometry();
@@ -227,7 +239,7 @@ function buildApexKerbs(scene) {
   const n = ROAD.length;
   sharpBends().forEach(function (turn) {
     const i = turn.i;
-    const left = turn.angle > 0;
+    const left = turn.angle < 0;
     const h0 = left ? -3.42 : 2.42;
     const h1 = left ? -2.42 : 3.42;
     const i0 = Math.max(8, i - 16);

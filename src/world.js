@@ -52,6 +52,7 @@ let ROAD = [];
 let ROAD_SHIFT = 0;
 let ROAD_CORE_N = 0;
 (function buildRoadPath() {
+  if (NadNet) { ROAD = NadNet.route; ROAD_CORE_N = ROAD.length; return; }
   const curve = new THREE.CatmullRomCurve3(
     ROAD_CTRL.map(function (p) { return new THREE.Vector3(p[0], 0, p[1]); }),
     false,
@@ -100,6 +101,7 @@ let ROAD_CORE_N = 0;
 // Centrální park s vodním biotopem (podle kudyznudy.cz: park 11 ha, biotop kolem 1000 m2 s kamennými zídkami).
 // Rovná plošina pod silnicí; jezírko tvoří dva překrývající se kruhy.
 const PARK = (function () {
+  if (NadNet) return { cx: 1e6, cz: 1e6, tx: 1, tz: 0, level: 0, flatR: 0, blend: 0, ponds: [] };   // park je jen u první trati
   const i = 318 + ROAD_SHIFT;
   const a = ROAD[i - 1];
   const b = ROAD[i + 1];
@@ -120,7 +122,9 @@ const PARK = (function () {
   };
 })();
 
+// Místo bez trávy, keřů a stromů: na první trati park, na druhé parkoviště a vjezdy.
 function inPark(x, z, margin) {
+  if (NadNet) return NadNet.onLot(x, z);
   return Math.hypot(x - PARK.cx, z - PARK.cz) < PARK.flatR + margin;
 }
 
@@ -129,6 +133,7 @@ const HM = new Float32Array(HM_N * HM_N);
 // Vzdálenost od nejbližšího bodu silnice v metrech (pro poznání jízdy po trávě).
 const HMR = new Float32Array(HM_N * HM_N);
 (function buildHeightField() {
+  if (NadNet) { NadNet.fill(HM, HMR, HM_N, HM_CELL, WORLD_HALF); return; }
   const bestD2 = new Float32Array(HM_N * HM_N).fill(Infinity);
   const bestY = new Float32Array(HM_N * HM_N);
   const R = 6;
@@ -305,6 +310,7 @@ function makeCurb(side, material) {
 }
 
 function roadFrame(i) {
+  i = Math.max(0, Math.min(ROAD.length - 1, i));   // za koncem trati platí poslední vzorek
   const a = ROAD[Math.max(0, i - 1)];
   const b = ROAD[Math.min(ROAD.length - 1, i + 1)];
   let tx = b.x - a.x;
@@ -316,11 +322,23 @@ function roadFrame(i) {
   return { x: ROAD[i].x, y: ROAD[i].y, z: ROAD[i].z, tx: tx, tz: tz, px: -tz, pz: tx, yaw: Math.atan2(tx, tz) };
 }
 
-// Úhel mezi směry silnice ve dvou vzorcích, kladný = doleva.
+// Úhel, o který se trať stočí mezi dvěma vzorky. Kladný = doprava, záporný = doleva.
 function roadTurn(i0, i1) {
   const a = roadFrame(i0);
   const b = roadFrame(i1);
   return Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz);
+}
+
+// Nejostřejší zatáčka před vozem: reach = kolik vzorků dopředu se dívat. Vrací úhel a vzdálenost ve vzorcích.
+function bendAhead(idx, reach) {
+  const out = { angle: 0, at: 0 };
+  for (let s = 10; s <= reach; s += 4) {
+    const i = idx + s;
+    if (i < 8 || i + 8 > ROAD.length - 1) continue;
+    const angle = roadTurn(i - 8, i + 8);
+    if (Math.abs(angle) > Math.abs(out.angle)) { out.angle = angle; out.at = s; }
+  }
+  return out;
 }
 
 // Vrcholy ostrých zatáček. Podle nich stojí svodidla, brzdné pruhy i krajnice.
@@ -363,8 +381,8 @@ function buildTerrain(scene, material) {
     const z = p.getZ(i);
     const steep = 1 - nrm.getY(i);
     const soil = smoothBand(0.025, 0.12, steep);
-    const forest = smoothBand(70, 110, y);
-    const urban = smoothBand(205, 235, z) * (1 - smoothBand(280, 330, Math.abs(x)));
+    const forest = NadNet ? 0 : smoothBand(70, 110, y);
+    const urban = NadNet ? 0 : smoothBand(205, 235, z) * (1 - smoothBand(280, 330, Math.abs(x)));
     const patch = 0.90 + 0.13 * Math.sin(x * 0.047 + z * 0.031) * Math.cos(z * 0.043 - x * 0.017);
     let r = 1.12;
     let g = 1.14;
@@ -542,9 +560,9 @@ function buildAvenue(scene, mats) {
 }
 
 // Kanály v jízdní stopě. Leží na asfaltu, bez kolize.
-function buildCovers(scene) {
-  const spots = [];
-  for (let i = 24; i < ROAD.length - 24; i += 34) spots.push(i);
+function buildCovers(scene, own) {
+  const spots = own || [];
+  if (!own) for (let i = 24; i < ROAD.length - 24; i += 34) spots.push(i);
   const geo = new THREE.CircleGeometry(0.36, 24);
   const mat = new THREE.MeshLambertMaterial({
     map: makeCoverTexture(),
@@ -826,7 +844,7 @@ function buildRoadside(scene, mats) {
   const railMat = new THREE.MeshLambertMaterial({ color: 0xb7b1a4 });
   sharpBends().forEach(function (turn) {
     const i = turn.i;
-    const outside = turn.angle > 0 ? 1 : -1;
+    const outside = turn.angle > 0 ? -1 : 1;
     for (let k = -8; k <= 10; k += 2) {
       const f = roadFrame(Math.max(4, Math.min(n - 5, i + k)));
       const x = f.x + f.px * outside * 6.15;
@@ -864,6 +882,7 @@ function buildHorizon(scene, mat) {
     let rr = 520 + rnd() * 40;
     const radius = 120 + rnd() * 60;
     pos.set(Math.cos(ang) * rr, 40, Math.sin(ang) * rr);
+    if (NadNet) pos.y = NadNet.ground(pos.x, pos.z) + (pos.z > 0 ? 8 : -34);   // na jihu svahy za údolím, na severu jen lesnatý hřeben
     // Kopec nesmí stát v prodloužené silnici za cílem ani před startem.
     let nearest = Infinity, nx = 0, nz = 0;
     for (let s = 0; s < ROAD.length; s += 2) {
@@ -919,7 +938,7 @@ function toLinearColors(scene) {
 
 // Hlavní sestavení světa. Volá se jednou z game.js.
 function buildWorld(scene) {
-  const soklTex = makeSoklTexture();
+  const soklTex = makeSoklTexture(), cityTex = makeCityTexture();
   const mats = {
     terrain: terrainMaterial(makeGrassTexture()),
     road: new THREE.MeshStandardMaterial({ map: makeAsphaltTexture(), roughness: 1, metalness: 0, side: THREE.DoubleSide }),
@@ -936,7 +955,8 @@ function buildWorld(scene) {
     conifer: foliageMaterial(makeNeedleTexture(), 0.40, '0.05 * position.y * length(position.xz)'),
     blades: foliageMaterial(makeBladeTexture(), 0.45, '0.16 * position.y'),
     horizon: new THREE.MeshLambertMaterial({ map: makeForestTexture() }),
-    city: facadeMaterial(makeCityTexture()),
+    city: facadeMaterial(cityTex),
+    cityTex: cityTex,
     towerGlass: facadeMaterial(makeTowerTexture()),
     towerRoof: new THREE.MeshLambertMaterial({ color: 0x6f8a5a }),
     towerConcrete: new THREE.MeshLambertMaterial({ color: 0xc4bcaa }),
@@ -946,6 +966,17 @@ function buildWorld(scene) {
   WORLD_MATS = mats;
 
   buildTerrain(scene, mats.terrain);
+  if (NadNet) buildNad(scene, mats); else buildSvahy(scene, mats);
+  buildGates(scene);
+  buildHorizon(scene, mats.horizon);
+  const start = buildStartGantry(scene);
+  toLinearColors(scene);
+  batchStatic(scene);
+  return start;
+}
+
+// První trať: Jižní svahy → centrum. Druhou staví nadworld.js.
+function buildSvahy(scene, mats) {
   scene.add(makeRibbon(-3.5, 3.5, 0.2, mats.road, 16));
   scene.add(makeRibbon(3.6, 5.6, 0.3, mats.pavement, 4));
   scene.add(makeRibbon(-5.6, -3.6, 0.3, mats.pavement, 4));
@@ -960,10 +991,4 @@ function buildWorld(scene) {
   buildShrubs(scene, mats);
   buildStreetFurniture(scene);
   buildRoadside(scene, mats);
-  buildGates(scene);
-  buildHorizon(scene, mats.horizon);
-  const start = buildStartGantry(scene);
-  toLinearColors(scene);
-  batchStatic(scene);
-  return start;
 }

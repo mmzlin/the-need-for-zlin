@@ -2,7 +2,7 @@
 // Pole "ms" nese čas v sekundách. Bez api zůstane tabulka jen v tomto zařízení.
 
 const Board = (function () {
-  const KEY = 'zlin-js-top-v2';
+  const KEY = 'zlin-js-top-v2' + (typeof TRACK === 'undefined' ? '' : TRACK.key);   // každá trať má vlastní časy
   const NAME_KEY = 'zlin-js-name';
   const IDS_KEY = 'zlin-js-ids';
   const TOP = 10;
@@ -233,7 +233,8 @@ const Board = (function () {
     loadLocal();
     emit();
     const cfg = window.ZLIN_CONFIG;
-    if (cfg && typeof cfg.api === 'string' && cfg.api) {
+    // sdílená tabulka na serveru patří první trati, časy druhé by se v ní pomíchaly
+    if (cfg && typeof cfg.api === 'string' && cfg.api && !(typeof TRACK !== 'undefined' && TRACK.key)) {
       api = cfg.api.replace(/\/+$/, '');
       anon = typeof cfg.anon === 'string' ? cfg.anon.trim() : '';
       try { myIds = JSON.parse(localStorage.getItem(IDS_KEY) || '[]').map(String); } catch { myIds = []; }

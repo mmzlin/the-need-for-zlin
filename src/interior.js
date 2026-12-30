@@ -17,23 +17,25 @@ const Interior = (function () {
     }, rep, rep);
   }
 
+  function speedMax() { return Physics.tuning.top > 34 ? 220 : 140; }   // rozsah tachometru podle naladění vozu
   function dialTex(kind) {
+    const SPEED_MAX = speedMax();
     return Kit.canvasTex(512, 512, function (g) {
-      const c = 256, A0 = 225 * Math.PI / 180, SW = 270 * Math.PI / 180, max = kind === 'speed' ? 140 : 8, red = 6.8;
+      const c = 256, A0 = 225 * Math.PI / 180, SW = 270 * Math.PI / 180, max = kind === 'speed' ? SPEED_MAX : 8, red = 6.8;
       const ang = function (v) { return A0 - v / max * SW; };
       const f = g.createRadialGradient(c, c, 40, c, c, 256);
       f.addColorStop(0, '#16181b'); f.addColorStop(0.8, '#0a0b0c'); f.addColorStop(1, '#050506');
       g.fillStyle = f; g.fillRect(0, 0, 512, 512);
       if (kind === 'tach') { g.strokeStyle = '#d8171c'; g.lineWidth = 20; g.beginPath(); g.arc(c, c, 218, -ang(red), -ang(8)); g.stroke(); }
       g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 3; g.beginPath(); g.arc(c, c, 232, -A0, -A0 + SW); g.stroke();
-      const major = kind === 'speed' ? 20 : 1, n = kind === 'speed' ? 28 : 40;
+      const major = kind === 'speed' ? 20 : 1, n = kind === 'speed' ? SPEED_MAX / 5 : 40;
       for (let i = 0; i <= n; i++) {
         const v = max * i / n, m = Math.abs(v / major - Math.round(v / major)) < 1e-6, half = kind === 'speed' ? i % 2 === 0 : i * 2 % 5 === 0 && !m;
         const a = ang(v), x = Math.cos(a), y = -Math.sin(a), hot = kind === 'tach' && v >= red - 1e-6;
         g.strokeStyle = hot ? '#ffb0a8' : '#f4f3ee'; g.lineWidth = m ? 9 : 4;
         g.beginPath(); g.moveTo(c + x * 230, c + y * 230); g.lineTo(c + x * (m ? 194 : half ? 204 : 213), c + y * (m ? 194 : half ? 204 : 213)); g.stroke();
         if (m) {
-          g.fillStyle = hot ? '#ff5a4a' : '#f4f3ee'; g.font = 'bold ' + (kind === 'speed' ? 44 : 56) + 'px Arial, Helvetica, sans-serif';
+          g.fillStyle = hot ? '#ff5a4a' : '#f4f3ee'; g.font = 'bold ' + (kind === 'speed' ? (SPEED_MAX > 140 ? 34 : 44) : 56) + 'px Arial, Helvetica, sans-serif';
           g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(Math.round(v)), c + x * 152, c + y * 152);
         }
       }
@@ -64,7 +66,7 @@ const Interior = (function () {
       const e = to(road[road.length - 1].x, road[road.length - 1].z);
       g.fillStyle = '#ffffff'; g.beginPath(); g.arc(e[0], e[1], 11, 0, 7); g.fill(); g.fillStyle = '#c3101c'; g.beginPath(); g.arc(e[0], e[1], 6, 0, 7); g.fill();
       g.fillStyle = '#08131c'; g.fillRect(0, 0, W, top - 10);
-      g.fillStyle = '#ffffff'; g.font = 'bold 30px Arial, Helvetica, sans-serif'; g.textBaseline = 'middle'; g.fillText('Okružní → centrum', 18, 25);
+      g.fillStyle = '#ffffff'; g.font = 'bold 30px Arial, Helvetica, sans-serif'; g.textBaseline = 'middle'; g.fillText(TRACK.nav, 18, 25);
       g.fillStyle = '#7fb4d0'; g.textAlign = 'right'; g.font = '24px Arial, Helvetica, sans-serif'; g.fillText('Zlín', W - 18, 25);
     });
     return { tex: tex, to: function (x, z) { const q = to(x, z); return [q[0] / W - 0.5, 0.5 - q[1] / H]; } };
@@ -110,6 +112,8 @@ const Interior = (function () {
     const hood = new THREE.Mesh(hoodGeo, o.paint);
     hood.position.y = 0.012;
     scene.add(hood);
+    // závodní pruhy na kapotě jsou vidět i přes čelní sklo
+    if (o.stripe) RaceKit.hoodStripes().forEach(function (g) { const m = new THREE.Mesh(g, o.stripe); m.position.y = 0.0135; scene.add(m); });
     const cowl = [];
     for (let i = 0; i <= 24; i++) { const c = CT(-0.68 + 1.36 * i / 24, 0.968, -0.006); cowl.push([c[0], c[1] - 0.004, c[2]]); }
     P.add(M.black, Kit.tube(cowl, 0.021, 70, 8));
@@ -348,7 +352,7 @@ const Interior = (function () {
 
     // ---- stav ----
     const E = new THREE.Vector3(), Q = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), w = new THREE.Vector3(), inv = new THREE.Quaternion();
-    const st = { sx: 0, sy: 0, sz: 0, yaw: 0, gx: 0, gz: 0, hb: 0, wipe: 0, drops: 0 }, GATE = { 1: [0.10, 0.13], 2: [0.10, -0.13], 3: [0, 0.13], 4: [0, -0.13], 5: [-0.10, 0.13], R: [-0.10, -0.13] };
+    const st = { sx: 0, sy: 0, sz: 0, yaw: 0, gx: 0, gz: 0, hb: 0, wipe: 0, drops: 0 }, GATE = { 1: [0.10, 0.13], 2: [0.10, -0.13], 3: [0, 0.13], 4: [0, -0.13], 5: [-0.10, 0.13], 6: [-0.10, -0.13], R: [-0.10, -0.13] };
     const api = {
       scene: scene, camera: camera, steerWheel: steer, gauges: dials,
       eye: E, look: Q,
@@ -360,7 +364,7 @@ const Interior = (function () {
         camera.position.copy(E); camera.quaternion.copy(Q);
         steer.rotation.z = -veh.delta * 3;
         const A0 = 225 * Math.PI / 180, SW = 270 * Math.PI / 180, rpm = Math.min(8, veh.rpm / 1000);
-        dials.speed.needle.rotation.z = A0 - Math.min(140, veh.speed * 3.6) / 140 * SW - Math.PI / 2; dials.tach.needle.rotation.z = A0 - rpm / 8 * SW - Math.PI / 2;
+        dials.speed.needle.rotation.z = A0 - Math.min(speedMax(), veh.speed * 3.6) / speedMax() * SW - Math.PI / 2; dials.tach.needle.rotation.z = A0 - rpm / 8 * SW - Math.PI / 2;
         const gear = veh.reverse ? 'R' : String(veh.gear);
         drawGear(gear);
         const g = GATE[gear] || [0, 0], kg = 1 - Math.exp(-dt * 16);

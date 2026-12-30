@@ -4,7 +4,10 @@ const Physics = (function () {
   const GRIP_NORMAL = 9.0;
   const GRIP_HAND = 2.4;
   const SPEC = { redline: 6800, idle: 900 };
-  const GEAR_TOP = [9, 15.5, 22, 28, 33.33]; // horní rychlost jednotlivých stupňů v m/s: 5 stupňů, maximum 120 km/h
+  // Ladění vozu. top = nejvyšší rychlost v m/s, reach = rychlost, u které by došel výkon, gears = horní rychlosti stupňů.
+  // Základ: 5 stupňů, maximum 120 km/h. Trať si může vůz přeladit (TRACKS v track.js).
+  const T = { top: 33.33, reach: 38, power: 1, traction: 1, brake: 11, drag: 0.0013, grip: 1.1, gears: [9, 15.5, 22, 28, 33.33] };
+  function tune(o) { Object.assign(T, o); }
 
   function clamp(x, a, b) { return Math.min(b, Math.max(a, x)); }
   function smoothBand(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
@@ -22,16 +25,17 @@ const Physics = (function () {
 
   function updateDrive(v, inp, dt) {
     v.reverse = v.u < -0.5;
-    const s = Math.abs(v.u);
-    let g = 0;
-    while (g < GEAR_TOP.length - 1 && s > GEAR_TOP[g]) g++;
+    const s = Math.abs(v.u), top = T.gears;
+    let g = clamp(v.gear - 1, 0, top.length - 1);
+    while (g < top.length - 1 && s > top[g]) g++;
+    while (g > 0 && s < top[g - 1] * 0.86) g--;   // dolů se řadí až s odstupem, ať převodovka neskáče tam a zpátky
     v.gear = g + 1;
-    const lo = g === 0 ? 0 : GEAR_TOP[g - 1];
-    const frac = clamp((s - lo) / (GEAR_TOP[g] - lo), 0, 1);
-    let target = SPEC.idle + (inp.gas ? 900 : 0) + frac * 4300;
-    if (v.air > 0.05 && inp.gas) target = Math.min(6800, target + 1800);
-    target += v.wspin * 1500;
-    v.rpm += (target - v.rpm) * (1 - Math.exp(-dt * 8));
+    // otáčky drží poměr k rychlosti kol, při rozjezdu prokluzuje spojka
+    let target = Math.max(SPEC.idle, Math.pow(Math.min(1, s / top[g]), 1.45) * 6750);   // mocnina roztáhne rozsah, ať je řazení slyšet
+    if (inp.gas && g === 0) target = Math.max(target, Math.min(4300, 2700 + s * 260));
+    if (v.air > 0.05 && inp.gas) target += 1500;
+    target = Math.min(7000, target + v.wspin * 1500);
+    v.rpm += (target - v.rpm) * (1 - Math.exp(-dt * 11));
     v.spinF += (v.u / 0.318) * dt;
     v.spinR += (v.u / 0.318 + (v.air > 0.05 && inp.gas ? 40 : v.wspin * 45)) * dt;
   }
@@ -46,7 +50,7 @@ const Physics = (function () {
     let fx = Math.sin(v.th), fz = Math.cos(v.th);
     const vf = v.vx * fx + v.vz * fz;
     const off = smoothBand(4.5, 7.0, env.roadDistAt(v.x, v.z));
-    const vmax = 38 - 20 * off;
+    const vmax = T.reach + (18 - T.reach) * off;
     const slope = (env.heightAt(v.x + fx * 1.5, v.z + fz * 1.5) - env.heightAt(v.x - fx * 1.5, v.z - fz * 1.5)) / 3;
     const gas = inp.gas ? 1 : 0;
     const brakeN = inp.brake && vf > 0.3 ? 1 : 0;
@@ -56,22 +60,22 @@ const Physics = (function () {
     if (grounded) {
       a = -G * slope;
       if (gas) {
-        let aEng = 6.2 * (1 - Math.pow(Math.min(1, Math.max(0, vf) / vmax), 2.2)) + 2.4 * Math.max(0, 1 - vf / 9);
-        const aTrac = 1.05 * G * (0.55 + 0.05 * clamp(aEng / G, 0, 1)) * (1 - 0.45 * off) * (1 - 0.25 * clamp(Math.abs(v.vl) / 4, 0, 1));
+        let aEng = T.power * 6.2 * (1 - Math.pow(Math.min(1, Math.max(0, vf) / vmax), 2.2)) + T.power * 2.4 * Math.max(0, 1 - vf / 9);
+        const aTrac = 1.05 * T.traction * G * (0.55 + 0.05 * clamp(aEng / G, 0, 1)) * (1 - 0.45 * off) * (1 - 0.25 * clamp(Math.abs(v.vl) / 4, 0, 1));
         if (aEng > aTrac) { v.wspin += (clamp((aEng - aTrac) / 3, 0, 1) - v.wspin) * Math.min(1, dt * 10); aEng = aTrac * 0.95; }
         else v.wspin += (0 - v.wspin) * Math.min(1, dt * 6);
         a += aEng;
       } else v.wspin += (0 - v.wspin) * Math.min(1, dt * 6);
-      if (inp.brake) a -= vf > 0.3 ? 11 : 6.5 * (1 - clamp(-vf / 11, 0, 1));
+      if (inp.brake) a -= vf > 0.3 ? T.brake : 6.5 * (1 - clamp(-vf / 11, 0, 1));
       if (inp.hand && Math.abs(vf) > 0.5) a -= 2.5 * Math.sign(vf);
       if (vf > vmax) a -= 4 * (vf - vmax);
-      a -= 0.0013 * vf * Math.abs(vf);
+      a -= T.drag * vf * Math.abs(vf);
       if (Math.abs(vf) > 0.01) a -= (0.12 + 1.0 * off) * Math.sign(vf);
     } else {
-      a = -0.0013 * vf * Math.abs(vf);
+      a = -T.drag * vf * Math.abs(vf);
       v.wspin += (0 - v.wspin) * Math.min(1, dt * 6);
     }
-    let vfNew = Math.min(33.33, Math.max(-11, vf + a * dt));
+    let vfNew = Math.min(T.top, Math.max(-11, vf + a * dt));
     if (grounded && Math.abs(vfNew) < 0.05 && !inp.gas && !inp.brake) vfNew = 0;
     const dVf = vfNew - vf;
     v.vx += fx * dVf;
@@ -80,6 +84,7 @@ const Physics = (function () {
     // řízení: úhel kol klesá s rychlostí, při brzdění přední náprava podtáčí
     const target = inp.axis ? clamp(inp.axis, -1, 1) : (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
     let maxSteer = 0.58 / (1 + Math.abs(vfNew) / 22);
+    maxSteer /= 1 + Math.pow(Math.max(0, Math.abs(vfNew) - 26) / 22, 2) * (T.top > 34 ? 1 : 0);   // nad 95 km/h klidnější řízení
     maxSteer *= 1 - 0.18 * brakeN * clamp(Math.abs(vfNew) / 20, 0, 1);
     v.delta += (target * maxSteer - v.delta) * Math.min(1, dt * 12);
     v.lever += ((inp.hand ? 1 : 0) - v.lever) * Math.min(1, dt * (inp.hand ? 14 : 7));
@@ -106,7 +111,7 @@ const Physics = (function () {
       let grip = GRIP_NORMAL * (1 - 0.3 * off);
       grip *= 1 - 0.22 * gas * steerN * speedN - 0.28 * v.wspin;
       grip *= 1 - 0.08 * brakeN;
-      grip *= 1.1;
+      grip *= T.grip;
       grip = grip + (GRIP_HAND - grip) * v.lever;
       grip = Math.max(grip, GRIP_HAND * 0.9);
       vlN *= Math.exp(-grip * dt);
@@ -255,6 +260,7 @@ const Physics = (function () {
     return s;
   }
 
-  return { SPEC: SPEC, createVehicle: createVehicle, resetVehicle: resetVehicle, step: step, hold: hold, collide: collide, settle: settle };
+  return { SPEC: SPEC, tuning: T, tune: tune, createVehicle: createVehicle, resetVehicle: resetVehicle, step: step, hold: hold, collide: collide, settle: settle };
 })();
+if (typeof TRACK !== 'undefined' && TRACK.tune) Physics.tune(TRACK.tune);
 if (typeof module !== 'undefined') module.exports = Physics;
