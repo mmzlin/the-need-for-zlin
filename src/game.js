@@ -481,6 +481,7 @@
   // Za jízdy se skrytá tabulka nepřekresluje, seznam se obnoví při otevření.
   Board.onChange(function () {
     if (!el.start.hidden || !el.done.hidden || !el.boardOv.hidden) renderBoard();
+    if (!el.start.hidden) showRecords();
   });
 
   // Pětkrát Shift (do 3 s) vynuluje místní tabulku. Sdílenou tabulku na serveru to nemění.
@@ -715,8 +716,8 @@
   function savedBest(id) { return parseFloat(recall('zlin-js-bestms-v2' + TRACKS[id].key)) || 0; }
   function showRecords() {
     document.querySelectorAll('[data-best]').forEach(function (n) {
-      const t = savedBest(n.getAttribute('data-best'));
-      n.textContent = t ? 'Váš rekord ' : 'Zatím bez času';
+      const t = Board.record(TRACKS[n.getAttribute('data-best')]);
+      n.textContent = t === 0 ? 'Zatím bez času' : 'Rekord trati ' + (t ? '' : '–');
       if (t) n.appendChild(document.createElement('b')).textContent = formatTime(t, 2);
     });
   }

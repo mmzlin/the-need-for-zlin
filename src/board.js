@@ -12,6 +12,8 @@ const Board = (function () {
   const PENDING_KEY = 'zlin-js-pending' + track.key;
   const SUBMIT_GAP_MS = 8000;
   const TIMEOUT_MS = 10000;
+  const RECORD_KEY = 'zlin-js-record';
+  const OTHERS_MS = 30000;
   const MISSING_MS = 60000;   // jak často zkoušet, jestli už server tabulku má
   const MIN_S = 20, MAX_S = 3600;   // stejné meze hlídá server (server/times.sql)
   let local = [];
@@ -51,7 +53,7 @@ const Board = (function () {
 
   function startPoll() {
     if (!api || poll) return;
-    poll = setInterval(function () { if (!document.hidden) sync(); }, POLL_MS);
+    poll = setInterval(function () { if (!document.hidden) { sync(); loadOthers(); } }, POLL_MS);
     window.addEventListener('online', sync);
   }
 
@@ -101,6 +103,7 @@ const Board = (function () {
     if (!api || Date.now() < missingUntil) return Promise.resolve();
     return remoteFetch(timesUrl('?select=id,name,ms,ts&order=ms.asc,ts.asc&limit=' + TOP)).then(function (d) {
       remoteRows = Array.isArray(d) ? d : [];
+      keepRecord(track, remoteRows);
       remoteError = false;
       missingUntil = 0;
       emit();
@@ -109,6 +112,37 @@ const Board = (function () {
       else remoteError = true;
       emit();
     });
+  }
+
+  // Rekord trati = nejlepší čas ze všech hráčů. Druhou trať (tu, na které se zrovna nejede) stačí zkoušet občas.
+  // Poslední známý rekord zůstává v zařízení, aby ho menu ukázalo hned a i bez spojení.
+  const others = typeof TRACKS === 'undefined' ? [] : Object.keys(TRACKS).map(function (id) { return TRACKS[id]; }).filter(function (t) { return t.key !== track.key; });
+  const known = {};
+  let othersAt = 0;
+  function keepRecord(t, list) {
+    known[t.key] = list.length ? list[0].ms : 0;
+    try { localStorage.setItem(RECORD_KEY + t.key, String(known[t.key])); } catch { /* bez úložiště */ }
+  }
+  function loadOthers() {
+    if (!api || Date.now() < othersAt) return;
+    othersAt = Date.now() + OTHERS_MS;
+    others.forEach(function (t) {
+      remoteFetch(api + '/' + t.table + '?select=ms&order=ms.asc&limit=1').then(function (d) {
+        keepRecord(t, Array.isArray(d) ? d : []);
+        emit();
+      }).catch(function () { /* zůstane poslední známý */ });
+    });
+  }
+  // Čas v sekundách, 0 = trať ještě nikdo nezajel, null = zatím se neví.
+  function record(t) {
+    if (!api) {
+      if (t.key === track.key) return local.length ? local[0].ms : 0;
+      try { const top = JSON.parse(localStorage.getItem('zlin-js-top-v2' + t.key) || '[]'); return top.length ? top[0].ms : 0; } catch { return 0; }
+    }
+    if (known[t.key] !== undefined) return known[t.key];
+    let saved = null;
+    try { saved = localStorage.getItem(RECORD_KEY + t.key); } catch { /* bez úložiště */ }
+    return saved === null || !isFinite(saved) ? null : Number(saved);
   }
 
   function rows() {
@@ -262,6 +296,7 @@ const Board = (function () {
       anon = typeof cfg.anon === 'string' ? cfg.anon.trim() : '';
       try { myIds = JSON.parse(localStorage.getItem(IDS_KEY) || '[]').map(String); } catch { myIds = []; }
       loadPending();
+      loadOthers();
       await sync();
       startPoll();
     }
@@ -269,7 +304,7 @@ const Board = (function () {
 
   return {
     init: init, rows: rows, qualifies: qualifies, submit: submit, reset: reset, canReset: canReset, status: status,
-    refresh: remoteLoad,
+    refresh: remoteLoad, record: record,
     pending: function () { return remoteMode() ? pending.length : 0; },
     onSettled: function (fn) { settled.push(fn); },
     onChange: function (fn) { listeners.push(fn); },

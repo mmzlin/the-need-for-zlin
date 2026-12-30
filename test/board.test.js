@@ -149,6 +149,17 @@ test('dokud server tabulku nemá, časy počkají v zařízení a pak se odešlo
   assert.deepStrictEqual([s.Board.status(), s.net.rows.length, s.Board.pending()], ['shared', 1, 0]);
 });
 
+test('rekord trati je nejlepší čas všech hráčů, i bez spojení', async function () {
+  const s = setup({ track: NAD, net: { rows: [{ id: 1, name: 'Eva', ms: 55.5, ts: 1 }, { id: 2, name: 'A', ms: 60, ts: 2 }], mode: 'ok', posts: 0 } });
+  assert.strictEqual(s.Board.record(NAD), 0);   // než se ví o serveru, platí prázdná místní tabulka
+  await s.Board.init();
+  assert.strictEqual(s.Board.record(NAD), 55.5);
+  const off = setup({ track: NAD, store: s.store, net: { rows: [], mode: 'offline', posts: 0 } });
+  await off.Board.init();
+  assert.strictEqual(off.Board.record(NAD), 55.5);
+  assert.strictEqual(off.Board.record({ key: '', table: 'times' }), null);
+});
+
 test('staré místní časy první trati se do sdílené tabulky nepřidávají', async function () {
   const store = storage();
   store.setItem('zlin-js-top-v2', JSON.stringify([{ name: 'Starý', ms: 30, ts: 5 }]));

@@ -50,7 +50,7 @@ window.checkDrive = async function () {
     doc.getElementById('toMenu').click();
     await wait(300);
     if (g.state().started || doc.getElementById('start').hidden) errors.push('po zapsání času se nejde vrátit do hlavního menu');
-    if (!/Váš rekord/.test(doc.querySelector('[data-best=svahy]').textContent)) errors.push('menu neukazuje nový rekord');
+    if (!/Rekord trati/.test(doc.querySelector('[data-best=svahy]').textContent)) errors.push('menu neukazuje rekord trati');
   }
   return errors;
 };
