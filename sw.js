@@ -1,5 +1,5 @@
 // Mezipaměť pro prohlížeč: nejdřív síť, při výpadku poslední uložená verze. Obchody ji nepoužívají, hra je v balíčku.
-var CACHE = 'nfz-a91564cbb5ac';   // doplní build.js
+var CACHE = 'nfz-88f7384d8076';   // doplní build.js
 var ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,8 @@ var ASSETS = [
   './icon-512.png',
   './icon-maskable-512.png',
   './apple-touch-icon.png',
+  './saira.woff2',
+  './saira-italic.woff2',
   './privacy.html',
   './support.html',
   './doc.css',
