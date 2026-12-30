@@ -12,6 +12,8 @@ var ASSETS = [
   './icon-512.png',
   './icon-maskable-512.png',
   './apple-touch-icon.png',
+  './saira.woff2',
+  './saira-italic.woff2',
   './privacy.html',
   './support.html',
   './doc.css',

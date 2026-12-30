@@ -105,7 +105,7 @@ window.checkBehavior = async function () {
     e.beta = beta; e.gamma = gamma;
     win.dispatchEvent(e);
   };
-  const steer = function () { $('#pause [data-act=steer]').click(); return wait(100); };
+  const steer = function () { $('#pause [data-act=settings]').click(); $('#setOv [data-act=steer]').click(); $('#setClose').click(); return wait(100); };
   g.pause();
   await steer();
   ok($('[data-show=steer]').textContent === 'Tlačítka' && !$('#toast').hidden, 'odmítnutý náklon nenechal tlačítka');
@@ -127,6 +127,19 @@ window.checkBehavior = async function () {
   g.pause();
   $('#pause [data-act=restart]').click();
   ok(!g.state().paused && !g.state().racing && g.state().simT === 0 && $('#pause').hidden, 'začít znovu nefunguje');
+
+  // pauza → hlavní menu → nová jízda
+  const from = { x: g.veh.x, z: g.veh.z };
+  g.pause();
+  $('#pause [data-act=menu]').click();
+  await wait(300);
+  ok(!g.state().started && !$('#start').hidden && $('#pause').hidden && $('#hud').hidden && !doc.body.classList.contains('riding'), 'z pauzy se nejde vrátit do hlavního menu');
+  ok(g.camera.view && g.camera.view.enabled, 'menu neukazuje auto');
+  $('#go').click();
+  await wait(200);
+  ok(g.state().started && $('#start').hidden && !$('#hud').hidden && !g.camera.view.enabled, 'z hlavního menu nejde znovu závodit');
+  const near = Math.hypot(g.veh.x - from.x, g.veh.z - from.z);
+  ok(near < 2, 'po návratu z menu auto nestojí na startu: ' + near);
 
   // klávesnice v Safari: výřez se zmenší a navíc posune, jméno musí zůstat v něm
   holder.style.width = '750px'; holder.style.height = '292px';

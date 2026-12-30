@@ -3,13 +3,15 @@
 const TRACKS = {
   svahy: {
     id: 'svahy', number: '1', key: '', nav: 'Okružní → centrum',
-    title: '1. etapa: Jižní svahy.',
-    text: 'Sjezd z ulice Okružní serpentinami po jižních svazích do centra Zlína. Projeďte pěti kontrolními branami až do cíle u Baťova mrakodrapu.'
+    name: 'Jižní svahy',
+    text: 'Z Okružní serpentinami dolů do centra. Projeďte pěti branami až do cíle u Baťova mrakodrapu.',
+    show: { at: 620, angle: 0.6 }   // kde stojí auto v hlavním menu a odkud je vidět
   },
   nad: {
     id: 'nad', number: '2', key: '-nad', nav: 'Nad Stráněmi',
-    title: '2. etapa: Nad Stráněmi.',
-    text: 'Skutečné ulice od slepého konce Nad Stráněmi přes Slunečnou, Okružní a Družstevní, pak kolem univerzity zpátky. Cíl je u č. p. 4686.',
+    name: 'Nad Stráněmi',
+    text: 'Skutečnými ulicemi přes Slunečnou, Okružní a Družstevní, kolem univerzity a zpátky k č.\u00a0p.\u00a04686.',
+    show: { at: 735, angle: -0.5 },
     // silnější vůz: šest stupňů, 200 km/h, k tomu lepší pneumatiky a brzdy
     tune: { top: 55.56, reach: 70, power: 1.75, traction: 1.62, brake: 16, drag: 0.0009, grip: 1.3, gears: [12, 20, 28.5, 37.5, 46.5, 55.56] }
   }

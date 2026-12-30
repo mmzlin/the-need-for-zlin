@@ -47,6 +47,10 @@ window.checkDrive = async function () {
     await wait(1500);
     const said = doc.getElementById('rankLine').textContent;
     if (!/Uloženo/.test(said)) errors.push('čas se neuložil: ' + said);
+    doc.getElementById('toMenu').click();
+    await wait(300);
+    if (g.state().started || doc.getElementById('start').hidden) errors.push('po zapsání času se nejde vrátit do hlavního menu');
+    if (!/Váš rekord/.test(doc.querySelector('[data-best=svahy]').textContent)) errors.push('menu neukazuje nový rekord');
   }
   return errors;
 };

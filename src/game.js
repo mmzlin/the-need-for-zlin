@@ -13,6 +13,7 @@
     toast: $('toast'), count: $('count'), start: $('start'), done: $('done'), result: $('result'),
     go: $('go'), again: $('again'), touch: $('touch'), boardOv: $('boardOv'), pause: $('pause'),
     boardClose: $('boardClose'), nameRow: $('nameRow'), nameIn: $('nameIn'), saveBtn: $('saveBtn'), rankLine: $('rankLine'),
+    setOv: $('setOv'), stage: $('stage'), doneTitle: $('doneTitle'), finalTime: $('finalTime'), doneActs: $('doneActs'),
     legalOv: $('legalOv'), legalFrame: $('legalFrame'), legalClose: $('legalClose')
   };
 
@@ -38,9 +39,9 @@
     renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
   } catch {
     if (window.ZLIN_SHELL) window.ZLIN_SHELL.ready();
-    el.go.disabled = true;
-    el.result.textContent = 'Tento prohlížeč nepodporuje WebGL, scénu nelze zobrazit.';
-    el.nameRow.hidden = true;
+    el.doneTitle.textContent = 'Hru tu nejde spustit';
+    el.result.textContent = 'Prohlížeč nepodporuje WebGL nebo ho má vypnutý. Zkuste jiný prohlížeč nebo novější zařízení.';
+    el.nameRow.hidden = el.doneActs.hidden = true;
     el.done.hidden = false;
     el.start.hidden = true;
     return;
@@ -174,6 +175,7 @@
   let simT = 0, acc = 0, passed = 0;
   const CP_N = CHECKPOINTS.filter(function (c) { return !c.finish; }).length;
   let toastTimer = 0, countTimer = 0, missCool = 0;
+  const inCabin = function () { return camMode === 2 && started; };   // v hlavním menu je auto vždy vidět zvenku
   let camMode = 0, camYaw = 0, camInitialized = false, shakeTime = 0;
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let trauma = 0, hitstop = 0, fovKick = 0, squash = 1, impactT = 0;
@@ -185,8 +187,8 @@
   let lastRun = null;
   let waitingTs = 0;   // čas, který po dojezdu čeká na odeslání
 
-  function startPose() {
-    const i = 16 + ROAD_SHIFT;
+  function startPose(at) {
+    const i = at || 16 + ROAD_SHIFT;
     const a = ROAD[i - 1];
     const b = ROAD[i + 1];
     Physics.resetVehicle(veh, ROAD[i].x, ROAD[i].z, Math.atan2(b.x - a.x, b.z - a.z));
@@ -249,8 +251,10 @@
     if (e.code === 'KeyM') toggleSound();
     if (e.code === 'KeyP') togglePause();
     Sound.ensure();
+    if (e.code === 'Enter' && e.target === document.body && !el.start.hidden && [el.legalOv, el.setOv, el.boardOv].every(function (n) { return n.hidden; })) el.go.click();
     if (e.code === 'Escape') {
       if (!el.legalOv.hidden) setLegal(false);
+      else if (!el.setOv.hidden) closeSettings();
       else if (!el.boardOv.hidden) setBoard(false);
       else togglePause();
     }
@@ -405,7 +409,7 @@
   function cycleCam() {
     camMode = (camMode + 1) % CAM_LABELS.length;
     show('cam', CAM_LABELS[camMode]);
-    carModel.setInside(camMode === 2);
+    carModel.setInside(inCabin());
   }
 
   // Na dotykovém displeji hláška sedí těsně pod panely, ať jsou jakkoli vysoké. V nabídce je nahoře.
@@ -452,7 +456,7 @@
       }
       rows.forEach(function (r, i) {
         const li = document.createElement('li');
-        if (r.mine) li.className = 'mine';
+        if (r.mine && st !== 'local') li.className = 'mine';   // v místní tabulce jsou vlastní všechny
         const rk = document.createElement('span');
         rk.className = 'rk';
         rk.textContent = String(i + 1);
@@ -466,12 +470,12 @@
         ol.appendChild(li);
       });
     });
-    const note = st === 'shared' ? 'Sdílená tabulka všech hráčů' :
-      st === 'stale' ? 'Sdílená tabulka všech hráčů · poslední stažení, zkouším znovu' :
+    const note = st === 'shared' ? 'Sdílená tabulka všech hráčů.' :
+      st === 'stale' ? 'Sdílená tabulka všech hráčů. Teď bez spojení, zkouším znovu.' :
       st === 'loading' ? 'Načítám tabulku všech hráčů…' :
       st === 'error' ? 'Tabulku teď nejde stáhnout. Zkouším znovu.' :
-      TRACK.key ? 'Časy 2. etapy se zatím ukládají jen v tomto zařízení.' : 'Tabulka jen v tomto zařízení. Sdílení potřebuje server hry.';
-    const waiting = Board.pending() ? ' · neodeslané časy: ' + Board.pending() : '';
+      TRACK.key ? 'Časy této trati se zatím ukládají jen v tomto zařízení.' : 'Tabulka jen v tomto zařízení. Sdílení potřebuje server hry.';
+    const waiting = Board.pending() ? ' Neodeslané časy: ' + Board.pending() : '';
     document.querySelectorAll('.board-note').forEach(function (n) { n.textContent = note + waiting; });
   }
   // Za jízdy se skrytá tabulka nepřekresluje, seznam se obnoví při otevření.
@@ -491,8 +495,9 @@
       shiftTaps.length = 0;
       if (!Board.canReset()) return;
       Board.reset().then(function () {
-        try { localStorage.removeItem(SPLITS_KEY); } catch { /* bez úložiště */ }
+        try { localStorage.removeItem(SPLITS_KEY); localStorage.removeItem(BEST_KEY); } catch { /* bez úložiště */ }
         bestSplits = null;
+        showRecords();
         renderBoard();
         showToast('Tabulka vynulována', 1800);
       });
@@ -535,7 +540,7 @@
   function resume() {
     if (!paused || glLost) return;
     paused = boardFroze = false;
-    el.pause.hidden = true;
+    el.pause.hidden = el.setOv.hidden = true;
     if (racing) resumeT = RESUME_S;
     tilt.reset();
     syncMode();
@@ -572,6 +577,12 @@
       if (!window.ZLIN_SHELL.isFullscreen()) pause();   // gesto zpět v Androidu nejdřív ukončí celou obrazovku
     }); });
   }
+  // Než je trať postavená (při načtení a po výběru jiné), menu stojí bez scény a nejde spustit jízda.
+  function setLoading(on) {
+    frame.classList.toggle('loading', on);
+    el.go.disabled = on;
+    el.go.textContent = on ? 'Připravuji trať' : 'Závodit';
+  }
   const ACTIONS = {
     cam: function () { cycleCam(); redraw = 2; },
     sound: toggleSound,
@@ -581,12 +592,22 @@
     pause: pause,
     resume: resume,
     restart: restart,
+    menu: toMenu,
+    settings: function () { el.setOv.hidden = false; el.setOv.querySelector('.card').scrollTop = 0; },
+    sky: function () {
+      const was = Weather.id() + Weather.timeId();
+      for (let i = 0; i < 8 && Weather.id() + Weather.timeId() === was; i++) Weather.shuffle();
+    },
     full: function () { window.ZLIN_SHELL.setFullscreen(!window.ZLIN_SHELL.isFullscreen()); }
   };
   document.querySelectorAll('[data-track]').forEach(function (b) {
     const id = b.getAttribute('data-track');
     b.setAttribute('aria-pressed', String(id === TRACK.id));
-    b.addEventListener('click', function () { if (switchTrack(id)) document.querySelectorAll('[data-track]').forEach(function (o) { o.disabled = true; o.setAttribute('aria-pressed', String(o === b)); }); });
+    b.addEventListener('click', function () {
+      if (!switchTrack(id)) return;
+      document.querySelectorAll('[data-track]').forEach(function (o) { o.disabled = true; o.setAttribute('aria-pressed', String(o === b)); });
+      setLoading(true);
+    });
   });
   document.querySelectorAll('[data-text]').forEach(function (n) { n.textContent = TRACK[n.getAttribute('data-text')]; });
   document.querySelectorAll('[data-only]').forEach(function (n) { n.hidden = n.getAttribute('data-only') !== TRACK.id; });
@@ -627,6 +648,8 @@
   el.nameIn.addEventListener('focus', fitKeyboard);
   el.nameIn.addEventListener('blur', function () { fitKeyboard(); window.scrollTo(0, 0); });
   el.boardClose.addEventListener('click', function () { setBoard(false); });
+  function closeSettings() { el.setOv.hidden = true; }
+  $('setClose').addEventListener('click', closeSettings);
 
   // Brány kontrolních bodů
   function resetGates() {
@@ -636,13 +659,16 @@
     if (NadNet) showArrows(0);
   }
 
-  function restart() {
-    if (started) Weather.shuffle();   // první jízda má počasí z úvodní obrazovky
+  function closeAll() {
+    [el.start, el.done, el.boardOv, el.setOv, el.pause, el.toast, el.count].forEach(function (n) { n.hidden = true; });
+    setLegal(false);
+  }
+  function resetRun() {
     startPose();
     resetGates();
     simT = 0; acc = 0; countdown = 0;
-    racing = false; finished = false; started = true;
-    waitingTs = 0;
+    racing = false; finished = false;
+    waitingTs = 0; lastRun = null;
     seqIdx = -1;
     squash = 1; trauma = 0; hitstop = 0; fovKick = 0; impactT = 0;
     shownGear = '1';
@@ -653,19 +679,46 @@
     el.hitwash.style.opacity = '0';
     Fx.reset();
     START.setStage(0, 'START');
-    el.done.hidden = true;
-    el.start.hidden = true;
-    el.hud.hidden = false;
-    el.boardOv.hidden = true;
-    el.pause.hidden = true;
     paused = boardFroze = false;
     resumeT = 0;
     tilt.reset();
-    syncMode();
-    setLegal(false);
+    closeAll();
     el.cp.textContent = '0 / ' + CP_N;
+  }
+  function restart() {
+    if (started) Weather.shuffle();   // z hlavního menu se jede v počasí, které je v něm vidět
+    resetRun();
+    started = true;
+    camera.clearViewOffset();
+    carModel.setInside(inCabin());
+    el.hud.hidden = false;
+    syncMode();
     try { bestSplits = JSON.parse(localStorage.getItem(SPLITS_KEY) || 'null'); } catch { bestSplits = null; }
     showToast('Připravte se', 1200);
+  }
+  // Zpátky do hlavního menu. Trať zůstává postavená, jen auto stojí znovu na startu.
+  function toMenu() {
+    if (!started) return;
+    Weather.shuffle();
+    resetRun();
+    started = false;
+    startPose(SHOW.at);
+    if (tilting) setTilt(false); else showControlMode();
+    carModel.setInside(false);
+    el.hud.hidden = true;
+    syncMode();
+    showRecords();
+    renderBoard();
+    el.start.hidden = false;
+    el.start.querySelector('.card').scrollTop = 0;
+  }
+  function savedBest(id) { return parseFloat(recall('zlin-js-bestms-v2' + TRACKS[id].key)) || 0; }
+  function showRecords() {
+    document.querySelectorAll('[data-best]').forEach(function (n) {
+      const t = savedBest(n.getAttribute('data-best'));
+      n.textContent = t ? 'Váš rekord ' : 'Zatím bez času';
+      if (t) n.appendChild(document.createElement('b')).textContent = formatTime(t, 2);
+    });
   }
   el.go.addEventListener('pointerdown', function () { Sound.ensure(); });
   let starting = false;
@@ -732,21 +785,20 @@
     haptic('MEDIUM');
     finished = true;
     syncMode();
-    el.toast.hidden = true;
+    el.toast.hidden = el.hud.hidden = true;
     lastRun = simT;
-    let line = 'Čas ' + formatTime(simT, 2) + '.';
-    try {
-      const best = parseFloat(localStorage.getItem(BEST_KEY)) || 0;
-      if (!best || simT < best) {
-        localStorage.setItem(BEST_KEY, String(simT));
-        localStorage.setItem(SPLITS_KEY, JSON.stringify(splits));
-        line += ' Nejlepší jízda na tomto zařízení.';
-      }
-    } catch { /* bez úložiště */ }
-    el.result.textContent = line;
+    const best = savedBest(TRACK.id), gap = Math.abs(simT - best).toFixed(2).replace('.', ',') + ' s';
+    if (!best || simT < best) {
+      remember(BEST_KEY, String(simT));
+      remember(SPLITS_KEY, JSON.stringify(splits));
+    }
+    el.doneTitle.textContent = TRACK.name;
+    el.finalTime.textContent = formatTime(simT, 2);
+    el.result.textContent = !best ? 'Váš první čas na této trati.' :
+      simT < best ? 'Nový osobní rekord, zlepšení o ' + gap + '.' : 'Na osobní rekord ' + formatTime(best, 2) + ' chybělo ' + gap + '.';
     const q = Board.qualifies(simT);
-    el.nameRow.hidden = !q;
-    el.rankLine.textContent = q ? 'Dostanete se do tabulky. Zadejte jméno.' : 'Do tabulky to tentokrát nestačí.';
+    showNameRow(q);
+    el.rankLine.textContent = q ? 'Máte čas do tabulky. Zapište se.' : 'Do tabulky to tentokrát nestačí.';
     el.saveBtn.disabled = false;
     el.saveBtn.textContent = 'Uložit čas';
     if (!el.nameIn.value) el.nameIn.value = Board.lastName();
@@ -756,6 +808,11 @@
     if (q && !hasTouch) setTimeout(function () { try { el.nameIn.focus(); } catch { /* bez fokusu */ } }, 50);
   }
 
+  // Dokud se čas nezapíše, je hlavní tlačítko Uložit čas, potom Jet znovu.
+  function showNameRow(on) {
+    el.nameRow.hidden = !on;
+    el.again.classList.toggle('plain', on);
+  }
   function saveRun() {
     if (lastRun === null) return;
     el.saveBtn.disabled = true;
@@ -763,10 +820,12 @@
     const t = lastRun;
     lastRun = null;
     Board.submit(el.nameIn.value, t).then(function (out) {
-      el.nameRow.hidden = true;
+      showNameRow(false);
       el.rankLine.textContent = saveText(out);
       if (out.state === 'queued') waitingTs = out.ts;
       renderBoard();
+      const own = out.rank && el.done.querySelectorAll('.board-list li')[out.rank - 1];
+      if (own) { own.classList.add('mine'); own.scrollIntoView({ block: 'nearest' }); }
     });
   }
   function saveText(out) {
@@ -969,12 +1028,29 @@
     // interiér má vlastní scénu, takže se s ním natáčí jen kamera světa (otáčí se kolem očí řidiče)
     cabQuat.setFromEuler(cabTilt.set(cabPitch - vis.pitch, 0, 0)).premultiply(carModel.root.quaternion);
   }
+  // Hlavní menu: auto stojí na hezkém místě trati (TRACK.show), na start se přesune až s jízdou. Kamera pomalu přejíždí před autem a drží ho uprostřed volného pole vedle nabídek.
+  const MENU_FOV = 30, SHOW = TRACK.show;
+  let menuT = 0;
+  function menuCamera(dt) {
+    const f = frame.getBoundingClientRect(), s = el.stage.getBoundingClientRect(), W = f.width, H = f.height;
+    if (!W || !H) return;
+    if (!reduceMotion) menuT += dt;
+    const room = Math.min(s.width / 5.4, s.height / 2.3);   // bodů na metr, aby se auto vešlo celé
+    const dist = Math.max(6.5, Math.min(17, H / (2 * Math.tan(MENU_FOV * Math.PI / 360) * Math.max(room, 1))));
+    const a = pose.th + SHOW.angle + 0.16 * Math.sin(menuT * 0.2), py = carModel.root.position.y;
+    camera.position.set(pose.x + Math.sin(a) * dist, 0, pose.z + Math.cos(a) * dist);
+    camera.position.y = Math.max(py + 0.9 + dist * 0.07, heightAt(camera.position.x, camera.position.z) + 0.7);
+    camera.lookAt(camLook.set(pose.x, py + 0.62, pose.z));
+    camera.fov = MENU_FOV;
+    camera.setViewOffset(W, H, f.left + W / 2 - s.left - s.width / 2, f.top + H / 2 - s.top - s.height / 2, W, H);
+  }
   function updateCamera(dt) {
     const px = pose.x, pz = pose.z, py = carModel.root.position.y;
     const speedFov = Math.min(18, veh.speed * 0.22 + Math.max(0, veh.speed - 30) * 0.22);
     fovKick *= Math.exp(-dt * 5);
     const kick = (inp.gas && racing ? 2.4 : 0) + fovKick;
-    if (camMode === 2) {
+    if (!started) menuCamera(dt);
+    else if (inCabin()) {
       levelCabin(dt);
       camera.position.copy(camTarget);
       camera.quaternion.copy(cabQuat).multiply(cockpit.look);
@@ -997,7 +1073,7 @@
       camera.lookAt(camLook);
       fov += ((60 + speedFov + kick) - fov) * (1 - Math.exp(-dt * 3));
     }
-    camera.fov = Quality.fitFov(fov, camera.aspect, camMode === 2 ? 62 : 50);
+    if (started) camera.fov = Quality.fitFov(fov, camera.aspect, camMode === 2 ? 62 : 50);
     trauma = Math.max(0, trauma - 1.35 * dt);
     shakeTime += dt;
     const sh = trauma * trauma;
@@ -1090,7 +1166,7 @@
     const h = Math.max(1, frame.clientHeight);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.fov = Quality.fitFov(fov, camera.aspect, camMode === 2 ? 62 : 50);
+    if (started) camera.fov = Quality.fitFov(fov, camera.aspect, camMode === 2 ? 62 : 50);
     camera.updateProjectionMatrix();
     redraw = 2;
     if (!el.toast.hidden) placeToast();
@@ -1135,7 +1211,7 @@
     }
   }
 
-  startPose();
+  startPose(SHOW.at);
   START.setStage(0, 'START');
   el.cp.textContent = '0 / ' + CP_N;
   interpolatePose(1);
@@ -1143,6 +1219,8 @@
   updateCamera(1);
   Board.init();
   renderBoard();
+  showRecords();
+  setLoading(false);
 
   if (location.hash === '#debug') {
     window.__g = { scene: scene, camera: camera, renderer: renderer, veh: veh, THREE: THREE, ROAD: ROAD, CHECKPOINTS: CHECKPOINTS, OBSTACLES: OBSTACLES, carModel: carModel, START: START, Board: Board, inp: inp, keys: keys, cockpit: cockpit, draw: drawFrame,
@@ -1153,12 +1231,13 @@
       setTime: function (id) { Weather.apply(null, id); },
       pause: pause, resume: resume, toast: showToast, quality: function () { return quality; },
       state: function () { return { paused: paused, started: started, racing: racing, finished: finished, passed: passed, simT: simT, lights: seqIdx }; },
+      show: function (at, angle) { SHOW.at = at; SHOW.angle = angle; startPose(at); menuT = 0; },
       step: function (n) { for (let i = 0; i < n; i++) stepOnce(); } };
   }
 
   // Pohled z kabiny má dva průchody: svět a přes něj interiér se smazanou hloubkou, takže ho nic neořezává.
   function drawFrame() {
-    if (camMode === 2 && mirrorRT && mirrorTick++ % 3 === 0) {
+    if (inCabin() && mirrorRT && mirrorTick++ % 3 === 0) {
       mirrorCam.position.set(0, 1.15, -2.2).applyQuaternion(carModel.root.quaternion).add(carModel.root.position);
       mirrorCam.quaternion.copy(carModel.root.quaternion).multiply(mirrorTurn);
       renderer.shadowMap.autoUpdate = false;
@@ -1170,7 +1249,7 @@
       renderer.shadowMap.autoUpdate = true;
     }
     renderer.render(scene, camera);
-    if (camMode !== 2) return;
+    if (!inCabin()) return;
     cockpit.camera.fov = camera.fov;
     cockpit.camera.aspect = camera.aspect;
     cockpit.camera.updateProjectionMatrix();
@@ -1225,7 +1304,7 @@
     if (riding() && resumeT <= 0) {
       const lateral = roadDistAt(veh.x, veh.z);
       const edge = lateral <= 3.6 ? 0 : lateral >= 6.4 ? 1 : (lateral - 3.6) / 2.8;
-      Sound.update(veh, inp, dt, lateral < 5.6, edge, camMode === 2);
+      Sound.update(veh, inp, dt, lateral < 5.6, edge, inCabin());
     } else Sound.silence();
     updateCamera(dt);
     Weather.update(dt, camera);

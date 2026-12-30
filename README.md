@@ -116,6 +116,8 @@ Trať vybírá `src/track.js` podle volby hráče, adresa `?trat=1` nebo `?trat=
 
 Vůz: `src/carbody.js` tvar, `src/racekit.js` závodní díly a polep (startovní číslo je `RACE_NUMBER`), `src/engine.js` počítá smyčky motoru, `src/sound.js` je míchá. Druhá trať má vůz naladěný ostřeji (`tune` v `src/track.js`): 6 stupňů, 200 km/h, silnější motor, brzdy i pneumatiky.
 
+Hlavní menu: karty tratí jsou v `src/index.html` (obrys trasy je hotová křivka), `show` v `src/track.js` určuje, kde v něm stojí auto. Kamera drží auto v prázdném poli `#stage`, takže se rozvržení dá měnit jen ve stylech. Písmo Saira (licence OFL, `assets/web/saira-OFL.txt`) je osekané na českou sadu a součástí hry.
+
 Podklady druhé trati: © přispěvatelé OpenStreetMap (ODbL) a © ČÚZK, DMR 5G a DMP 1G (CC BY 4.0). Uvedení zdroje na úvodní obrazovce a na stránce Podpora musí zůstat.
 
 Ovládání: šipky nebo WASD, mezerník ruční brzda, C pohled, T tabulka, M zvuk, R nová jízda. P pauza. Na telefonu a tabletu s gyroskopem se zatáčí náklonem (`src/tilt.js`), plyn a brzdy jsou na tlačítkách; bez gyroskopu nebo podle volby hráče i zatáčení na tlačítkách. Na výšku i na šířku.

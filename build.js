@@ -27,20 +27,20 @@ fs.writeFileSync(path.join(OUT, 'game.min.js'), min.code);
 fs.copyFileSync(THREE, path.join(OUT, 'three.min.js'));
 
 const html = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8');
-const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+const style = html.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/\.\.\/assets\/web\//g, '');
 const body = html.slice(html.indexOf('</style>') + 8, html.indexOf('<script')).trim();
 
 // Verze vychází z obsahu: stejné zdroje dají stejnou verzi, každá změna novou. Zapisuje se do adres skriptů i do sw.js.
 const version = crypto.createHash('sha256');
 [path.join(OUT, 'game.min.js'), THREE, path.join(SRC, 'index.html'), __filename].forEach(function (f) { version.update(fs.readFileSync(f)); });
-fs.readdirSync(SITE).sort().forEach(function (n) { version.update(fs.readFileSync(path.join(SITE, n))); });
+[SITE, WEB].forEach(function (dir) { fs.readdirSync(dir).sort().forEach(function (n) { version.update(fs.readFileSync(path.join(dir, n))); }); });
 const BUILD_ID = version.digest('hex').slice(0, 12);
 
 const page = '<!doctype html>\n<html lang="cs">\n<head>\n<meta charset="utf-8">\n' +
   '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">\n' +
   '<title>the need for zlin</title>\n' +
   '<meta name="description" content="' + DESC + '">\n' +
-  '<meta name="theme-color" content="#ece8df">\n' +
+  '<meta name="theme-color" content="#23272b">\n' +
   '<meta name="mobile-web-app-capable" content="yes">\n' +
   '<meta name="apple-mobile-web-app-capable" content="yes">\n' +
   '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n' +
@@ -48,6 +48,7 @@ const page = '<!doctype html>\n<html lang="cs">\n<head>\n<meta charset="utf-8">\
   '<meta property="og:type" content="website">\n<meta property="og:title" content="the need for zlin">\n' +
   '<meta property="og:description" content="' + DESC + '">\n<meta property="og:url" content="' + SITE_URL + '">\n<meta property="og:image" content="' + SITE_URL + 'og.jpg">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta name="twitter:card" content="summary_large_image">\n' +
   '<link rel="canonical" href="' + SITE_URL + '">\n' +
+  '<link rel="preload" href="saira-italic.woff2" as="font" type="font/woff2" crossorigin>\n' +
   '<link rel="icon" href="favicon.svg" type="image/svg+xml">\n' +
   '<link rel="apple-touch-icon" href="apple-touch-icon.png">\n' +
   '<link rel="manifest" href="manifest.webmanifest">\n' +
@@ -76,8 +77,8 @@ fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), JSON.stringify({
   scope: './',
   display: 'fullscreen',
   orientation: 'any',
-  background_color: '#ece8df',
-  theme_color: '#ece8df',
+  background_color: '#23272b',
+  theme_color: '#23272b',
   categories: ['games'],
   icons: [
     { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

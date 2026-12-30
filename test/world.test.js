@@ -229,3 +229,10 @@ test('výhled na zatáčku funguje na celé trati i v cíli', function () {
     });
   });
 });
+
+test('styly v index.html mají spárované závorky', function () {
+  const css = require('fs').readFileSync(require('path').join(__dirname, '../src/index.html'), 'utf8').match(/<style>([\s\S]*?)<\/style>/)[1].replace(/\/\*[\s\S]*?\*\//g, '');
+  let depth = 0;
+  css.split('').forEach(function (c) { if (c === '{') depth++; else if (c === '}') depth--; assert.ok(depth >= 0, 'závorka navíc'); });
+  assert.equal(depth, 0);
+});

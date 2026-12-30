@@ -53,7 +53,8 @@ window.checkLayout = async function (only) {
     $('#start').hidden = false;
     await wait(60);
     card('#start');
-    inside($('#go'), 'Začít jízdu');
+    inside($('#go'), 'Závodit');
+    ['#start .tracks', '#start .steer-pick', '#start .bar'].forEach(function (q) { inside($(q), q); });
 
     // jízda s nejdelšími texty
     $('#go').click();
@@ -82,16 +83,21 @@ window.checkLayout = async function (only) {
     // pauza, tabulka, cíl
     win.__g.pause();
     card('#pause');
+    $('#pause [data-act=settings]').click();
+    card('#setOv');
+    $('#setOv').hidden = true;
     $('#pause [data-act=board]').click();
     card('#boardOv');
     inside($('#boardClose'), 'Zavřít');
     $('#boardOv').hidden = $('#pause').hidden = true;
     $('#done').hidden = false; $('#nameRow').hidden = false;
-    $('#result').textContent = 'Čas 1:52.43. Nejlepší jízda na tomto zařízení.';
-    $('#rankLine').textContent = 'Dostanete se do tabulky. Zadejte jméno.';
+    $('#doneTitle').textContent = 'Nad Stráněmi'; $('#finalTime').textContent = '1:52.43';
+    $('#result').textContent = 'Na osobní rekord 1:50.23 chybělo 2,20 s.';
+    $('#rankLine').textContent = 'Máte čas do tabulky. Zapište se.';
     card('#done');
     inside($('#saveBtn'), 'Uložit čas');
     inside($('#again'), 'Jet znovu');
+    inside($('#toMenu'), 'Hlavní menu');
     $('#done').hidden = true;
   }
   if (!only) holder.remove();

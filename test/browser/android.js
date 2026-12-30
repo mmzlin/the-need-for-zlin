@@ -44,10 +44,10 @@ window.checkAndroid = async function () {
   // náklon podrží otočení, tlačítka ho zase pustí
   win.DeviceOrientationEvent = function () {};
   g.pause();
-  $('#pause [data-act=steer]').click();
+  $('#setOv [data-act=steer]').click();
   await wait(50);
   ok(log.some(function (l) { return /^lock (portrait|landscape)/.test(l); }), 'náklon nezamkl otočení: ' + log);
-  $('#pause [data-act=steer]').click();
+  $('#setOv [data-act=steer]').click();
   await wait(50);
   ok(log.indexOf('unlock') >= 0, 'vypnutý náklon otočení neuvolnil');
   win.ZLIN_SHELL.haptic('HEAVY');
@@ -61,8 +61,8 @@ window.checkAndroid = async function () {
     await wait(150);
     $('#pause').hidden = true;
     $('#done').hidden = false; $('#nameRow').hidden = false;
-    $('#result').textContent = 'Čas 1:52.43. Nejlepší jízda na tomto zařízení.';
-    $('#rankLine').textContent = 'Dostanete se do tabulky. Zadejte jméno.';
+    $('#result').textContent = 'Na osobní rekord 1:50.23 chybělo 2,20 s.';
+    $('#rankLine').textContent = 'Máte čas do tabulky. Zapište se.';
     Object.defineProperty(vv, 'height', { configurable: true, get: function () { return size[1] - size[2]; } });
     $('#nameIn').focus();
     vv.dispatchEvent(new win.Event('resize'));

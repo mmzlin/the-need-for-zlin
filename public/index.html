@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>the need for zlin</title>
 <meta name="description" content="the need for zlin: 3D závod z ulice Okružní serpentinami po Jižních svazích do centra Zlína. Semafor, kontrolní brány, tabulka nejlepších časů.">
-<meta name="theme-color" content="#ece8df">
+<meta name="theme-color" content="#23272b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -19,62 +19,38 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://mmzlin.github.io/the-need-for-zlin/">
+<link rel="preload" href="saira-italic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
 html,body{margin:0;height:100%}
+@font-face { font-family: Saira; font-weight: 500 900; font-display: swap; src: url(saira.woff2) format("woff2"); }
+@font-face { font-family: Saira; font-style: italic; font-weight: 500 900; font-display: swap; src: url(saira-italic.woff2) format("woff2"); }
 :root {
-  --bg: #ece8df;
-  --fg: #2a2622;
-  --muted: #6b645b;
-  --accent: #b5492b;
-  --panel: rgba(255, 252, 246, 0.93);
-  --panel-line: #d8cfc0;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #15130f;
-    --fg: #efe9df;
-    --muted: #a89f92;
-    --accent: #e0724f;
-    --panel: rgba(30, 27, 23, 0.93);
-    --panel-line: #3b352d;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #15130f;
-  --fg: #efe9df;
-  --muted: #a89f92;
-  --accent: #e0724f;
-  --panel: rgba(30, 27, 23, 0.93);
-  --panel-line: #3b352d;
+  --asphalt: #23272b;
+  --line: #f4f6f5;        /* bílé značení */
+  --sign: #ffc413;        /* žlutá šipek na vozovce: rekordy, vlastní časy, obrys při ovládání klávesnicí */
+  --red: #cf1f2b;         /* lak kupé: jen hlavní tlačítko */
+  --muted: #b3bbbf;
+  --glass: rgba(29, 33, 37, 0.84);
+  --edge-line: rgba(255, 255, 255, 0.16);
+  --soft: rgba(255, 255, 255, 0.09);
   color-scheme: dark;
 }
 html { height: 100%; }
 body {
   margin: 0;
   height: 100%;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  padding-block: 12px;
-  padding-left: max(16px, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
-  padding-right: max(16px, var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
-  background: var(--bg);
-  color: var(--fg);
-  font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--asphalt);
+  color: var(--line);
+  font: 500 15px/1.4 Saira, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 .frame {
-  flex: 1;
-  min-height: 0;
+  height: 100%;
   position: relative;
   overflow: hidden;
-  border-radius: 14px;
-  background: #a9cbdc;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  background: var(--asphalt);
 }
 canvas {
   position: absolute;
@@ -83,7 +59,9 @@ canvas {
   height: 100%;
   display: block;
   touch-action: none;
+  transition: opacity 0.35s;
 }
+.loading canvas { opacity: 0; }
 .hud {
   position: absolute;
   top: 12px;
@@ -115,9 +93,9 @@ canvas {
   transform: translateX(-50%);
   padding: 8px 16px;
   border-radius: 999px;
-  background: var(--panel);
-  border: 1px solid var(--panel-line);
-  font-weight: 600;
+  background: var(--glass);
+  border: 1px solid var(--edge-line);
+  font-weight: 700;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -127,89 +105,34 @@ canvas {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(20, 18, 15, 0.38);
-}
-.card {
-  max-width: min(100%, 380px);
-  padding: 22px;
-  border-radius: 16px;
-  background: var(--panel);
-  border: 1px solid var(--panel-line);
-  text-align: center;
-}
-.card h1 {
-  margin: 0 0 6px;
-  font-size: 24px;
-  line-height: 1.15;
-  text-wrap: balance;
-}
-.card p {
-  margin: 0 0 14px;
-  color: var(--muted);
-  text-wrap: pretty;
-}
-.card .keys {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 12px;
+  background: rgba(18, 21, 24, 0.55);
 }
 button {
   font: inherit;
-  font-weight: 600;
-  padding: 10px 18px;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 8px 18px;
   border: 0;
-  border-radius: 10px;
-  background: var(--accent);
+  border-radius: 8px;
+  background: var(--red);
   color: #fff;
   cursor: pointer;
 }
-button:focus-visible {
-  outline: 3px solid var(--fg);
-  outline-offset: 2px;
-}
+button:disabled { cursor: default; opacity: 0.6; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--sign); outline-offset: 2px; }
 .frame::after {
   content: "";
   position: absolute;
   top: 0; right: 0; bottom: 0; left: 0;
   pointer-events: none;
   z-index: 5;
-  background: radial-gradient(ellipse at 50% 45%, rgba(0, 0, 0, 0) 58%, rgba(34, 16, 4, 0.42) 100%);
+  background: radial-gradient(ellipse at 50% 45%, rgba(0, 0, 0, 0) 58%, rgba(8, 12, 16, 0.36) 100%);
 }
 
 .hud, .toast, .count { z-index: 6; }
 .touch { z-index: 7; }
 .overlay { z-index: 8; }
-button.link {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--accent);
-  font-weight: 600;
-  font-size: 12px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.legal { margin: 12px 0 0; }
-.legal-card {
-  width: min(100%, 640px);
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  text-align: left;
-}
-.legal-card iframe {
-  width: 100%;
-  height: min(68vh, 640px);
-  height: min(68dvh, 640px);
-  border: 1px solid var(--panel-line);
-  border-radius: 12px;
-  background: var(--bg);
-}
-
 [hidden] { display: none !important; }
-.card { max-height: 100%; overflow: auto; }
 .gear {
   min-width: 1.4em;
   text-align: center;
@@ -217,8 +140,8 @@ button.link {
   font-size: 15px;
   padding: 0 6px;
   border-radius: 6px;
-  background: var(--fg);
-  color: var(--bg);
+  background: var(--line);
+  color: var(--asphalt);
 }
 .count {
   position: absolute;
@@ -235,42 +158,6 @@ button.link {
 }
 .count.go { color: #6dff8a; }
 @keyframes pop { 0% { transform: translateX(-50%) scale(1.6); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateX(-50%) scale(1); } }
-.board { margin: 14px 0 0; text-align: left; }
-.board h2 { margin: 0 0 6px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.board-list { list-style: none; margin: 0; padding: 0; max-height: min(42vh, 420px); overflow: auto; }
-.board-list li {
-  display: grid;
-  grid-template-columns: 1.6em minmax(0, 1fr) auto;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  font-size: 17px;
-  align-items: baseline;
-  font-variant-numeric: tabular-nums;
-}
-.board-list li:nth-child(odd) { background: rgba(127, 119, 106, 0.12); }
-.board-list li.mine { outline: 1px solid var(--accent); }
-.board-list li.empty { display: block; color: var(--muted); text-align: center; }
-.board-list .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.board-list .rk { color: var(--muted); font-weight: 600; }
-.board-list .tm { font-weight: 700; font-size: 22px; letter-spacing: 0.01em; color: var(--accent); }
-.board-note { font-size: 11px; color: var(--muted); margin-top: 6px; }
-.name-row { display: flex; gap: 8px; margin: 10px 0 0; }
-.name-row input {
-  flex: 1;
-  min-width: 0;
-  font: inherit;
-  padding: 9px 10px;
-  border-radius: 10px;
-  border: 1px solid var(--panel-line);
-  background: var(--bg);
-  color: var(--fg);
-}
-.actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
-.logo { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--accent); }
-.logo span { color: var(--fg); }
-.logo-car { width: 54px; height: 24px; flex: none; }
-.mark{font-size:.38em;vertical-align:super;margin-left:.15em;font-weight:600}
 #hitwash {
   position: absolute;
   top: 0; right: 0; bottom: 0; left: 0;
@@ -289,9 +176,9 @@ button.link {
 }
 .cluster, .objective {
   pointer-events: none;
-  color: #f6f1e8;
-  background: rgba(16, 14, 12, 0.78);
-  border: 1px solid rgba(232, 196, 150, 0.22);
+  color: var(--line);
+  background: var(--glass);
+  border: 1px solid var(--edge-line);
   border-radius: 12px;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45);
 }
@@ -306,47 +193,47 @@ button.link {
   text-align: right;
 }
 .cluster .unit { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.72; margin-bottom: 2px; }
-.cluster .gear { background: #f3eadf; color: #1a1612; font-size: 16px; min-width: 1.5em; }
-.cluster .gear.shift { background: #e0724f; color: #fff; }
-.tach { position: relative; height: 8px; margin-top: 8px; border-radius: 2px; background: #2a2622; overflow: hidden; }
-.tach i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #f0e2c8 0%, #e0724f 70%, #e02323 100%); }
+.cluster .gear { background: var(--line); color: var(--asphalt); font-size: 16px; min-width: 1.5em; }
+.cluster .gear.shift { background: var(--sign); color: var(--asphalt); }
+.tach { position: relative; height: 8px; margin-top: 8px; border-radius: 2px; background: #3a4046; overflow: hidden; }
+.tach i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #f4f6f5 0%, #ffc413 70%, #e02323 100%); }
 .tach .zone { position: absolute; top: 0; right: 0; bottom: 0; width: 16%; background: repeating-linear-gradient(90deg, transparent 0 3px, rgba(224, 35, 35, 0.45) 3px 4px); }
 .slip-row { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.8; }
-.slip { flex: 1; height: 6px; border-radius: 2px; background: #2c2824; overflow: hidden; }
-.slip i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center; background: #e0a04a; }
+.slip { flex: 1; height: 6px; border-radius: 2px; background: #3a4046; overflow: hidden; }
+.slip i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center; background: var(--sign); }
 .cluster.sliding .slip i { background: #e23b2b; }
-.cluster.shoulder { border-color: #e7c07a; }
-.cluster.offroad { border-color: #ffb089; }
+.cluster.shoulder { border-color: var(--sign); }
+.cluster.offroad { border-color: #ff9d7a; }
 .surface {
   margin-top: 6px;
   font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #e7c07a;
+  color: var(--sign);
   font-weight: 700;
 }
-.surface.deep { color: #ffb089; }
+.surface.deep { color: #ff9d7a; }
 .guide { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .guide i, .bend i {
   width: 0;
   height: 0;
   border-left: 6px solid transparent;
   border-right: 6px solid transparent;
-  border-bottom: 11px solid #f0e2c8;
+  border-bottom: 11px solid var(--line);
   transform-origin: 50% 65%;
 }
-.bend { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; color: #f0e2c8; }
-.bend.hard { color: #ffb089; }
-.bend.hard i { border-bottom-color: #ffb089; }
+.bend { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; color: var(--line); }
+.bend.hard { color: #ff9d7a; }
+.bend.hard i { border-bottom-color: #ff9d7a; }
 .objective { padding: 6px 8px 7px; min-width: 0; flex: 0 1 auto; }
 .obj-row { display: flex; gap: 14px; }
-.objective .label { color: rgba(246, 241, 232, 0.62); }
+.objective .label { color: var(--muted); }
 .objective .val { font-size: 18px; min-width: 5.2ch; }
-.objective .delta { min-height: 1.1em; font-size: 12px; font-variant-numeric: tabular-nums; color: #e7c07a; }
+.objective .delta { min-height: 1.1em; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--sign); }
 .objective .delta.up { color: #8ddec0; }
 .objective .delta.down { color: #ff8d7a; }
-.route { height: 4px; margin-top: 7px; border-radius: 2px; background: #2c2824; overflow: hidden; }
-.route i { display: block; height: 100%; width: 0; background: #e0724f; }
+.route { height: 4px; margin-top: 7px; border-radius: 2px; background: #3a4046; overflow: hidden; }
+.route i { display: block; height: 100%; width: 0; background: var(--sign); }
 .hud-tools { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 .tool {
   position: relative;
@@ -355,15 +242,15 @@ button.link {
   min-height: 36px;
   padding: 3px 8px;
   border-radius: 10px;
-  background: rgba(16, 14, 12, 0.78);
-  color: #f6f1e8;
-  border: 1px solid rgba(232, 196, 150, 0.22);
+  background: var(--glass);
+  color: var(--line);
+  border: 1px solid var(--edge-line);
   text-align: left;
 }
-.tool:hover { border-color: rgba(232, 196, 150, 0.5); }
+.tool:hover { border-color: rgba(255, 255, 255, 0.45); }
 .tool:active { transform: translateY(1px); }
-.tool .label { display: block; color: rgba(246, 241, 232, 0.62); font-size: 10px; }
-.tool .val { color: #f6f1e8; font-size: 13px; font-weight: 600; }
+.tool .label { display: block; color: var(--muted); font-size: 10px; }
+.tool .val { color: var(--line); font-size: 13px; font-weight: 600; }
 .tool.weather { pointer-events: none; }
 .tool.weather .val { display: block; }
 .tool.weather .sep { display: none; }
@@ -375,39 +262,257 @@ button.link {
   .hud { gap: 5px; }
   .tool .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .tool.weather .val { display: inline; font-size: 12px; }
-  .tool.weather .sep { display: inline; color: rgba(246, 241, 232, 0.62); }
+  .tool.weather .sep { display: inline; color: var(--muted); }
   .label { font-size: 9px; }
   .val { font-size: 15px; }
   .gear { font-size: 12px; }
   .toast { top: 196px; }
   .cluster .spd { font-size: 28px; }
-  .card { padding: 16px; }
 }
 
-/* Nabídka pauzy a volby */
-.menu { width: min(100%, 380px); box-sizing: border-box; }
-.menu .main { display: grid; gap: 8px; }
-.plain { background: transparent; color: var(--fg); border: 1px solid var(--panel-line); }
-.opts { display: grid; gap: 6px; margin-top: 12px; }
+/* Karty: pauza, nastavení, cíl, tabulka */
+.card {
+  box-sizing: border-box;
+  width: min(100%, 400px);
+  max-height: 100%;
+  overflow: auto;
+  padding: 24px;
+  border-radius: 12px;
+  background: rgba(29, 33, 37, 0.95);
+  border: 1px solid var(--edge-line);
+}
+.card h1 { margin: 0 0 16px; font-size: 30px; font-style: italic; font-weight: 800; line-height: 1; text-wrap: balance; }
+.card h2 { margin: 0 0 8px; font-size: 17px; font-weight: 700; line-height: 1.2; }
+.card p { margin: 0; color: var(--muted); text-wrap: pretty; }
+.plain { background: var(--soft); color: var(--line); }
+.stack { display: grid; gap: 8px; }
+.stack + .stack, .stack + h2, .keys + .stack, .tips + .stack { margin-top: 16px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+button.link {
+  min-height: 0;
+  padding: 4px 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .opt {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  min-height: 44px;
-  padding: 8px 14px;
-  background: rgba(127, 119, 106, 0.14);
-  color: var(--fg);
+  background: var(--soft);
+  color: var(--line);
   font-weight: 500;
   text-align: left;
 }
-.opt b { color: var(--accent); font-weight: 650; }
-.card.list { display: flex; flex-direction: column; box-sizing: border-box; width: min(100%, 380px); overflow: hidden; }
-.card.list .board { margin: 0; min-height: 0; display: flex; flex-direction: column; }
-.card.list .board-list { min-height: 0; }
+.opt b { font-weight: 700; }
+.card h2.key-help { margin-top: 20px; }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; margin: 0; align-items: center; }
+.keys dt { display: flex; gap: 4px; }
+.keys dd { margin: 0; color: var(--muted); }
+kbd { min-width: 1.2em; padding: 2px 7px; border-radius: 5px; background: var(--line); color: var(--asphalt); font: 700 13px/1.4 Saira, system-ui, sans-serif; text-align: center; }
+.card .tips { margin-top: 14px; font-size: 14px; }
+.legal-card { width: min(100%, 680px); height: 100%; max-height: 820px; display: flex; flex-direction: column; gap: 12px; }
+.legal-card iframe { flex: 1; min-height: 0; width: 100%; border: 0; border-radius: 8px; background: var(--asphalt); }
 
-#pause:not([hidden]) ~ #boardOv { background: rgba(20, 18, 15, 0.82); }
-#boardOv .card { background: var(--bg); }
+/* Tabulka časů */
+.board { min-height: 0; display: flex; flex-direction: column; }
+.board-list { list-style: none; margin: 0; padding: 0; min-height: 0; overflow: auto; }
+.board-list li {
+  display: grid;
+  grid-template-columns: 1.5em minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 5px 0;
+  align-items: baseline;
+  font-size: 16px;
+  font-feature-settings: "tnum";
+  border-bottom: 1px solid var(--soft);
+}
+.board-list li:last-child { border-bottom: 0; }
+.board-list li.mine { color: var(--sign); }
+.board-list li.empty { display: block; color: var(--muted); }
+.board-list .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-list .rk { opacity: 0.7; }
+.board-list .tm { font-weight: 700; font-size: 18px; }
+.board-note { flex: none; font-size: 13px; color: var(--muted); margin-top: 8px; }
+.card.list { display: flex; flex-direction: column; gap: 16px; overflow: hidden; }
+.card.list .board { flex: 0 1 auto; }
+
+/* Cíl: vlevo výsledek, vpravo tabulka */
+.finish { width: min(100%, 780px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
+.finish .lead { display: flex; flex-direction: column; gap: 12px; }
+.finish h1 { margin: 0; }
+.final { font-size: 68px; font-weight: 800; font-style: italic; line-height: 0.95; font-feature-settings: "tnum"; }
+.finish .stack { margin-top: auto; }
+.finish #rankLine { color: var(--line); font-weight: 600; }
+.name-row { display: flex; gap: 8px; }
+.name-row input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 44px;
+  font: inherit;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--edge-line);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--line);
+}
+
+/* Hlavní menu: přes živou scénu s autem, bez karty. Kamera míří autem do prázdného pole #stage. */
+#start {
+  --x: 40px;
+  --top: 32px;
+  --bottom: 24px;
+  padding: max(var(--top), calc(10px + var(--sat))) max(var(--x), calc(10px + var(--sar))) max(var(--bottom), calc(6px + var(--sab))) max(var(--x), calc(10px + var(--sal)));
+  background:
+    linear-gradient(0deg, rgba(24, 28, 32, 0.75) 0, rgba(24, 28, 32, 0) 130px),
+    linear-gradient(90deg, rgba(24, 28, 32, 0.92) 0, rgba(24, 28, 32, 0.8) max(26%, 330px), rgba(24, 28, 32, 0) max(47%, 560px)),
+    linear-gradient(270deg, rgba(24, 28, 32, 0.88) 0, rgba(24, 28, 32, 0.76) max(20%, 290px), rgba(24, 28, 32, 0) max(36%, 440px));
+}
+.card.home {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  display: grid;
+  grid-template: "mark stage board" auto "pick stage board" minmax(0, 1fr) "bar bar bar" auto / minmax(330px, 380px) minmax(0, 1fr) minmax(250px, 300px);
+  gap: 24px 32px;
+}
+.home .mark { grid-area: mark; margin: 0; font-size: 64px; font-weight: 900; line-height: 0.84; letter-spacing: -0.015em; }
+.home .mark span { display: block; }
+.home .mark sup { font-size: 0.2em; font-weight: 600; font-style: normal; letter-spacing: 0; vertical-align: 2.6em; line-height: 0; margin-left: 0.3em; }
+.home .stage { grid-area: stage; min-height: 0; }
+.home .pick { grid-area: pick; align-self: end; display: grid; gap: 14px; }
+.home .board { grid-area: board; align-self: end; max-height: 100%; }
+.home .bar { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bar button:not(.link) { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; }
+.bar svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bar .fine { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; margin-left: auto; }
+.card .credits { font-size: 13px; }
+
+.tracks { display: grid; gap: 8px; }
+.trk {
+  display: grid;
+  grid-template: "map name" auto "map facts" auto "map best" auto / 92px minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  gap: 0 14px;
+  padding: 10px 14px 10px 10px;
+  background: var(--soft);
+  color: var(--line);
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+}
+.trk:hover { background: rgba(255, 255, 255, 0.16); }
+.trk svg { grid-area: map; width: 92px; height: 70px; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.trk path { stroke: currentColor; stroke-width: 5; }
+.trk circle { fill: var(--red); stroke: var(--line); stroke-width: 2; }
+.trk .name { grid-area: name; font-size: 21px; font-weight: 800; font-style: italic; line-height: 1.15; }
+.trk .facts { grid-area: facts; opacity: 0.8; }
+.trk .best { grid-area: best; font-feature-settings: "tnum"; }
+.trk .best b { font-weight: 700; }
+.trk[aria-pressed=true], .trk[aria-pressed=true]:hover { background: var(--line); color: var(--asphalt); opacity: 1; }
+#go { position: relative; z-index: 0; min-height: 60px; margin: 0 7px; background: none; font-size: 25px; font-weight: 800; font-style: italic; }
+#go::before { content: ""; position: absolute; z-index: -1; top: 0; right: 0; bottom: 0; left: 0; border-radius: 8px; background: var(--red); transform: skewX(-12deg); }
+#go:hover::before { background: #e12a37; }
+.has-touch .steer-pick.touch-only { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.steer-pick button { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--soft); color: var(--line); }
+.steer-pick button[aria-pressed=true] { background: var(--line); color: var(--asphalt); }
+.steer-pick svg { width: 22px; height: 22px; fill: currentColor; }
+.home .bar .small-only { display: none; }
+
+@media (max-height: 700px) {
+  .home .mark { font-size: 50px; }
+  .card.home { gap: 16px 32px; }
+}
+@media (min-width: 1600px) and (min-height: 880px) {
+  .card.home { grid-template-columns: 470px minmax(0, 1fr) 370px; }
+  .home .mark { font-size: 88px; }
+  .home .pick { gap: 18px; }
+  .home .about, .home .board-list li { font-size: 19px; }
+  .home .board h2, .home .board-list .tm { font-size: 21px; }
+  .home .trk { grid-template-columns: 116px minmax(0, 1fr); padding: 14px 18px 14px 14px; font-size: 17px; }
+  .home .trk svg { width: 116px; height: 88px; }
+  .home .trk .name { font-size: 27px; }
+  #go { min-height: 74px; font-size: 31px; }
+}
+/* Menší okna a telefony na šířku: vlevo auto, vpravo výběr trati. Tabulka je pod tlačítkem. */
+@media (max-width: 1099px), (max-height: 520px) {
+  #start {
+    --x: 16px;
+    --top: 16px;
+    --bottom: 14px;
+    background: linear-gradient(270deg, rgba(24, 28, 32, 0.92) 0, rgba(24, 28, 32, 0.8) 340px, rgba(24, 28, 32, 0) 620px), linear-gradient(0deg, rgba(24, 28, 32, 0.8) 0, rgba(24, 28, 32, 0) 130px);
+  }
+  .card.home { grid-template: "mark pick" auto "stage pick" minmax(0, 1fr) "bar pick" auto / minmax(0, 1fr) minmax(0, 1fr); gap: 8px 20px; }
+  .home .mark { font-size: 32px; }
+  .home .board, .home .about { display: none; }
+  .home .bar .small-only { display: inline-flex; }
+  .home .pick { gap: 10px; align-self: center; }
+  .home .bar { gap: 6px; }
+  .bar .fine { margin-left: 0; width: 100%; }
+  .bar button:not(.link) { padding: 8px 11px; }
+  .tracks { grid-template-columns: 1fr 1fr; }
+  .trk { grid-template: "map" auto "name" auto "best" auto / minmax(0, 1fr); padding: 8px 10px; font-size: 13px; }
+  .trk svg { width: 100%; height: 58px; }
+  .trk .name { font-size: 17px; }
+  .trk .facts { display: none; }
+  #go { min-height: 52px; font-size: 22px; }
+}
+@media (orientation: landscape) and (max-width: 1099px) and (min-height: 521px) {
+  .home .mark { font-size: 54px; }
+  .home .pick { align-self: end; }
+  .home .about { display: block; }
+}
+/* Na výšku: nahoře auto, dole výběr na dosah palce */
+@media (orientation: portrait) and (max-width: 1099px) {
+  #start { background: linear-gradient(0deg, rgba(24, 28, 32, 0.96) 0, rgba(24, 28, 32, 0.86) 340px, rgba(24, 28, 32, 0) 560px), linear-gradient(180deg, rgba(24, 28, 32, 0.66) 0, rgba(24, 28, 32, 0) 170px); }
+  .card.home { grid-template: "mark" auto "stage" minmax(0, 1fr) "pick" auto "bar" auto / minmax(0, 1fr); gap: 12px; width: min(100%, 620px); }
+  .home .mark { font-size: clamp(38px, 12.4vw, 68px); }
+}
+@media (orientation: portrait) and (min-height: 800px) {
+  .card.home .trk .facts { display: block; }
+  .trk { grid-template: "map" auto "name" auto "facts" auto "best" auto / minmax(0, 1fr); }
+  .home .trk svg { height: 84px; }
+}
+@media (orientation: portrait) and (min-width: 700px) {
+  .home .about { display: block; }
+  .home .trk svg { height: 130px; }
+  .home .trk { font-size: 16px; padding: 14px 16px; }
+  .home .trk .name { font-size: 25px; }
+}
+/* Cíl a nabídky, když není místo na dva sloupce nebo na výšku */
+@media (max-width: 700px) and (orientation: portrait) {
+  .finish { width: min(100%, 440px); grid-template-columns: minmax(0, 1fr); gap: 20px; }
+}
+@media (max-width: 480px) {
+  .card { padding: 18px; }
+  .home .bar button:not(.link) { padding: 8px 10px; font-size: 14px; }
+  .home .bar svg { display: none; }
+}
+@media (max-height: 520px) {
+  .card { padding: 14px 16px; }
+  .card h1 { font-size: 24px; margin-bottom: 10px; }
+  .menu { width: min(100%, 640px); }
+  .menu .stack:not(.solo) { grid-template-columns: 1fr 1fr; }
+  .finish { gap: 20px; }
+  .finish .lead { gap: 7px; }
+  .final { font-size: 42px; }
+}
+@media (max-height: 340px) {
+  .finish .lead { gap: 5px; }
+  .card.finish h1 { font-size: 18px; }
+  .final { font-size: 32px; }
+}
 
 /* Dotyková zařízení: telefony a tablety na výšku i na šířku. Okraje počítají s výřezem a gesty systému. */
 .touch, .hud-touch, .touch-only { display: none; }
@@ -428,11 +533,9 @@ button, .card { touch-action: manipulation; }
 .frame input { -webkit-user-select: text; user-select: text; }
 .toast { box-sizing: border-box; width: max-content; max-width: calc(100% - 24px); white-space: normal; text-align: center; border-radius: 18px; }
 
-.has-touch { position: fixed; top: 0; right: 0; bottom: 0; left: 0; height: auto; padding: 0; }
-.has-touch .frame { border-radius: 0; box-shadow: none; }
+.has-touch { position: fixed; top: 0; right: 0; bottom: 0; left: 0; height: auto; }
 .has-touch .touch-only { display: block; }
 .has-touch .opt.touch-only { display: flex; }
-.has-touch .opts.touch-only { display: grid; }
 .has-touch .key-help, .has-touch .hud-tools { display: none; }
 .has-touch .hud-touch { display: flex; flex-direction: column; gap: 8px; }
 .has-touch .hud {
@@ -456,12 +559,12 @@ button, .card { touch-action: manipulation; }
   height: 48px;
   padding: 0;
   border-radius: 14px;
-  color: #f6f1e8;
-  background: rgba(16, 14, 12, 0.78);
-  border: 1px solid rgba(232, 196, 150, 0.22);
+  color: var(--line);
+  background: var(--glass);
+  border: 1px solid var(--edge-line);
 }
 .round svg { width: 24px; height: 24px; fill: currentColor; }
-.round:active { background: rgba(80, 66, 54, 0.9); }
+.round:active { background: rgba(74, 82, 89, 0.95); }
 
 .has-touch.riding .touch {
   /* velikost tlačítka: čtyři vedle sebe se vejdou i na 320 px, na tabletu nepřerostou palec */
@@ -500,7 +603,7 @@ button, .card { touch-action: manipulation; }
   padding: 0;
   border-radius: 22px;
   color: #fff;
-  background: rgba(28, 24, 21, 0.58);
+  background: rgba(29, 33, 37, 0.6);
   border: 1.5px solid rgba(255, 255, 255, 0.34);
   font-size: clamp(11px, calc(var(--b) * 0.17), 15px);
   letter-spacing: 0.04em;
@@ -510,7 +613,7 @@ button, .card { touch-action: manipulation; }
 .touch svg { width: 48%; height: 48%; fill: currentColor; }
 .touch .gas { background: rgba(38, 104, 62, 0.68); }
 .touch .brake { background: rgba(140, 40, 28, 0.66); }
-.touch button.on { background: rgba(246, 241, 232, 0.9); color: #1a1612; }
+.touch button.on { background: rgba(244, 246, 245, 0.92); color: var(--asphalt); }
 .touch .tilt {
   position: relative;
   pointer-events: auto;
@@ -522,7 +625,7 @@ button, .card { touch-action: manipulation; }
   background: transparent;
 }
 .touch .tilt svg { width: 100%; height: 100%; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55)); }
-.touch .tilt .top { fill: var(--accent); }
+.touch .tilt .top { fill: var(--red); }
 .touch .tilt span { position: absolute; left: 0; right: 0; bottom: -17px; text-align: center; font-size: 11px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
 /* Při náklonu drží zařízení obě ruce: levý palec brzdí, pravý přidává */
 .tilting .touch .brakes { order: -1; grid-template-columns: var(--b); padding-right: 12px; }
@@ -531,41 +634,17 @@ button, .card { touch-action: manipulation; }
 .tilting .touch .pedals .hand, .tilting .touch .pedals .brake { display: none; }
 .tilting .touch .pedals .gas { grid-column: 1; width: calc(var(--b) * 1.2); height: calc(var(--b) * 1.3); }
 @media (orientation: landscape) { .tilting .touch .tilt { margin-right: auto; margin-left: 6px; } }   /* na šířku by volant uprostřed zakrýval auto */
-.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-top: 10px; border-radius: 14px; background: rgba(127, 119, 106, 0.16); }
-.seg button { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: transparent; color: var(--fg); font-weight: 600; }
-.seg button[aria-pressed=true] { background: var(--panel); color: var(--accent); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); }
-.card .credits { margin: 8px 0 0; font-size: 12px; line-height: 1.4; }
-.seg.track { margin: 0 0 10px; }
-.seg.track b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: currentColor; font-size: 12px; line-height: 1; -webkit-text-fill-color: var(--panel); }
-.seg button:disabled { opacity: 0.6; }
-.seg svg { width: 22px; height: 22px; fill: currentColor; }
-.has-touch .card .hint { margin: 6px 2px 0; font-size: 13px; color: var(--muted); text-align: center; }
-
 .has-touch .toast { top: calc(10px + var(--sat)); max-width: calc(100% - 24px - var(--sal) - var(--sar)); z-index: 9; }
 .has-touch .bend[hidden], .has-touch .guide[hidden] { display: flex !important; visibility: hidden; }   /* panel při jízdě neposkakuje */
 .has-touch .overlay {
   padding: calc(12px + max(var(--sat), var(--shift))) calc(12px + var(--sar)) calc(12px + max(var(--sab), var(--keyboard))) calc(12px + var(--sal));
-}
-/* Než se načte skript, neproblikne na telefonu rozvržení pro počítač */
-@media (pointer: coarse) {
-  body:not(.has-touch) { position: fixed; top: 0; right: 0; bottom: 0; left: 0; height: auto; padding: 0; }
-  body:not(.has-touch) .frame { border-radius: 0; box-shadow: none; }
-  body:not(.has-touch) .overlay .card { visibility: hidden; }
 }
 /* Psaní jména, když nad klávesnicí zbývá málo místa */
 .has-touch .overlay.typing { place-items: start center; align-items: flex-start; padding-top: calc(4px + var(--shift)); padding-bottom: calc(4px + var(--keyboard)); }
 .has-touch .typing .card { display: block; padding: 6px; }
 .has-touch .typing .board, .has-touch .typing .lead > :not(.name-row) { display: none; }
 .has-touch .typing .name-row { margin: 0; }
-.has-touch .card { box-sizing: border-box; width: min(100%, 420px); max-width: 100%; padding: 18px; -webkit-overflow-scrolling: touch; }
-.has-touch .card button { min-height: 44px; }
-.has-touch .card button.link { padding: 0 8px; font-size: 14px; }
-.has-touch #go, .has-touch #again { width: 100%; min-height: 52px; font-size: 17px; }
-.has-touch .name-row input { font-size: 16px; }   /* menší písmo by Safari při psaní přiblížil */
-.has-touch .intro .board-list { max-height: none; }
-.has-touch .legal { margin: 4px 0 0; }
-.has-touch .legal-card { width: min(100%, 640px); height: 100%; max-height: 820px; }
-.has-touch .legal-card iframe { flex: 1; min-height: 0; height: auto; }
+.name-row input { font-size: 16px; }   /* menší písmo by Safari při psaní přiblížil */
 
 @media (max-width: 430px) {
   .has-touch .cluster { padding: 6px 8px 8px; }
@@ -594,19 +673,6 @@ button, .card { touch-action: manipulation; }
 @media (orientation: landscape) and (max-width: 500px) {
   .has-touch .guidance { display: none; }
 }
-/* Telefon na šířku: málo výšky, proto karty do dvou sloupců */
-@media (orientation: landscape) and (max-height: 520px) {
-  .has-touch .more { display: none; }
-  .has-touch .card { padding: 14px 16px; }
-  .has-touch .card h1 { font-size: 21px; }
-  .has-touch .card p { margin-bottom: 10px; }
-  .has-touch .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; width: min(100%, 760px); }
-  .has-touch .intro .board { margin: 0; }
-  .has-touch .menu { width: min(100%, 620px); }
-  .has-touch .menu .main, .has-touch .menu .opts { grid-template-columns: 1fr 1fr; }
-  .has-touch .card.list { width: min(100%, 520px); }
-  .has-touch .actions { margin-top: 8px; }
-}
 /* Tablety */
 @media (min-width: 700px) and (min-height: 600px) {
   .has-touch .hud { top: calc(14px + var(--sat)); left: calc(14px + var(--sal)); right: calc(14px + var(--sar)); }
@@ -622,13 +688,11 @@ button, .card { touch-action: manipulation; }
   .has-touch .touch { --edge: 26px; }
   .has-touch .pad { padding-bottom: calc(34px + var(--sab)); }
   .has-touch .toast { font-size: 17px; }
-  .has-touch .card { width: min(100%, 520px); padding: 26px; font-size: 16px; }
-  .has-touch .legal-card { width: min(100%, 700px); }
 }
 </style>
 </head>
 <body>
-<div class="frame" id="frame">
+<div class="frame loading" id="frame">
   <canvas id="c" aria-label="the need for zlin: trojrozměrná scéna sídliště Jižní svahy ve Zlíně"></canvas>
 
   <div class="hud" id="hud" hidden>
@@ -700,49 +764,67 @@ button, .card { touch-action: manipulation; }
   </div>
 
   <div class="overlay" id="start">
-    <div class="card intro">
-      <div class="lead">
-      <h1 class="logo"><svg class="logo-car" viewBox="0 0 64 28" aria-hidden="true"><path fill="currentColor" d="M2 20c0-2 1-3 3-3.5l9-1.8L24 7.5c1-.7 2-1 3.2-1h9c1.4 0 2.6.5 3.6 1.4L46 12l11 2.2c3 .6 5 2.2 5 4.8v1c0 .6-.4 1-1 1h-3.3a6.5 6.5 0 0 0-12.9 0H21.2a6.5 6.5 0 0 0-12.9 0H3c-.6 0-1-.4-1-1z"/><path fill="var(--panel)" d="M26 9.5h9.5c.7 0 1.3.2 1.8.7l3.2 3H21.5l3.6-3.2c.2-.3.6-.5.9-.5z"/><circle cx="14.8" cy="21" r="4.6" fill="currentColor" stroke="var(--panel)" stroke-width="1.6"/><circle cx="51.8" cy="21" r="4.6" fill="currentColor" stroke="var(--panel)" stroke-width="1.6"/><path fill="currentColor" d="M5 12h8v2H5z"/></svg><span>the need for zlin<sup class="mark">™</sup></span></h1>
-      <div class="seg track" role="group" aria-label="Trať">
-        <button type="button" data-track="svahy" aria-pressed="true"><b>1</b>Jižní svahy</button>
-        <button type="button" data-track="nad" aria-pressed="false"><b>2</b>Nad Stráněmi</button>
-      </div>
-      <p><b data-text="title">1. etapa: Jižní svahy.</b> <span data-text="text">Sjezd z ulice Okružní serpentinami po jižních svazích do centra Zlína. Projeďte pěti kontrolními branami až do cíle u Baťova mrakodrapu.</span><span class="more"> Start řídí semafor. Mimo silnici, v trávě, jedete výrazně pomaleji. Lampy a sloupy jsou pevné překážky.</span></p>
-      <button id="go" type="button">Začít jízdu</button>
-      <div class="touch-only" data-need="sensor">
-        <div class="seg" role="group" aria-label="Čím zatáčet">
-          <button type="button" data-steer="tilt" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="2.5" transform="rotate(-22 12 12)" fill="none" stroke="currentColor" stroke-width="2"/></svg>Náklon</button>
-          <button type="button" data-steer="buttons" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5v14L2.500 12zM14 5v14l7.500-7z"/></svg>Tlačítka</button>
+    <div class="card home">
+      <h1 class="mark"><span>the need</span> <span>for zlin<sup>™</sup></span></h1>
+      <div class="stage" id="stage"></div>
+      <div class="pick">
+        <div class="tracks" role="group" aria-label="Trať">
+        <button type="button" class="trk" data-track="svahy" aria-pressed="false">
+          <svg viewBox="0 0 100 76" aria-hidden="true"><path d="M34,9 37.9,14.7 41.6,18 43.9,21.5 43.5,23.7 42.3,25.3 37.3,27.6 34.2,30.5 34.5,31.8 37.1,34.5 45,39.9 46.4,42.8 45.9,45.2 39.8,51.3 39.6,54 49.1,63 51.9,66.7 59.4,66.7 66,64.7"/><circle cx="66" cy="64.7" r="5"/></svg>
+          <span class="name">Jižní svahy</span>
+          <span class="facts">1 km, až 120 km/h</span>
+          <span class="best" data-best="svahy">&nbsp;</span>
+        </button>
+        <button type="button" class="trk" data-track="nad" aria-pressed="false">
+          <svg viewBox="0 0 100 76" aria-hidden="true"><path d="M84.8,48.8 80.3,49.2 52.4,61 40.9,61 40.4,59.7 41.2,57.8 55.3,45.2 55.1,34.6 54,33.7 45.5,32.3 39.5,28.9 33.4,22.7 30.1,15.5 29.1,14.7 23.2,16.9 11.2,23.5 9.8,25.1 9.6,57.1 9,59.2 9.5,61 51.6,61.1 78.9,49.6 84.8,48.8"/><circle cx="84.8" cy="48.8" r="5"/></svg>
+          <span class="name">Nad Stráněmi</span>
+          <span class="facts">1,6 km, až 200 km/h</span>
+          <span class="best" data-best="nad">&nbsp;</span>
+        </button>
         </div>
-        <p class="hint"><span data-need="tilt" hidden>Zatáčíte natáčením zařízení. </span>Plyn a brzda jsou na tlačítkách.</p>
-      </div>
-      <p class="legal credits" data-only="nad" hidden>Mapové podklady: © přispěvatelé OpenStreetMap, © ČÚZK</p>
-      <p class="legal"><button type="button" class="link" data-doc="privacy.html">Soukromí</button> · <button type="button" class="link" data-doc="support.html">Podpora</button></p>
-      <div class="keys key-help">Šipky nebo WASD: plyn, brzda (stojící auto couvá) a zatáčení · Mezerník: ruční brzda · C: pohled · T: tabulka · P: pauza · R: restart</div>
+        <p class="about" data-text="text">&nbsp;</p>
+        <button id="go" type="button" disabled>Připravuji trať</button>
+        <div class="steer-pick touch-only" data-need="sensor" role="group" aria-label="Čím zatáčet">
+          <button type="button" data-steer="tilt" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="2.5" transform="rotate(-22 12 12)" fill="none" stroke="currentColor" stroke-width="2"/></svg>Náklon</button>
+          <button type="button" data-steer="buttons" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5v14L2.5 12zM14 5v14l7.5-7z"/></svg>Tlačítka</button>
+        </div>
       </div>
       <div class="board">
-        <h2>Top časy</h2>
+        <h2>Nejlepší časy</h2>
         <ol class="board-list"></ol>
         <div class="board-note"></div>
+      </div>
+      <div class="bar">
+        <button type="button" class="plain" data-act="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>Nastavení</button>
+        <button type="button" class="plain small-only" data-act="board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-7h5v7M9 20V5h6v15M15 20v-9h5v9M3 20h18"/></svg>Časy</button>
+        <button type="button" class="plain" data-act="sky" title="Jiná denní doba a počasí"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg><span data-show="doba">Dopoledne</span> <span data-show="weather">Jasno</span></button>
+        <div class="fine">
+          <p class="credits" data-only="nad" hidden>Mapové podklady: © přispěvatelé OpenStreetMap, © ČÚZK</p>
+          <button type="button" class="link" data-doc="privacy.html">Soukromí</button>
+          <button type="button" class="link" data-doc="support.html">Podpora</button>
+        </div>
       </div>
     </div>
   </div>
 
   <div class="overlay" id="done" hidden>
-    <div class="card intro" role="status">
+    <div class="card finish" role="status">
       <div class="lead">
-      <h1>Etapa dokončena</h1>
-      <p id="result"></p>
-      <p id="rankLine"></p>
-      <div class="name-row" id="nameRow">
-        <input id="nameIn" type="text" maxlength="16" placeholder="Vaše jméno" aria-label="Jméno do tabulky" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
-        <button id="saveBtn" type="button">Uložit čas</button>
-      </div>
-      <div class="actions"><button id="again" type="button">Jet znovu<span class="key-help"> (R)</span></button></div>
-      <p class="legal"><button type="button" class="link" data-doc="privacy.html">Soukromí</button> · <button type="button" class="link" data-doc="support.html">Podpora</button></p>
+        <h1 id="doneTitle">V cíli</h1>
+        <div class="final" id="finalTime"></div>
+        <p id="result"></p>
+        <p id="rankLine"></p>
+        <div class="name-row" id="nameRow">
+          <input id="nameIn" type="text" maxlength="16" placeholder="Vaše jméno" aria-label="Jméno do tabulky" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+          <button id="saveBtn" type="button">Uložit čas</button>
+        </div>
+        <div class="stack pair" id="doneActs">
+          <button id="again" type="button">Jet znovu</button>
+          <button id="toMenu" type="button" class="plain" data-act="menu">Hlavní menu</button>
+        </div>
       </div>
       <div class="board">
-        <h2>Top časy</h2>
+        <h2>Nejlepší časy</h2>
         <ol class="board-list"></ol>
         <div class="board-note"></div>
       </div>
@@ -752,42 +834,62 @@ button, .card { touch-action: manipulation; }
   <div class="overlay" id="pause" hidden>
     <div class="card menu" role="dialog" aria-label="Pauza">
       <h1>Pauza</h1>
-      <p><span data-show="doba">Dopoledne</span> · <span data-show="weather">Jasno</span></p>
-      <div class="main">
+      <div class="stack">
         <button type="button" data-act="resume">Pokračovat</button>
         <button type="button" class="plain" data-act="restart">Začít znovu</button>
+        <button type="button" class="plain" data-act="settings">Nastavení</button>
+        <button type="button" class="plain" data-act="board">Nejlepší časy</button>
+        <button type="button" class="plain" data-act="menu">Hlavní menu</button>
       </div>
-      <div class="opts">
+    </div>
+  </div>
+
+  <div class="overlay" id="setOv" hidden>
+    <div class="card menu" role="dialog" aria-label="Nastavení">
+      <h1>Nastavení</h1>
+      <div class="stack">
         <button type="button" class="opt" data-act="cam"><span>Pohled</span><b data-show="cam">Blízko</b></button>
+        <button type="button" class="opt" data-act="sound"><span>Zvuk</span><b data-show="sound">Zapnuto</b></button>
         <button type="button" class="opt touch-only" data-act="steer" data-need="sensor"><span>Řízení</span><b data-show="steer">Tlačítka</b></button>
         <button type="button" class="opt touch-only" data-act="sens" data-need="tilt" hidden><span>Citlivost náklonu</span><b data-show="sens">Střední</b></button>
-        <button type="button" class="opt" data-act="sound"><span>Zvuk</span><b data-show="sound">Zapnuto</b></button>
         <button type="button" class="opt" data-act="full" hidden><span>Celá obrazovka</span><b data-show="full">Vypnuto</b></button>
-        <button type="button" class="opt" data-act="board"><span>Tabulka časů</span><b>Otevřít</b></button>
       </div>
+      <h2 class="key-help">Ovládání</h2>
+      <dl class="keys key-help">
+        <dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>plyn, brzda a couvání (i W a S)</dd>
+        <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>zatáčení (i A a D)</dd>
+        <dt><kbd>Mezerník</kbd></dt><dd>ruční brzda</dd>
+        <dt><kbd>P</kbd></dt><dd>pauza</dd>
+        <dt><kbd>R</kbd></dt><dd>začít znovu</dd>
+        <dt><kbd>C</kbd></dt><dd>pohled</dd>
+        <dt><kbd>T</kbd></dt><dd>nejlepší časy</dd>
+        <dt><kbd>M</kbd></dt><dd>zvuk</dd>
+      </dl>
+      <p class="tips">Na trávě jedete mnohem pomaleji. Lampy a sloupy jsou pevné.</p>
+      <div class="stack solo"><button id="setClose" type="button">Zavřít</button></div>
     </div>
   </div>
 
   <div class="overlay" id="boardOv" hidden>
     <div class="card list">
       <div class="board">
-        <h2>Top časy</h2>
+        <h2>Nejlepší časy</h2>
         <ol class="board-list"></ol>
         <div class="board-note"></div>
       </div>
-      <div class="actions"><button id="boardClose" type="button">Zavřít</button></div>
+      <button id="boardClose" type="button">Zavřít</button>
     </div>
   </div>
 
   <div class="overlay" id="legalOv" hidden>
     <div class="card legal-card">
       <iframe id="legalFrame" title="Dokument"></iframe>
-      <div class="actions"><button id="legalClose" type="button">Zavřít</button></div>
+      <button id="legalClose" type="button">Zavřít</button>
     </div>
   </div>
 </div>
-<script src="config.js?v=a91564cbb5ac"></script>
-<script src="three.min.js?v=a91564cbb5ac"></script>
-<script src="game.min.js?v=a91564cbb5ac"></script>
+<script src="config.js?v=88f7384d8076"></script>
+<script src="three.min.js?v=88f7384d8076"></script>
+<script src="game.min.js?v=88f7384d8076"></script>
 </body>
 </html>
