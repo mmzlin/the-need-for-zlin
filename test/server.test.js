@@ -56,6 +56,15 @@ test('tabulka drží jen 10 nejrychlejších časů', async function () {
   assert.ok((await (await fetch(BASE + '/api/times')).json()).every(function (r) { return r.ms < 40; }));
 });
 
+test('každá trať má vlastní časy', async function () {
+  const res = await fetch(BASE + '/api/times_nad', { method: 'POST', body: '{"name":"Nad","ms":58}', headers: { 'X-Forwarded-For': '3.3.3.3' } });
+  assert.strictEqual(res.status, 200);
+  const nad = await (await fetch(BASE + '/api/times_nad')).json(), first = await (await fetch(BASE + '/api/times')).json();
+  assert.deepStrictEqual(nad.map(function (r) { return r.name; }), ['Nad']);
+  assert.ok(first.length === 10 && first.every(function (r) { return r.name !== 'Nad'; }));
+  assert.strictEqual(await raw('/api/neco'), 404);
+});
+
 test('mazat jde jen se správným heslem', async function () {
   const del = function (token) { return fetch(BASE + '/api/times', { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } }); };
   assert.strictEqual((await del('spat')).status, 403);

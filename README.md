@@ -35,7 +35,7 @@ npm start
 
 Hra je na `http://localhost:8080`. Na veřejný web nahrajte obsah `public/` (Netlify, Cloudflare Pages nebo jiný https). Prohlížeč ji nabídne k instalaci, když má manifest s ikonou 192 a 512 a běží na https. Ikona je v manifestu schválně jako PNG, samotné SVG Chrome na Androidu nestačí.
 
-`public/config.js` míří na jednu sdílenou tabulku (Supabase, Frankfurt). Telefon, počítač i GitHub Pages vidí stejných padesát časů. Bez sítě hra jede dál, zápis do tabulky počká na spojení.
+`public/config.js` míří na jednu sdílenou tabulku (Supabase, Frankfurt). Každá trať má vlastní (`times` a `times_nad`), telefon, počítač i GitHub Pages vidí stejných deset nejlepších časů. Bez sítě hra jede dál, zápis do tabulky počká na spojení.
 
 ### Vydání na GitHub Pages
 
@@ -102,7 +102,7 @@ Vynulování: `curl -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" https://va
 
 Za reverzní proxy předejte `X-Forwarded-For`, jinak se limit počítá z adresy proxy. Čas měří prohlížeč. Server hlídá meze a četnost, podvodu nezabrání. Pětinásobný Shift maže jen místní tabulku. Tabulku na serveru maže jen příkaz výše.
 
-Veřejný web má v `public/config.js` adresu sdílené tabulky (Supabase, Frankfurt). Telefon, počítač i GitHub Pages čtou a zapisují stejných padesát časů. `anon` je veřejný klíč; přístup k řádkům drží RLS (čtení a vklad platného času, ne mazání).
+Veřejný web má v `public/config.js` adresu sdílené tabulky (Supabase, Frankfurt). Strukturu tabulek obou tratí zakládá `server/times.sql`. Jde pustit opakovaně, existující časy nemění ani nemaže; uložených zůstává až 1000 na trať. Když server tabulku trati nemá, hra časy drží v zařízení a po jejím založení je sama odešle. `anon` je veřejný klíč; přístup k řádkům drží RLS (čtení a vklad platného času, ne mazání).
 
 ## Vývoj
 
@@ -112,7 +112,7 @@ Denní dobu a počasí losuje každá jízda. Na zkoušku je zamkne adresa: `?po
 
 `npm start` čte `site/config.js`, takže i místní hra zapisuje do ostré tabulky. Na zkoušení dejte v `public/config.js` `api: "/api"`, další build to vrátí.
 
-Trať vybírá `src/track.js` podle volby hráče, adresa `?trat=1` nebo `?trat=2` má přednost. Svět se staví jednou při načtení, změna trati stránku načte znovu. Druhá trať: `src/naddata.js` jsou podklady vygenerované z map (ručně neupravovat), `src/nadnet.js` ulice, křižovatky a trasa, `src/nadtex.js` fasády kreslené podle skutečných domů, `src/nadworld.js` domy, Segment, značení a zeleň. Její časy zůstávají v zařízení, sdílená tabulka na serveru zná jen první trať.
+Trať vybírá `src/track.js` podle volby hráče, adresa `?trat=1` nebo `?trat=2` má přednost. Svět se staví jednou při načtení, změna trati stránku načte znovu. Druhá trať: `src/naddata.js` jsou podklady vygenerované z map (ručně neupravovat), `src/nadnet.js` ulice, křižovatky a trasa, `src/nadtex.js` fasády kreslené podle skutečných domů, `src/nadworld.js` domy, Segment, značení a zeleň. Její časy jsou ve sdílené tabulce `times_nad`.
 
 Vůz: `src/carbody.js` tvar, `src/racekit.js` závodní díly a polep (startovní číslo je `RACE_NUMBER`), `src/engine.js` počítá smyčky motoru, `src/sound.js` je míchá. Druhá trať má vůz naladěný ostřeji (`tune` v `src/track.js`): 6 stupňů, 200 km/h, silnější motor, brzdy i pneumatiky.
 

@@ -20,6 +20,8 @@ function setup(opts) {
     setInterval: function (fn) { ticks.push(fn); return 1; }, clearInterval: function () {},
     fetch: async function (url, req) {
       if (net.mode === 'offline') throw new TypeError('offline');
+      net.urls = (net.urls || []).concat(url);
+      if (net.mode === 'missing') return reply(404, {});
       if (req.method !== 'POST') return reply(200, net.rows.slice().sort(function (a, b) { return a.ms - b.ms; }));
       net.posts++;
       if (net.mode === 'reject') return reply(400, {});
@@ -31,12 +33,13 @@ function setup(opts) {
     }
   });
   ctx.window = { ZLIN_CONFIG: o.local ? {} : { api: 'https://example.test', anon: 'k' }, addEventListener: function () {} };
+  if (o.track) vm.runInContext('const TRACK = ' + JSON.stringify(o.track), ctx);
   vm.runInContext(read('src/board.js'), ctx);
   const Board = vm.runInContext('Board', ctx);
   const settle = function () { return new Promise(function (r) { setTimeout(r, 5); }); };
   return {
     Board: Board, net: net, store: store,
-    later: async function () { clock.now += 9000; ticks.forEach(function (fn) { fn(); }); await settle(); }
+    later: async function (ms) { clock.now += ms || 9000; ticks.forEach(function (fn) { fn(); }); await settle(); }
   };
 }
 
@@ -105,6 +108,54 @@ test('odmítnutý čas se neopakuje, chyba serveru ano', async function () {
   await s.later();
   s.net.mode = 'down';
   assert.strictEqual((await s.Board.submit('A', 45)).state, 'queued');
+});
+
+const NAD = { key: '-nad', table: 'times_nad' };
+
+test('druhá trať má na serveru vlastní tabulku a hráči si časy vidí', async function () {
+  const a = setup({ track: NAD });
+  await a.Board.init();
+  await a.Board.submit('A', 58);
+  assert.ok(a.net.urls.length && a.net.urls.every(function (u) { return /\/times_nad(\?|$)/.test(u); }));
+  const b = setup({ track: NAD, net: a.net });
+  await b.Board.init();
+  assert.deepStrictEqual([b.Board.status(), b.Board.rows()[0].name, b.Board.rows()[0].mine], ['shared', 'A', false]);
+});
+
+test('dřívější časy z druhé trati se nahrají jednou a v zařízení zůstanou', async function () {
+  const store = storage();
+  const old = [{ name: 'Filip', ms: 58.5, ts: 11 }, { name: 'Vilém', ms: 61, ts: 12 }];
+  store.setItem('zlin-js-top-v2-nad', JSON.stringify(old));
+  const s = setup({ track: NAD, store: store });
+  await s.Board.init();
+  for (let i = 0; i < 4; i++) await s.later();
+  assert.deepStrictEqual(s.net.rows.map(function (r) { return [r.name, r.ms, r.ts]; }), [['Filip', 58.5, 11], ['Vilém', 61, 12]]);
+  const again = setup({ track: NAD, store: store, net: s.net });
+  await again.Board.init();
+  await again.later();
+  assert.strictEqual(s.net.rows.length, 2);
+  assert.strictEqual(JSON.parse(store.getItem('zlin-js-top-v2-nad')).length, 2);
+});
+
+test('dokud server tabulku nemá, časy počkají v zařízení a pak se odešlou', async function () {
+  const s = setup({ track: NAD, net: { rows: [], mode: 'missing', posts: 0 } });
+  await s.Board.init();
+  const out = await s.Board.submit('Jáchym', 59);
+  assert.deepStrictEqual([out.state, out.rank, s.Board.status(), s.Board.rows().length], ['saved', 1, 'local', 1]);
+  assert.strictEqual(s.Board.canReset(), false);
+  s.net.mode = 'ok';
+  await s.later(61000);
+  await s.later();
+  assert.deepStrictEqual([s.Board.status(), s.net.rows.length, s.Board.pending()], ['shared', 1, 0]);
+});
+
+test('staré místní časy první trati se do sdílené tabulky nepřidávají', async function () {
+  const store = storage();
+  store.setItem('zlin-js-top-v2', JSON.stringify([{ name: 'Starý', ms: 30, ts: 5 }]));
+  const s = setup({ store: store });
+  await s.Board.init();
+  await s.later();
+  assert.strictEqual(s.net.rows.length, 0);
 });
 
 test('bez serveru zůstane tabulka v zařízení', async function () {

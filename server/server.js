@@ -4,6 +4,8 @@
 // Rozhraní:  GET /api/times        -> [{id,name,ms,ts}] nejlepších 10 (ms = čas v sekundách)
 //            POST /api/times       {name, ms} -> {id, rows}
 //            DELETE /api/times     hlavička Authorization: Bearer <ADMIN_TOKEN> -> vynuluje tabulku
+//            /api/times_nad        totéž pro trať Nad Stráněmi (soubor vedle DATA_FILE s příponou -nad)
+// Vrací se 10 nejlepších, uložených zůstává až 1000 časů na trať.
 // Poznámka: čas posílá prohlížeč, server proto kontroluje jen rozumné meze a četnost. Před podvodem nechrání.
 const http = require('http');
 const fs = require('fs');
@@ -16,7 +18,8 @@ const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, '..', 'data', 't
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 const MIN_SECONDS = Number(process.env.MIN_SECONDS) || 20;
 const TOP = 10;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg' };
+const KEEP = 1000;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,POST,DELETE,OPTIONS',
@@ -30,16 +33,25 @@ const SECURITY = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https:; worker-src 'self'; frame-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 };
 
-let rows = [];
-try { rows = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { rows = []; }
-if (!Array.isArray(rows)) rows = [];
-rows = rows.sort(function (a, b) { return a.ms - b.ms || a.ts - b.ts; }).slice(0, TOP);
-function persist() {
-  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-  const tmp = DATA_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(rows));
-  fs.renameSync(tmp, DATA_FILE);
+function openTable(file) {
+  let rows = [];
+  try { rows = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { rows = []; }
+  if (!Array.isArray(rows)) rows = [];
+  const tidy = function () { rows = rows.sort(function (a, b) { return a.ms - b.ms || a.ts - b.ts; }).slice(0, KEEP); };
+  const save = function () {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(rows));
+    fs.renameSync(tmp, file);
+  };
+  tidy();
+  return {
+    top: function () { return rows.slice(0, TOP); },
+    add: function (entry) { rows.push(entry); tidy(); save(); },
+    clear: function () { rows = []; save(); }
+  };
 }
+const TABLES = { '/api/times': openTable(DATA_FILE), '/api/times_nad': openTable(DATA_FILE.replace(/(\.json)?$/, '-nad.json')) };
 const POST_GAP_MS = 8000;
 const lastPost = new Map();
 
@@ -62,8 +74,8 @@ function sendApi(res, code, body, headers) {
   send(res, code, body, Object.assign({}, CORS, headers));
 }
 
-async function api(req, res) {
-  if (req.method === 'GET') return sendApi(res, 200, rows);
+async function api(req, res, table) {
+  if (req.method === 'GET') return sendApi(res, 200, table.top());
   if (req.method === 'POST') {
     const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
     const now = Date.now();
@@ -75,18 +87,14 @@ async function api(req, res) {
     const ms = Number(data && data.ms);
     if (!Number.isFinite(ms) || ms < MIN_SECONDS || ms > 3600) return sendApi(res, 400, { error: 'nepřijatelný čas' });
     const entry = { id: crypto.randomBytes(6).toString('hex'), name: clean(data.name), ms: Math.round(ms * 1000) / 1000, ts: now };
-    rows.push(entry);
-    rows.sort(function (a, b) { return a.ms - b.ms || a.ts - b.ts; });
-    rows = rows.slice(0, TOP);
-    persist();
-    return sendApi(res, 200, { id: entry.id, rows: rows });
+    table.add(entry);
+    return sendApi(res, 200, { id: entry.id, rows: table.top() });
   }
   if (req.method === 'DELETE') {
     const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     const ok = ADMIN_TOKEN && given.length === ADMIN_TOKEN.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(ADMIN_TOKEN));
     if (!ok) return sendApi(res, 403, { error: 'zakázáno' });
-    rows = [];
-    persist();
+    table.clear();
     return sendApi(res, 200, { ok: true });
   }
   sendApi(res, 405, { error: 'metoda není povolena' });
@@ -95,9 +103,9 @@ async function api(req, res) {
 http.createServer(function (req, res) {
   let url;
   try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch { return send(res, 400, { error: 'chybná adresa' }); }
-  if (url === '/api/times') {
+  if (Object.prototype.hasOwnProperty.call(TABLES, url)) {
     if (req.method === 'OPTIONS') return sendApi(res, 204, '');
-    return api(req, res).catch(function () { sendApi(res, 500, { error: 'chyba serveru' }); });
+    return api(req, res, TABLES[url]).catch(function () { sendApi(res, 500, { error: 'chyba serveru' }); });
   }
   const rel = url === '/' ? '/index.html' : url;
   const file = path.join(PUBLIC, path.normalize(rel));

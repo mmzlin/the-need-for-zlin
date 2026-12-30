@@ -1,21 +1,25 @@
-// Tabulka časů (10 nejrychlejších jízd). Adresa z window.ZLIN_CONFIG.api je jedna pro všechna zařízení.
+// Tabulka časů (10 nejrychlejších jízd). Adresa z window.ZLIN_CONFIG.api je jedna pro všechna zařízení,
+// každá trať má na serveru vlastní tabulku (TRACK.table). Když ji server ještě nemá, časy čekají v zařízení a odešlou se později.
 // Pole "ms" nese čas v sekundách. Bez api zůstane tabulka jen v tomto zařízení.
 
 const Board = (function () {
-  const KEY = 'zlin-js-top-v2' + (typeof TRACK === 'undefined' ? '' : TRACK.key);   // každá trať má vlastní časy
+  const track = typeof TRACK === 'undefined' ? { key: '', table: 'times' } : TRACK;
+  const KEY = 'zlin-js-top-v2' + track.key;   // každá trať má vlastní časy
   const NAME_KEY = 'zlin-js-name';
-  const IDS_KEY = 'zlin-js-ids';
+  const IDS_KEY = 'zlin-js-ids' + track.key;
   const TOP = 10;
   const POLL_MS = 5000;
-  const PENDING_KEY = 'zlin-js-pending';
+  const PENDING_KEY = 'zlin-js-pending' + track.key;
   const SUBMIT_GAP_MS = 8000;
   const TIMEOUT_MS = 10000;
+  const MISSING_MS = 60000;   // jak často zkoušet, jestli už server tabulku má
   const MIN_S = 20, MAX_S = 3600;   // stejné meze hlídá server (server/times.sql)
   let local = [];
   let api = null;
   let anon = '';
   let remoteRows = null;
   let remoteError = false;
+  let missingUntil = 0;   // server tuhle tabulku nemá, další pokus po tomto čase
   let myIds = [];
   let poll = 0;
   let lastSubmit = 0;
@@ -43,7 +47,7 @@ const Board = (function () {
     return s || 'Hráč';
   }
 
-  function remoteMode() { return !!api; }
+  function remoteMode() { return !!api && !missingUntil; }
 
   function startPoll() {
     if (!api || poll) return;
@@ -52,11 +56,26 @@ const Board = (function () {
   }
 
   function sync() {
-    return remoteLoad().then(function () { return remoteError ? null : flush(); });
+    return remoteLoad().then(function () {
+      if (remoteError || missingUntil) return null;
+      queueLocal();
+      return flush();
+    });
+  }
+
+  // Časy zajeté dřív, než měla trať sdílenou tabulku, se jednou zařadí k odeslání. V zařízení zůstávají.
+  function queueLocal() {
+    const old = track.key ? local.filter(function (r) { return !r.up && r.ms >= MIN_S && r.ms <= MAX_S; }) : [];
+    if (!old.length) return;
+    const list = loadPending();
+    savePending(list.concat(old.filter(function (r) { return !list.some(function (p) { return p.ts === r.ts; }); })
+      .map(function (r) { return { name: cleanName(r.name), ms: r.ms, ts: r.ts || Date.now() }; })));
+    old.forEach(function (r) { r.up = true; });
+    saveLocal();
   }
 
   function timesUrl(query) {
-    return api + '/times' + (query || '');
+    return api + '/' + track.table + (query || '');
   }
 
   function remoteFetch(url, opts) {
@@ -79,13 +98,15 @@ const Board = (function () {
   }
 
   function remoteLoad() {
-    if (!api) return Promise.resolve();
+    if (!api || Date.now() < missingUntil) return Promise.resolve();
     return remoteFetch(timesUrl('?select=id,name,ms,ts&order=ms.asc,ts.asc&limit=' + TOP)).then(function (d) {
       remoteRows = Array.isArray(d) ? d : [];
       remoteError = false;
+      missingUntil = 0;
       emit();
-    }).catch(function () {
-      remoteError = true;
+    }).catch(function (e) {
+      if (e.status === 404) missingUntil = Date.now() + MISSING_MS;
+      else remoteError = true;
       emit();
     });
   }
@@ -198,24 +219,27 @@ const Board = (function () {
     const nm = cleanName(name);
     try { localStorage.setItem(NAME_KEY, nm); } catch { /* bez úložiště */ }
     const ts = Date.now();
-    if (remoteMode()) {
+    if (api) {
       if (ms < MIN_S || ms > MAX_S) return { state: 'rejected', rank: 0, ts: ts };
       savePending(loadPending().concat({ name: nm, ms: ms, ts: ts }));
+    }
+    // kopie v zařízení zůstává i po odeslání
+    local.push({ name: nm, ms: ms, ts: ts, up: !!api });
+    local.sort(function (a, b) { return a.ms - b.ms || a.ts - b.ts; });
+    local = local.slice(0, TOP);
+    saveLocal();
+    if (remoteMode()) {
       emit();
       const out = await flush();
       return out && out.ts === ts ? out : { state: 'queued', rank: 0, ts: ts };
     }
-    local.push({ name: nm, ms: ms, ts: ts });
-    local.sort(function (a, b) { return a.ms - b.ms || a.ts - b.ts; });
-    local = local.slice(0, TOP);
-    saveLocal();
     emit();
     const list = rows();
     const at = list.findIndex(function (r) { return r.ts === ts && r.ms === ms; });
     return { state: 'saved', rank: at + 1, ts: ts };
   }
 
-  function canReset() { return !remoteMode(); }
+  function canReset() { return !api; }
 
   async function reset() {
     local = [];
@@ -233,8 +257,7 @@ const Board = (function () {
     loadLocal();
     emit();
     const cfg = window.ZLIN_CONFIG;
-    // sdílená tabulka na serveru patří první trati, časy druhé by se v ní pomíchaly
-    if (cfg && typeof cfg.api === 'string' && cfg.api && !(typeof TRACK !== 'undefined' && TRACK.key)) {
+    if (cfg && typeof cfg.api === 'string' && cfg.api) {
       api = cfg.api.replace(/\/+$/, '');
       anon = typeof cfg.anon === 'string' ? cfg.anon.trim() : '';
       try { myIds = JSON.parse(localStorage.getItem(IDS_KEY) || '[]').map(String); } catch { myIds = []; }

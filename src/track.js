@@ -2,13 +2,13 @@
 // Adresa ?trat=2 má přednost před uloženou volbou.
 const TRACKS = {
   svahy: {
-    id: 'svahy', number: '1', key: '', nav: 'Okružní → centrum',
+    id: 'svahy', number: '1', key: '', table: 'times', nav: 'Okružní → centrum',
     name: 'Jižní svahy',
     text: 'Z Okružní serpentinami dolů do centra. Projeďte pěti branami až do cíle u Baťova mrakodrapu.',
     show: { at: 620, angle: 0.6 }   // kde stojí auto v hlavním menu a odkud je vidět
   },
   nad: {
-    id: 'nad', number: '2', key: '-nad', nav: 'Nad Stráněmi',
+    id: 'nad', number: '2', key: '-nad', table: 'times_nad', nav: 'Nad Stráněmi',
     name: 'Nad Stráněmi',
     text: 'Skutečnými ulicemi přes Slunečnou, Okružní a Družstevní, kolem univerzity a zpátky k č.\u00a0p.\u00a04686.',
     show: { at: 735, angle: -0.5 },
