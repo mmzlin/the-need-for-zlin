@@ -4,8 +4,8 @@
 // Rozhraní:  GET /api/times        -> [{id,name,ms,ts}] nejlepších 10 (ms = čas v sekundách)
 //            POST /api/times       {name, ms} -> {id, rows}
 //            DELETE /api/times     hlavička Authorization: Bearer <ADMIN_TOKEN> -> vynuluje tabulku
-//            /api/times_nad        totéž pro trať Nad Stráněmi (soubor vedle DATA_FILE s příponou -nad)
-// Vrací se 10 nejlepších, uložených zůstává až 1000 časů na trať.
+//            /api/times_nad, /api/times_brouk, /api/times_nad_brouk   totéž pro druhou trať a pro Brouka (soubory vedle DATA_FILE)
+// Vrací se 10 nejlepších, uložených zůstává až 1000 časů v každé tabulce.
 // Poznámka: čas posílá prohlížeč, server proto kontroluje jen rozumné meze a četnost. Před podvodem nechrání.
 const http = require('http');
 const fs = require('fs');
@@ -51,7 +51,8 @@ function openTable(file) {
     clear: function () { rows = []; save(); }
   };
 }
-const TABLES = { '/api/times': openTable(DATA_FILE), '/api/times_nad': openTable(DATA_FILE.replace(/(\.json)?$/, '-nad.json')) };
+const TABLES = {};
+['', '_nad', '_brouk', '_nad_brouk'].forEach(function (t) { TABLES['/api/times' + t] = openTable(t ? DATA_FILE.replace(/(\.json)?$/, t.replace(/_/g, '-') + '.json') : DATA_FILE); });
 const POST_GAP_MS = 8000;
 const lastPost = new Map();
 

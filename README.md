@@ -35,7 +35,7 @@ npm start
 
 Hra je na `http://localhost:8080`. Na veřejný web nahrajte obsah `public/` (Netlify, Cloudflare Pages nebo jiný https). Prohlížeč ji nabídne k instalaci, když má manifest s ikonou 192 a 512 a běží na https. Ikona je v manifestu schválně jako PNG, samotné SVG Chrome na Androidu nestačí.
 
-`public/config.js` míří na jednu sdílenou tabulku (Supabase, Frankfurt). Každá trať má vlastní (`times` a `times_nad`), telefon, počítač i GitHub Pages vidí stejných deset nejlepších časů. Bez sítě hra jede dál, zápis do tabulky počká na spojení.
+`public/config.js` míří na jednu sdílenou tabulku (Supabase, Frankfurt). Každé auto má na každé trati vlastní (`times`, `times_nad`, `times_brouk`, `times_nad_brouk`), telefon, počítač i GitHub Pages vidí stejných deset nejlepších časů. Bez sítě hra jede dál, zápis do tabulky počká na spojení.
 
 ### Vydání na GitHub Pages
 
@@ -102,7 +102,7 @@ Vynulování: `curl -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" https://va
 
 Za reverzní proxy předejte `X-Forwarded-For`, jinak se limit počítá z adresy proxy. Čas měří prohlížeč. Server hlídá meze a četnost, podvodu nezabrání. Pětinásobný Shift maže jen místní tabulku. Tabulku na serveru maže jen příkaz výše.
 
-Veřejný web má v `public/config.js` adresu sdílené tabulky (Supabase, Frankfurt). Strukturu tabulek obou tratí zakládá `server/times.sql`. Jde pustit opakovaně, existující časy nemění ani nemaže; uložených zůstává až 1000 na trať. Když server tabulku trati nemá, hra časy drží v zařízení a po jejím založení je sama odešle. `anon` je veřejný klíč; přístup k řádkům drží RLS (čtení a vklad platného času, ne mazání).
+Veřejný web má v `public/config.js` adresu sdílené tabulky (Supabase, Frankfurt). Strukturu všech čtyř tabulek zakládá `server/times.sql`. Jde pustit opakovaně, existující časy nemění ani nemaže; v každé tabulce zůstává až 1000 časů. Když server některou tabulku nemá, hra časy drží v zařízení a po jejím založení je sama odešle. `anon` je veřejný klíč; přístup k řádkům drží RLS (čtení a vklad platného času, ne mazání).
 
 ## Vývoj
 
@@ -112,9 +112,14 @@ Denní dobu a počasí losuje každá jízda. Na zkoušku je zamkne adresa: `?po
 
 `npm start` čte `site/config.js`, takže i místní hra zapisuje do ostré tabulky. Na zkoušení dejte v `public/config.js` `api: "/api"`, další build to vrátí.
 
-Trať vybírá `src/track.js` podle volby hráče, adresa `?trat=1` nebo `?trat=2` má přednost. Svět se staví jednou při načtení, změna trati stránku načte znovu. Druhá trať: `src/naddata.js` jsou podklady vygenerované z map (ručně neupravovat), `src/nadnet.js` ulice, křižovatky a trasa, `src/nadtex.js` fasády kreslené podle skutečných domů, `src/nadworld.js` domy, Segment, značení a zeleň. Její časy jsou ve sdílené tabulce `times_nad`.
+Trať vybírá `src/track.js` podle volby hráče, adresa `?trat=1` nebo `?trat=2` má přednost. Svět se staví jednou při načtení, změna trati stránku načte znovu. Druhá trať: `src/naddata.js` jsou podklady vygenerované z map (ručně neupravovat), `src/nadnet.js` ulice, křižovatky a trasa, `src/nadtex.js` fasády kreslené podle skutečných domů, `src/nadworld.js` domy, Segment, značení a zeleň.
 
-Vůz: `src/carbody.js` tvar, `src/racekit.js` závodní díly a polep (startovní číslo je `RACE_NUMBER`), `src/engine.js` počítá smyčky motoru, `src/sound.js` je míchá. Druhá trať má vůz naladěný ostřeji (`tune` v `src/track.js`): 6 stupňů, 200 km/h, silnější motor, brzdy i pneumatiky.
+Auta: `src/cars.js` drží jejich seznam, jízdní vlastnosti pro obě tratě, zvuk a názvy tabulek. Vybírají se v hlavním menu a mění se hned, bez načítání stránky (`useCar` v `src/game.js`); adresa `?auto=kupe` nebo `?auto=brouk` má přednost před uloženou volbou.
+
+- Kupé V8: `src/carbody.js` tvar, `src/racekit.js` závodní díly a polep (startovní číslo je `RACE_NUMBER`), `src/car.js` sestava, `src/interior.js` kabina.
+- Brouk 1500, ročník 1967: `src/broukbody.js` tvar, `src/brouk.js` sestava, závodní díly a polep (`BROUK_NUMBER`), `src/broukin.js` kabina. Znaky a jméno výrobce na autě ani v textech schválně nejsou.
+
+`src/engine.js` počítá smyčky motorů (V8 a boxer), `src/sound.js` je míchá.
 
 Hlavní menu: karty tratí jsou v `src/index.html` (obrys trasy je hotová křivka), `show` v `src/track.js` určuje, kde v něm stojí auto. Kamera drží auto v prázdném poli `#stage`, takže se rozvržení dá měnit jen ve stylech. Písmo Saira (licence OFL, `assets/web/saira-OFL.txt`) je osekané na českou sadu a součástí hry.
 

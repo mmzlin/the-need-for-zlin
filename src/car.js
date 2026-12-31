@@ -376,6 +376,7 @@ function makeCar(envMap) {
   }
   return {
     root: root, cabin: cabin, wheels: wheels, tailMats: [M.tail], reverseMat: M.reverse, setInside: setInside, paint: bodyPaint, bodyGeo: bodyGeo, mats: M,
-    exhaust: [{ x: -0.47, y: 0.292, z: -2.30 }, { x: 0.47, y: 0.292, z: -2.30 }]
+    exhaust: [{ x: -0.47, y: 0.292, z: -2.30 }, { x: 0.47, y: 0.292, z: -2.30 }],
+    axle: { front: 1.15, rear: -1.45, track: 0.745, radius: 0.322 }, drop: 0.05, lamps: { x: 0.56, y: 0.64, z: 1.9 }, shadow: [2.5, 5.1]
   };
 }

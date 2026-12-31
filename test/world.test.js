@@ -207,9 +207,38 @@ test('naladění vozu: první trať zůstává na 120 km/h, druhá je rychlejš�
   assert.ok(top(N, 6)[0] > top(W, 6)[0] * 1.35, 'zrychlení druhé trati je málo vyšší');
 });
 
+test('Brouk projede obě tratě bez nárazu a drží svoje maximum', function () {
+  const flat = { heightAt: function () { return 0; }, roadDistAt: function () { return 0; } };
+  [[W, 'svahy', 105, 4], [N, 'nad', 175, 4]].forEach(function (q) {
+    const w = q[0], P = w.Physics;
+    P.use(w.CARS.brouk, q[1]);
+    try {
+      const r = drive(w, 15);
+      assert.deepStrictEqual([r.passed, r.hits], [6, 0], q[1] + ' ' + JSON.stringify(r.places.slice(0, 3)));
+      const v = P.createVehicle();
+      P.resetVehicle(v, 0, 0, 0);
+      for (let k = 0; k < 40 * 240; k++) { P.step(v, { gas: true }, 1 / 240, flat); assert.ok(v.rpm <= P.SPEC.redline + 201); }
+      assert.ok(v.speed > q[2] / 3.6 && v.speed <= w.CARS.brouk.tune[q[1]].top + 0.1, q[1] + ' ' + v.speed * 3.6);
+      assert.strictEqual(v.gear, q[3]);
+      // smyk na ruční brzdu se dá vyrovnat a auto nezůstane v hodinách
+      for (let k = 0; k < 0.5 * 240; k++) P.step(v, { left: true, hand: true }, 1 / 240, flat);
+      for (let k = 0; k < 4 * 240; k++) P.step(v, { brake: true }, 1 / 240, flat);
+      assert.ok(isFinite(v.x) && v.speed < 30);
+    } finally { P.use(w.CARS.kupe, q[1]); }
+  });
+});
+
+test('výměna auta vrátí vlastnosti kupé přesně tam, kde byly', function () {
+  const before = JSON.stringify([N.Physics.tuning, N.Physics.SPEC]);
+  N.Physics.use(N.CARS.brouk, 'nad');
+  assert.notStrictEqual(JSON.stringify([N.Physics.tuning, N.Physics.SPEC]), before);
+  N.Physics.use(N.CARS.kupe, 'nad');
+  assert.strictEqual(JSON.stringify([N.Physics.tuning, N.Physics.SPEC]), before);
+});
+
 test('smyčky motoru navazují beze švu a nepřebuzují', function () {
   const E = require('../src/engine.js');
-  [E.LAYERS[0], E.LAYERS[3], E.LAYERS[6]].forEach(function (rpm) {
+  ['boxer', 'v8'].forEach(function (voice) { E.use(voice); [0, 3, 6].map(function (i) { return E.layers()[i]; }).forEach(function (rpm) {
     [true, false].forEach(function (on) {
       E.get(rpm, on).forEach(function (d) {
         let peak = 0, step = 0;
@@ -218,7 +247,7 @@ test('smyčky motoru navazují beze švu a nepřebuzují', function () {
         assert.ok(Math.abs(d[0] - d[d.length - 1]) <= step, rpm + ' lupne ve smyčce');
       });
     });
-  });
+  }); });
 });
 
 test('výhled na zatáčku funguje na celé trati i v cíli', function () {

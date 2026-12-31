@@ -1,13 +1,18 @@
 // Fyzika auta: původní, osvědčený arkádový model (silnice drží, tráva brzdí, ruční brzda driftuje).
 const Physics = (function () {
-  const WHEEL_BASE = 2.6;
   const GRIP_NORMAL = 9.0;
   const GRIP_HAND = 2.4;
   const SPEC = { redline: 6800, idle: 900 };
   // Ladění vozu. top = nejvyšší rychlost v m/s, reach = rychlost, u které by došel výkon, gears = horní rychlosti stupňů.
-  // Základ: 5 stupňů, maximum 120 km/h. Trať si může vůz přeladit (TRACKS v track.js).
-  const T = { top: 33.33, reach: 38, power: 1, traction: 1, brake: 11, drag: 0.0013, grip: 1.1, gears: [9, 15.5, 22, 28, 33.33] };
-  function tune(o) { Object.assign(T, o); }
+  // Základ: 5 stupňů, maximum 120 km/h. Auto a trať si ho přeladí (CARS v cars.js).
+  // oversteer = jak plyn v zatáčce vytáčí zadek, liftOff = totéž při ubrání plynu, steer = citlivost řízení, lean = náklony karoserie
+  const BASE = { top: 33.33, reach: 38, power: 1, traction: 1, brake: 11, drag: 0.0013, grip: 1.1, gears: [9, 15.5, 22, 28, 33.33],
+    wheelBase: 2.6, radius: 0.318, halfWidth: 0.91, halfLength: 2.10, redline: 6800, idle: 900, oversteer: 0.24, liftOff: 0.1, steer: 1, lean: 1 };
+  const T = Object.assign({}, BASE);
+  function use(car, trackId) {
+    Object.assign(T, BASE, car.base, car.tune[trackId]);
+    SPEC.redline = T.redline; SPEC.idle = T.idle;
+  }
 
   function clamp(x, a, b) { return Math.min(b, Math.max(a, x)); }
   function smoothBand(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
@@ -31,13 +36,13 @@ const Physics = (function () {
     while (g > 0 && s < top[g - 1] * 0.86) g--;   // dolů se řadí až s odstupem, ať převodovka neskáče tam a zpátky
     v.gear = g + 1;
     // otáčky drží poměr k rychlosti kol, při rozjezdu prokluzuje spojka
-    let target = Math.max(SPEC.idle, Math.pow(Math.min(1, s / top[g]), 1.45) * 6750);   // mocnina roztáhne rozsah, ať je řazení slyšet
+    let target = Math.max(SPEC.idle, Math.pow(Math.min(1, s / top[g]), 1.45) * (SPEC.redline - 50));   // mocnina roztáhne rozsah, ať je řazení slyšet
     if (inp.gas && g === 0) target = Math.max(target, Math.min(4300, 2700 + s * 260));
     if (v.air > 0.05 && inp.gas) target += 1500;
-    target = Math.min(7000, target + v.wspin * 1500);
+    target = Math.min(SPEC.redline + 200, target + v.wspin * 1500);
     v.rpm += (target - v.rpm) * (1 - Math.exp(-dt * 11));
-    v.spinF += (v.u / 0.318) * dt;
-    v.spinR += (v.u / 0.318 + (v.air > 0.05 && inp.gas ? 40 : v.wspin * 45)) * dt;
+    v.spinF += (v.u / T.radius) * dt;
+    v.spinR += (v.u / T.radius + (v.air > 0.05 && inp.gas ? 40 : v.wspin * 45)) * dt;
   }
 
   // Auto s pohonem zadních kol. Řízení a tah jsou odvozené z osvědčeného arkádového modelu, nad ním leží
@@ -83,19 +88,19 @@ const Physics = (function () {
 
     // řízení: úhel kol klesá s rychlostí, při brzdění přední náprava podtáčí
     const target = inp.axis ? clamp(inp.axis, -1, 1) : (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
-    let maxSteer = 0.58 / (1 + Math.abs(vfNew) / 22);
+    let maxSteer = 0.58 * T.steer / (1 + Math.abs(vfNew) / 22);
     maxSteer /= 1 + Math.pow(Math.max(0, Math.abs(vfNew) - 26) / 22, 2) * (T.top > 34 ? 1 : 0);   // nad 95 km/h klidnější řízení
     maxSteer *= 1 - 0.18 * brakeN * clamp(Math.abs(vfNew) / 20, 0, 1);
     v.delta += (target * maxSteer - v.delta) * Math.min(1, dt * 12);
     v.lever += ((inp.hand ? 1 : 0) - v.lever) * Math.min(1, dt * (inp.hand ? 14 : 7));
 
     // stáčení: kinematická hodnota + přetáčivost při výkonu, ruční brzdě a puštění plynu v zatáčce
-    const yawKin = (vfNew / WHEEL_BASE) * Math.tan(v.delta);
+    const yawKin = (vfNew / T.wheelBase) * Math.tan(v.delta);
     const steerN = clamp(Math.abs(v.delta) / 0.22, 0, 1);
     const speedN = clamp((Math.abs(vfNew) - 4) / 12, 0, 1);
-    let extra = 0.24 * gas * speedN * (1 + 0.9 * v.wspin);
+    let extra = T.oversteer * gas * speedN * (1 + 0.9 * v.wspin);
     extra += 0.42 * v.lever * clamp((Math.abs(vfNew) - 4) / 8, 0, 1);
-    extra += 0.1 * v.prevGas * (1 - gas) * speedN * (inp.brake ? 1.5 : 0.6);
+    extra += T.liftOff * v.prevGas * (1 - gas) * speedN * (inp.brake ? 1.5 : 0.6);
     const yawTarget = grounded ? yawKin * (1 + extra * steerN) : v.yawRate * Math.exp(-0.6 * dt);
     v.yawRate += (yawTarget - v.yawRate) * Math.min(1, dt * (grounded ? 10 : 4));
     v.yawRate = clamp(v.yawRate, -2.6, 2.6);
@@ -170,15 +175,12 @@ const Physics = (function () {
     v.rpm += (t - v.rpm) * (1 - Math.exp(-dt * 6));
   }
 
-  // Kolize: půdorys auta je obdélník karoserie (šířka 1,82 m, délka 4,20 m), překážka má jen svůj vizuál.
+  // Kolize: půdorys auta je obdélník karoserie, překážka má jen svůj vizuál.
   // Kruh = sloup/kmen, kvádr = dům. Náraz zpomalí auto na 40 %.
-  const CAR_HW = 0.91;
-  const CAR_HL = 2.10;
-
   function collide(v, obstacles, onHit) {
     const fx = Math.sin(v.th), fz = Math.cos(v.th);
     const rx = Math.cos(v.th), rz = -Math.sin(v.th);
-    const cA = [[rx, rz], [fx, fz]];
+    const cA = [[rx, rz], [fx, fz]], CAR_HW = T.halfWidth, CAR_HL = T.halfLength;
     const hA = [CAR_HW, CAR_HL];
     let hit = null;
     const sp = v.speed;
@@ -260,7 +262,7 @@ const Physics = (function () {
     return s;
   }
 
-  return { SPEC: SPEC, tuning: T, tune: tune, createVehicle: createVehicle, resetVehicle: resetVehicle, step: step, hold: hold, collide: collide, settle: settle };
+  return { SPEC: SPEC, tuning: T, use: use, createVehicle: createVehicle, resetVehicle: resetVehicle, step: step, hold: hold, collide: collide, settle: settle };
 })();
-if (typeof TRACK !== 'undefined' && TRACK.tune) Physics.tune(TRACK.tune);
+if (typeof CAR !== 'undefined') Physics.use(CAR, TRACK.id);
 if (typeof module !== 'undefined') module.exports = Physics;

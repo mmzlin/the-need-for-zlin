@@ -1,9 +1,9 @@
-// Zvuk: závodní V8 se dvěma výfuky ze smyček v engine.js (prolínají se podle otáček a plynu), sání, kvílení převodů,
+// Zvuk: motor vybraného auta ze smyček v engine.js (prolínají se podle otáček a plynu), sání, kvílení převodů,
 // řazení s přerušením tahu, střílení do výfuku, ozvěna mezi domy, vítr, valení a pískání pneumatik, rány při nárazu a dopadu.
 // AudioContext v Chromiu (včetně Dia) vzniká ve stavu suspended, dokud ho ve stejném gestu nespustí resume().
 const Sound = (function () {
   let ac = null, master = null, ready = false, muted = false, unlocking = false, watched = false;
-  let engine = null, engineEcho = null;
+  let engine = null, engineEcho = null, voiceName = 'v8';
   let wind = null, squeal = null, roll = null, rainFx = null, rainLevel = 0, noiseBuf = null;
   let lastThr = 0, popCool = 0, lastGear = 1, rumbleCool = 0;
   const MASTER = 0.55;
@@ -65,6 +65,27 @@ const Sound = (function () {
     } catch { return null; }
   }
 
+  // Jiné auto: starý motor se odpojí, nový se sestaví s první jízdou ze smyček, které si hra mezitím připraví.
+  function setVoice(voice) {
+    if (voice === voiceName) return;
+    voiceName = voice;
+    EngineVoice.use(voice);
+    if (!engine) return;
+    const old = engine;
+    engine = null;
+    old.bus.gain.setTargetAtTime(0, ac.currentTime, 0.02);
+    setTimeout(function () {
+      const stop = function (n) { try { n.stop(); n.disconnect(); } catch { /* už stojí */ } };
+      if (old.layers) old.layers.forEach(function (l) { stop(l.on.src); stop(l.off.src); });
+      if (old.simple) stop(old.simple);
+      if (old.roar) { stop(old.roar.n); old.roar.g.disconnect(); }
+      if (old.whine) old.whine.forEach(function (w) { stop(w.o); });
+      if (old.fan) { stop(old.fan.n); old.fan.g.disconnect(); }
+      old.bus.disconnect();
+      if (old.boom) { old.cut.disconnect(); old.boom.disconnect(); }
+    }, 150);
+  }
+
   // Smyčky motoru: pro každé otáčky jedna v tahu a jedna bez plynu. Všechny běží pořád, mění se jen hlasitost a rychlost.
   function buildEngine() {
     const bus = ac.createGain(); bus.gain.value = 0;
@@ -72,7 +93,7 @@ const Sound = (function () {
     const wall = ac.createBiquadFilter(); wall.type = 'lowpass'; wall.frequency.value = 16000; wall.Q.value = 0.4;   // karoserie, když se jede z kabiny
     const boom = ac.createBiquadFilter(); boom.type = 'lowshelf'; boom.frequency.value = 130; boom.gain.value = 2;
     bus.connect(cut); cut.connect(wall); wall.connect(boom); boom.connect(master);
-    const layers = EngineVoice.LAYERS.map(function (rpm) {
+    const layers = EngineVoice.layers().map(function (rpm) {
       const half = [true, false].map(function (on) {
         const d = EngineVoice.get(rpm, on), b = ac.createBuffer(2, d[0].length, EngineVoice.RATE), src = ac.createBufferSource(), g = ac.createGain();
         b.getChannelData(0).set(d[0]); b.getChannelData(1).set(d[1]);
@@ -94,6 +115,13 @@ const Sound = (function () {
       o.connect(g); g.connect(master); o.start();
       return { o: o, g: g, k: k };
     });
+    // vzduchem chlazený motor: hukot ventilátoru a cvakání ventilů
+    let fan = null;
+    if (voiceName === 'boxer') {
+      fan = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
+      fan.f.type = 'bandpass'; fan.f.Q.value = 5; fan.g.gain.value = 0;
+      fan.n.connect(fan.f); fan.f.connect(fan.g); fan.g.connect(master); fan.n.start();
+    }
     // krátká ozvěna mezi domy
     try {
       const n = Math.floor(ac.sampleRate * 0.42), ir = ac.createBuffer(2, n, ac.sampleRate), conv = ac.createConvolver(), send = ac.createGain();
@@ -107,7 +135,7 @@ const Sound = (function () {
       cut.connect(send); send.connect(conv); conv.connect(master);
       engineEcho = send;
     } catch { engineEcho = null; }
-    engine = { bus: bus, cut: cut, wall: wall, boom: boom, layers: layers, roar: roar, whine: whine, rpm: 900, load: 0, blip: 0, limit: 0 };
+    engine = { bus: bus, cut: cut, wall: wall, boom: boom, layers: layers, roar: roar, whine: whine, fan: fan, rpm: 900, load: 0, blip: 0, limit: 0 };
   }
 
   // Nouzový motor, kdyby smyčky nešly vytvořit.
@@ -286,13 +314,13 @@ const Sound = (function () {
       lastGear = v.gear;
     }
     E.blip = Math.max(0, E.blip - dt);
-    const want = Math.max(880, v.rpm) + (E.blip > 0 ? 750 : 0) + (sp < 0.5 && !thr ? Math.sin(t * 7.3) * 18 + Math.sin(t * 3.1) * 14 : 0);
+    const want = Math.max(Physics.SPEC.idle - 20, v.rpm) + (E.blip > 0 ? 750 : 0) + (sp < 0.5 && !thr ? Math.sin(t * 7.3) * 18 + Math.sin(t * 3.1) * 14 : 0);
     E.rpm += (want - E.rpm) * (1 - Math.exp(-dt * 22));
     const load = E.blip > 0 ? 0.8 : thr;
     E.load += (load - E.load) * (1 - Math.exp(-dt * (load > E.load ? 26 : 13)));
-    const rpm = E.rpm, high = Math.min(1, (rpm - 900) / 5900);
+    const rpm = E.rpm, red = Physics.SPEC.redline, high = Math.min(1, (rpm - 900) / (red - 900));
     // omezovač otáček: rychlé vynechávání zážehů
-    E.limit = rpm > 6850 && thr ? E.limit + dt : 0;
+    E.limit = rpm > red + 50 && thr ? E.limit + dt : 0;
     const chop = E.limit > 0.05 && Math.floor(E.limit * 26) % 2 ? 0.35 : 1;
     const loud = (0.46 + 0.6 * E.load + 0.4 * high) * (inside ? 0.86 : 1) * chop;
     E.bus.gain.setTargetAtTime(E.simple ? loud * 0.3 : loud, t, chop < 1 ? 0.006 : 0.03);
@@ -313,6 +341,10 @@ const Sound = (function () {
     if (engineEcho) engineEcho.gain.setTargetAtTime(inside ? 0.05 : 0.2, t, 0.1);
     E.roar.f.frequency.setTargetAtTime(150 + rpm * 0.072, t, 0.04);
     E.roar.g.gain.setTargetAtTime(E.load * (0.05 + 0.16 * high) * (inside ? 1.5 : 0.7), t, 0.05);
+    if (E.fan) {
+      E.fan.f.frequency.setTargetAtTime(380 + rpm * 0.30, t, 0.05);
+      E.fan.g.gain.setTargetAtTime((0.030 + 0.085 * high) * (inside ? 1.4 : 1), t, 0.06);
+    }
     E.whine.forEach(function (w) {
       const f = (90 + sp * 31) * w.k;
       w.o.frequency.setTargetAtTime(f, t, 0.03);
@@ -327,6 +359,7 @@ const Sound = (function () {
     const t = ac.currentTime;
     const thr = inp.gas ? 1 : 0;
     const rpm = Math.max(800, v.rpm);
+    if (!engine) { try { buildEngine(); } catch { buildSimple(); } }
     updateEngine(v, thr, dt, t, !!inside);
     if (!wind) return;
     const sp = v.speed || 0;
@@ -375,6 +408,7 @@ const Sound = (function () {
       engine.bus.gain.setTargetAtTime(0, t, 0.1);
       if (engine.roar) engine.roar.g.gain.setTargetAtTime(0, t, 0.1);
       if (engine.whine) engine.whine.forEach(function (w) { w.g.gain.setTargetAtTime(0, t, 0.1); });
+      if (engine.fan) engine.fan.g.gain.setTargetAtTime(0, t, 0.1);
     }
     if (wind) { wind.g.gain.setTargetAtTime(0, t, 0.1); squeal.g.gain.setTargetAtTime(0, t, 0.1); roll.g.gain.setTargetAtTime(0, t, 0.1); }
     if (rainFx) rainFx.g.gain.setTargetAtTime(rainLevel * 0.11, t, 0.2);
@@ -392,7 +426,7 @@ const Sound = (function () {
   });
 
   return {
-    ensure: ensure, update: update, thud: thud, burst: burst, beep: beep, toggle: toggle, silence: silence,
+    ensure: ensure, update: update, setVoice: setVoice, thud: thud, burst: burst, beep: beep, toggle: toggle, silence: silence,
     setRain: setRain, thunder: thunder,
     isMuted: function () { return muted; }, ctx: function () { return ac; }, blocked: blocked,
     onChange: function (fn) { listeners.push(fn); }, state: function () { return ac ? ac.state : 'none'; }

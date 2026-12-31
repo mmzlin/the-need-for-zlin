@@ -11,9 +11,7 @@ const TRACKS = {
     id: 'nad', number: '2', key: '-nad', table: 'times_nad', nav: 'Nad Stráněmi',
     name: 'Nad Stráněmi',
     text: 'Skutečnými ulicemi přes Slunečnou, Okružní a Družstevní, kolem univerzity a zpátky k č.\u00a0p.\u00a04686.',
-    show: { at: 735, angle: -0.5 },
-    // silnější vůz: šest stupňů, 200 km/h, k tomu lepší pneumatiky a brzdy
-    tune: { top: 55.56, reach: 70, power: 1.75, traction: 1.62, brake: 16, drag: 0.0009, grip: 1.3, gears: [12, 20, 28.5, 37.5, 46.5, 55.56] }
+    show: { at: 735, angle: -0.5 }
   }
 };
 const TRACK = (function () {

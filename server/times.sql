@@ -1,4 +1,8 @@
--- Sdílené tabulky časů: public.times (Jižní svahy) a public.times_nad (Nad Stráněmi).
+-- Sdílené tabulky časů: každá trať a každé auto má vlastní.
+--   public.times            Jižní svahy, kupé
+--   public.times_nad        Nad Stráněmi, kupé
+--   public.times_brouk      Jižní svahy, Brouk
+--   public.times_nad_brouk  Nad Stráněmi, Brouk
 -- Skript jde pustit opakovaně i nad živou databází. Existující časy nemění ani nemaže.
 -- RLS: kdokoli čte a vkládá platný čas, nikdo přes Data API nemění ani nemaže.
 begin;
@@ -19,13 +23,33 @@ create table if not exists public.times_nad (
   constraint times_nad_name_len check (char_length(name) between 1 and 16),
   constraint times_nad_ms_range check (ms >= 20 and ms <= 3600)
 );
+create table if not exists public.times_brouk (
+  id bigint generated always as identity primary key,
+  name text not null,
+  ms double precision not null,
+  ts bigint not null,
+  constraint times_brouk_name_len check (char_length(name) between 1 and 16),
+  constraint times_brouk_ms_range check (ms >= 20 and ms <= 3600)
+);
+create table if not exists public.times_nad_brouk (
+  id bigint generated always as identity primary key,
+  name text not null,
+  ms double precision not null,
+  ts bigint not null,
+  constraint times_nad_brouk_name_len check (char_length(name) between 1 and 16),
+  constraint times_nad_brouk_ms_range check (ms >= 20 and ms <= 3600)
+);
 create index if not exists times_ms_ts_idx on public.times (ms asc, ts asc);
 create index if not exists times_nad_ms_ts_idx on public.times_nad (ms asc, ts asc);
+create index if not exists times_brouk_ms_ts_idx on public.times_brouk (ms asc, ts asc);
+create index if not exists times_nad_brouk_ms_ts_idx on public.times_nad_brouk (ms asc, ts asc);
 
 alter table public.times enable row level security;
 alter table public.times_nad enable row level security;
-revoke all on table public.times, public.times_nad from anon, authenticated;
-grant select, insert on table public.times, public.times_nad to anon, authenticated;
+alter table public.times_brouk enable row level security;
+alter table public.times_nad_brouk enable row level security;
+revoke all on table public.times, public.times_nad, public.times_brouk, public.times_nad_brouk from anon, authenticated;
+grant select, insert on table public.times, public.times_nad, public.times_brouk, public.times_nad_brouk to anon, authenticated;
 
 drop policy if exists times_select on public.times;
 create policy times_select on public.times for select to anon, authenticated using (true);
@@ -37,8 +61,18 @@ create policy times_nad_select on public.times_nad for select to anon, authentic
 drop policy if exists times_nad_insert on public.times_nad;
 create policy times_nad_insert on public.times_nad for insert to anon, authenticated
   with check (char_length(name) between 1 and 16 and ms >= 20 and ms <= 3600);
+drop policy if exists times_brouk_select on public.times_brouk;
+create policy times_brouk_select on public.times_brouk for select to anon, authenticated using (true);
+drop policy if exists times_brouk_insert on public.times_brouk;
+create policy times_brouk_insert on public.times_brouk for insert to anon, authenticated
+  with check (char_length(name) between 1 and 16 and ms >= 20 and ms <= 3600);
+drop policy if exists times_nad_brouk_select on public.times_nad_brouk;
+create policy times_nad_brouk_select on public.times_nad_brouk for select to anon, authenticated using (true);
+drop policy if exists times_nad_brouk_insert on public.times_nad_brouk;
+create policy times_nad_brouk_insert on public.times_nad_brouk for insert to anon, authenticated
+  with check (char_length(name) between 1 and 16 and ms >= 20 and ms <= 3600);
 
--- Hra ukazuje 10 nejlepších. Uložených zůstává 1000 na trať, strop je jen pojistka proti zahlcení.
+-- Hra ukazuje 10 nejlepších. V každé tabulce zůstává 1000 časů, strop je jen pojistka proti zahlcení.
 create or replace function public.times_trim()
 returns trigger
 language plpgsql
@@ -60,12 +94,22 @@ create trigger times_trim_ai after insert on public.times
 drop trigger if exists times_nad_trim_ai on public.times_nad;
 create trigger times_nad_trim_ai after insert on public.times_nad
   for each statement execute function public.times_trim();
+drop trigger if exists times_brouk_trim_ai on public.times_brouk;
+create trigger times_brouk_trim_ai after insert on public.times_brouk
+  for each statement execute function public.times_trim();
+drop trigger if exists times_nad_brouk_trim_ai on public.times_nad_brouk;
+create trigger times_nad_brouk_trim_ai after insert on public.times_nad_brouk
+  for each statement execute function public.times_trim();
 
 commit;
 
 notify pgrst, 'reload schema';
 
--- kontrola: počet uložených časů na každé trati
-select 'Jižní svahy' as trat, count(*) as casu, min(ms) as nejlepsi from public.times
+-- kontrola: počet uložených časů v každé tabulce
+select 'Jižní svahy, kupé' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times
 union all
-select 'Nad Stráněmi', count(*), min(ms) from public.times_nad;
+select 'Nad Stráněmi, kupé' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times_nad
+union all
+select 'Jižní svahy, Brouk' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times_brouk
+union all
+select 'Nad Stráněmi, Brouk' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times_nad_brouk;

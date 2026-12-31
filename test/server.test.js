@@ -45,6 +45,16 @@ test('zápis hlídá meze, četnost a pořadí', async function () {
   assert.deepStrictEqual(rows.map(function (r) { return r.name; }), ['C', 'B']);
 });
 
+test('Brouk má na obou tratích vlastní tabulky', async function () {
+  let n = 0;
+  for (const t of ['times_brouk', 'times_nad_brouk']) {
+    const res = await fetch(BASE + '/api/' + t, { method: 'POST', body: '{"name":"Brouk","ms":49}', headers: { 'X-Forwarded-For': '4.4.4.' + n++ } });
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual((await (await fetch(BASE + '/api/' + t)).json()).map(function (r) { return r.name; }), ['Brouk']);
+  }
+  assert.ok((await (await fetch(BASE + '/api/times')).json()).every(function (r) { return r.name !== 'Brouk'; }));
+});
+
 test('tabulka drží jen 10 nejrychlejších časů', async function () {
   for (let i = 0; i < 12; i++) {
     assert.strictEqual((await post(JSON.stringify({ name: 'H' + i, ms: 30 + i }), '2.2.2.' + i)).status, 200);

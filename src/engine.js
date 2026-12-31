@@ -1,21 +1,30 @@
-// Hlas motoru: smyčky spočítané z modelu výfuku. V8 s křížovým hřídelem, každá řada válců má vlastní svod.
+// Hlas motoru: smyčky spočítané z modelu výfuku. Každá řada válců má vlastní svod a koncovku.
 // Výbuch = tlakový pulz a turbulence, ty projdou svodem (vlna se vrací s opačným znaménkem), propojkou mezi řadami,
 // tlumičem (pevné rezonance) a nakonec přebuzením. Pro každé otáčky je smyčka v tahu a smyčka bez plynu, sound.js mezi nimi prolíná.
 const EngineVoice = (function () {
   const RATE = 32000;
-  const LAYERS = [900, 1500, 2300, 3300, 4500, 5700, 6900];
-  const FIRE = [[0, 0.25, 0.375, 0.75], [0.125, 0.5, 0.625, 0.875]];   // zážehy levé a pravé řady ve dvou otáčkách hřídele
-  const BODY = [[92, 1.1, 1.5], [178, 1.8, 1.0], [395, 1.6, 0.6], [860, 1.6, 0.7], [1750, 1.4, 0.55]];   // rezonance tlumiče: Hz, Q, síla
+  // layers = otáčky smyček, fire = zážehy obou řad ve dvou otáčkách hřídele, body = rezonance tlumiče [Hz, Q, síla],
+  // pipe = zpoždění svodů, hold = délka pulzu, rough = nerovnoměrnost válců, drive = přebuzení v tahu
+  const VOICES = {
+    // V8 s křížovým hřídelem
+    v8: { layers: [900, 1500, 2300, 3300, 4500, 5700, 6900], fire: [[0, 0.25, 0.375, 0.75], [0.125, 0.5, 0.625, 0.875]],
+      body: [[92, 1.1, 1.5], [178, 1.8, 1.0], [395, 1.6, 0.6], [860, 1.6, 0.7], [1750, 1.4, 0.55]], pipe: [0.0057, 0.0064], hold: 0.0008, rough: 0.56, drive: 1.05, mix: 0.24, cross: 0.0031 },
+    // plochý čtyřválec chlazený vzduchem, pořadí 1-4-3-2: řady zapalují po dvojicích, odtud nepravidelné bublání;
+    // krátké svody a skoro prázdné tlumiče dají ostřejší a plechovější tón
+    boxer: { layers: [950, 1600, 2450, 3500, 4750, 6100, 7400], fire: [[0, 0.75], [0.25, 0.5]],
+      body: [[112, 1.1, 0.75], [236, 1.7, 1.2], [540, 1.5, 2.1], [1080, 1.5, 2.0], [2250, 1.2, 1.5]], pipe: [0.0041, 0.0047], hold: 0.0006, rough: 0.34, drive: 1.5, mix: 0.16, cross: 0.0024 }
+  };
+  let name = 'v8', V = VOICES.v8;
   const store = {};
 
   function random(seed) { let s = seed; return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
 
   function render(rpm, on) {
-    const rnd = random(rpm * 2 + (on ? 1 : 7919)), cycles = Math.max(14, Math.round(rpm / 120 * 1.1));
+    const rnd = random(rpm * 2 + (on ? 1 : 7919)), FIRE = V.fire, BODY = V.body, cycles = Math.max(14, Math.round(rpm / 120 * 1.1));
     const N = Math.round(cycles * 120 / rpm * RATE), out = [];
     const raw = FIRE.map(function (fire, bank) {
-      const e = new Float32Array(N), hold = 0.0008 + 0.75 / rpm, len = Math.min(N, Math.floor(RATE * hold * 7));
-      const own = fire.map(function () { return (0.72 + rnd() * 0.56) * (bank ? 0.84 : 1); });   // žádné dva válce netáhnou stejně
+      const e = new Float32Array(N), hold = V.hold + 0.75 / rpm, len = Math.min(N, Math.floor(RATE * hold * 7));
+      const own = fire.map(function () { return (1 - V.rough / 2 + rnd() * V.rough) * (bank ? 0.84 : 1); });   // žádné dva válce netáhnou stejně
       for (let c = 0; c < cycles; c++) fire.forEach(function (p, k) {
         let amp = own[k] * (0.94 + rnd() * 0.12);
         if (!on) { const q = rnd(); amp *= q < 0.14 ? 0.15 : q > 0.94 ? 2.3 : 0.55 + rnd() * 0.6; }   // bez plynu motor vynechává a střílí
@@ -27,12 +36,12 @@ const EngineVoice = (function () {
         }
       });
       // svod: odražená vlna, zvukem laděný podle délky, u každé řady jiné
-      const D = Math.round(RATE * (bank ? 0.0064 : 0.0057)), g = on ? 0.52 : 0.6, y = new Float32Array(N);
+      const D = Math.round(RATE * V.pipe[bank]), g = on ? 0.52 : 0.6, y = new Float32Array(N);
       let lp = 0;
       for (let pass = 0; pass < 2; pass++) for (let n = 0; n < N; n++) { lp += (y[(n - D + N) % N] - lp) * 0.42; y[n] = e[n] - g * lp; }
       return y;
     });
-    const cross = Math.round(RATE * 0.0031);
+    const cross = Math.round(RATE * V.cross);
     for (let b = 0; b < 2; b++) {
       const own = raw[b], other = raw[1 - b], y = new Float32Array(N);
       const F = BODY.map(function (f) {   // pásmové propusti
@@ -41,7 +50,7 @@ const EngineVoice = (function () {
       });
       let hx = 0, hy = 0;
       for (let pass = 0; pass < 2; pass++) for (let n = 0; n < N; n++) {   // druhý průchod naváže na první, smyčka nemá šev
-        const x0 = own[n] + 0.24 * other[(n - cross + N) % N];
+        const x0 = own[n] + V.mix * other[(n - cross + N) % N];
         hy = 0.9935 * (hy + x0 - hx); hx = x0;   // bez stejnosměrné složky
         let s = hy * (on ? 0.75 : 0.3);
         for (let q = 0; q < F.length; q++) {
@@ -52,7 +61,7 @@ const EngineVoice = (function () {
       }
       let sum = 0;
       for (let n = 0; n < N; n++) sum += y[n] * y[n];
-      const lift = (on ? 1.05 : 0.55) / Math.sqrt(sum / N + 1e-9);
+      const lift = (on ? V.drive : 0.55) / Math.sqrt(sum / N + 1e-9);
       sum = 0;
       for (let n = 0; n < N; n++) { const v = Math.tanh(y[n] * lift + 0.3) - Math.tanh(0.3); y[n] = v; sum += v * v; }
       const level = 0.24 / Math.sqrt(sum / N + 1e-9);
@@ -62,13 +71,14 @@ const EngineVoice = (function () {
     return out;
   }
 
-  function get(rpm, on) { const k = rpm + (on ? 'a' : 'b'); return store[k] || (store[k] = render(rpm, on)); }
+  function get(rpm, on) { const k = name + rpm + (on ? 'a' : 'b'); return store[k] || (store[k] = render(rpm, on)); }
   // připraví smyčky po jedné mezi snímky, ať první klepnutí na start nečeká
   function prepare() {
-    const todo = [];
-    LAYERS.forEach(function (r) { todo.push([r, true], [r, false]); });
-    (function next() { const q = todo.shift(); if (q) { get(q[0], q[1]); setTimeout(next, 30); } })();
+    const todo = [], mine = name;
+    V.layers.forEach(function (r) { todo.push([r, true], [r, false]); });
+    (function next() { const q = todo.shift(); if (q && mine === name) { get(q[0], q[1]); setTimeout(next, 30); } })();
   }
-  return { RATE: RATE, LAYERS: LAYERS, get: get, prepare: prepare };
+  function use(voice) { name = voice; V = VOICES[voice]; }
+  return { RATE: RATE, layers: function () { return V.layers; }, get: get, prepare: prepare, use: use };
 })();
 if (typeof module !== 'undefined') module.exports = EngineVoice;

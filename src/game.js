@@ -89,33 +89,55 @@
     return { top: u.uTop.value, horizon: u.uHorizon.value, glow: u.uSunColor.value, sun: u.uDisc.value };
   };
   let envRT = Kit.envMap(renderer, SUN_DIR, skyLook());
-  const carEnv = envRT.texture;
-  const carModel = makeCar(carEnv);
-  scene.add(carModel.root);
-  const headlights = [];
-  [-1, 1].forEach(function (s) {
-    const spot = new THREE.SpotLight(0xfff3d0, 0.22, 26, 0.38, 0.65, 1.4);
-    spot.position.set(s * 0.56, 0.64, 1.9);
-    spot.target.position.set(s * 0.12, 0.05, 16);
-    headlights.push(spot);
-    carModel.root.add(spot);
-    carModel.root.add(spot.target);
-  });
+  const headlights = [-1, 1].map(function () { return new THREE.SpotLight(0xfff3d0, 0.22, 26, 0.38, 0.65, 1.4); });
   // zpětná zrcátka: malý obraz světa za autem, na dotykových zařízeních jen odlesk oblohy
   const mirrorRT = COARSE ? null : new THREE.WebGLRenderTarget(384, 96, { stencilBuffer: false });
   const mirrorCam = new THREE.PerspectiveCamera(15, 4, 3, 420);
   const mirrorTurn = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.03, 0, 0));
   let mirrorTick = 0;
-  const cockpit = Interior.build({ mirrorTex: mirrorRT && mirrorRT.texture, env: carEnv, road: ROAD, bodyGeo: carModel.bodyGeo, cabinGeo: carModel.cabin.geometry, paint: carModel.paint, plain: carModel.mats.paintPlain, stripe: carModel.mats.stripe });
+  // Vybrané auto: model a kabina. Postaví se, až když je potřeba, a zůstanou připravené pro další výměnu.
+  const rigs = {};
+  let carModel = null, cockpit = null;
+  function shine(rig) {   // odlesky podle aktuální oblohy
+    const mats = new Set([rig.model.paint, rig.model.mats.paintPlain]);
+    [rig.model.root, rig.cockpit && rig.cockpit.scene].forEach(function (root) {
+      if (root) root.traverse(function (o) { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m.envMap) mats.add(m); }); });
+    });
+    mats.forEach(function (m) { m.envMap = envRT.texture; });
+  }
+  function buildCockpit() {
+    const rig = rigs[CAR.id], m = rig.model;
+    if (!rig.cockpit) {
+      rig.cockpit = (CAR.id === 'brouk' ? BroukInterior : Interior).build({ mirrorTex: mirrorRT && mirrorRT.texture, env: envRT.texture, road: ROAD, bodyGeo: m.bodyGeo, cabinGeo: m.cabin.geometry, skin: m.skin, paint: m.paint, plain: m.mats.paintPlain, stripe: m.mats.stripe });
+      sharpen(rig.cockpit.scene);
+    }
+    cockpit = rig.cockpit;
+  }
+  function useCar() {
+    if (carModel) scene.remove(carModel.root);
+    if (!rigs[CAR.id]) {
+      rigs[CAR.id] = { model: (CAR.id === 'brouk' ? makeBrouk : makeCar)(envRT.texture), cockpit: null };
+      sharpen(rigs[CAR.id].model.root);
+    }
+    const rig = rigs[CAR.id];
+    carModel = rig.model;
+    cockpit = rig.cockpit;
+    shine(rig);
+    scene.add(carModel.root);
+    headlights.forEach(function (l, i) {
+      const s = i ? 1 : -1;
+      l.position.set(s * carModel.lamps.x, carModel.lamps.y, carModel.lamps.z);
+      l.target.position.set(s * 0.12, 0.05, 16);
+      carModel.root.add(l, l.target);
+    });
+    Physics.use(CAR, TRACK.id);
+    Sound.setVoice(CAR.voice);
+  }
   const cabinLight = { sun: sun, hemi: hemi, rain: 0 };
   function matchWeather() {
-    const old = envRT, shiny = new Set(), road = WORLD_MATS.road, wet = !!road.roughnessMap;
+    const old = envRT, road = WORLD_MATS.road, wet = !!road.roughnessMap;
     envRT = Kit.envMap(renderer, SUN_DIR, skyLook());
-    [carModel.root, cockpit.scene].forEach(function (root) {
-      root.traverse(function (o) { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m.envMap) shiny.add(m); }); });
-    });
-    [carModel.paint, carModel.mats.paintPlain].forEach(function (m) { shiny.add(m); });
-    shiny.forEach(function (m) { m.envMap = envRT.texture; });
+    shine(rigs[CAR.id]);
     if (!!road.envMap !== wet) road.needsUpdate = true;   // suchá silnice se obejde bez odlesků, kreslí se rychleji
     road.envMap = wet ? envRT.texture : null;
     old.dispose();
@@ -123,6 +145,18 @@
     headlights.forEach(function (l) { l.intensity = 0.15 + dim * 1.5; l.distance = 26 + dim * 14; });
     cabinLight.rain = Weather.rain();
   }
+  const MAX_ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy()), sharp = new Set();
+  function sharpen(root) {   // textury zůstanou ostré i z ostrého úhlu
+    root.traverse(function (o) {
+      if (!o.material) return;
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
+        if (!m.map || sharp.has(m.map)) return;
+        sharp.add(m.map);
+        m.map.anisotropy = MAX_ANISO;
+      });
+    });
+  }
+  useCar();
   Weather.onApply = matchWeather;
   matchWeather();
   const shadowTex = Kit.canvasTex(64, 128, function (g, w, h) {   // měkký stín pod autem: tmavý střed, plynulé okraje
@@ -135,26 +169,14 @@
     g.putImageData(im, 0, 0);
   });
   const contact = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.5, 5.1),
+    new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({ color: 0x000000, map: shadowTex, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 })
   );
   const FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
   contact.renderOrder = 1;
   scene.add(contact);
   Fx.create(scene);
-  (function sharpen() {
-    const maxA = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    const seen = new Set();
-    scene.traverse(function (o) {
-      if (!o.material) return;
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      mats.forEach(function (m) {
-        if (!m.map || seen.has(m.map)) return;
-        seen.add(m.map);
-        m.map.anisotropy = maxA;
-      });
-    });
-  })();
+  sharpen(scene);
   const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1500);
 
   // Stav
@@ -212,7 +234,13 @@
     show('sound', Sound.isMuted() ? 'Vypnuto' : Sound.blocked() ? 'Klepněte' : 'Zapnuto');
   }
   Sound.onChange(showSoundState);
-  setTimeout(EngineVoice.prepare, 900);   // zvuk motoru se spočítá na úvodní obrazovce
+  // Zvuk motoru a kabina se připraví v klidu na úvodní obrazovce, aby start jízdy nečekal.
+  let prepT = 0;
+  function prepareCar() {
+    clearTimeout(prepT);
+    prepT = setTimeout(function () { buildCockpit(); EngineVoice.prepare(); }, 900);
+  }
+  prepareCar();
 
   function haptic(style) {
     try { if (window.ZLIN_SHELL) window.ZLIN_SHELL.haptic(style); } catch { /* bez vibrací */ }
@@ -277,7 +305,8 @@
   let tilting = false;       // náklon právě řídí
   let sensor = 'unknown';    // unknown | ask (prohlížeč se zeptá na svolení) | yes = data už chodí | no
   let sensorAt = 0;          // kdy naposledy přišla data
-  const SPLITS_KEY = 'zlin-js-splits-v2' + TRACK.key, BEST_KEY = 'zlin-js-bestms-v2' + TRACK.key;
+  function splitsKey() { return 'zlin-js-splits-v2' + TRACK.key + CAR.key; }
+  function bestKey() { return 'zlin-js-bestms-v2' + TRACK.key + CAR.key; }
   const STEER_KEY = 'zlin-js-steer', SENS_KEY = 'zlin-js-tilt';
   function recall(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } }
   function remember(key, value) { try { localStorage.setItem(key, value); } catch { /* bez úložiště */ } }
@@ -474,7 +503,7 @@
       st === 'stale' ? 'Sdílená tabulka všech hráčů. Teď bez spojení, zkouším znovu.' :
       st === 'loading' ? 'Načítám tabulku všech hráčů…' :
       st === 'error' ? 'Tabulku teď nejde stáhnout. Zkouším znovu.' :
-      TRACK.key ? 'Časy této trati se zatím ukládají jen v tomto zařízení.' : 'Tabulka jen v tomto zařízení. Sdílení potřebuje server hry.';
+      Board.canReset() ? 'Tabulka jen v tomto zařízení. Sdílení potřebuje server hry.' : 'Časy se zatím ukládají jen v tomto zařízení. Do sdílené tabulky se nahrají, jakmile bude připravená.';
     const waiting = Board.pending() ? ' Neodeslané časy: ' + Board.pending() : '';
     document.querySelectorAll('.board-note').forEach(function (n) { n.textContent = note + waiting; });
   }
@@ -496,7 +525,7 @@
       shiftTaps.length = 0;
       if (!Board.canReset()) return;
       Board.reset().then(function () {
-        try { localStorage.removeItem(SPLITS_KEY); localStorage.removeItem(BEST_KEY); } catch { /* bez úložiště */ }
+        try { localStorage.removeItem(splitsKey()); localStorage.removeItem(bestKey()); } catch { /* bez úložiště */ }
         bestSplits = null;
         showRecords();
         renderBoard();
@@ -610,6 +639,25 @@
       setLoading(true);
     });
   });
+  document.querySelectorAll('[data-car]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (!switchCar(b.getAttribute('data-car'))) return;
+      useCar();
+      carModel.setInside(false);
+      startPose(SHOW.at);
+      showCar();
+      prepareCar();
+      Board.refresh();
+    });
+  });
+  // Vše, co se v menu a v cíli mění s autem: stisknutá karta, tabulka a rekordy.
+  function showCar() {
+    document.querySelectorAll('[data-car]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-car') === CAR.id)); });
+    document.querySelectorAll('[data-top]').forEach(function (n) { n.textContent = Math.round(CAR.tune[n.getAttribute('data-top')].top * 3.6); });
+    show('pair', TRACK.name + ', ' + CAR.name);
+    showRecords();
+    renderBoard();
+  }
   document.querySelectorAll('[data-text]').forEach(function (n) { n.textContent = TRACK[n.getAttribute('data-text')]; });
   document.querySelectorAll('[data-only]').forEach(function (n) { n.hidden = n.getAttribute('data-only') !== TRACK.id; });
   document.querySelectorAll('[data-steer]').forEach(function (b) {
@@ -687,6 +735,7 @@
     el.cp.textContent = '0 / ' + CP_N;
   }
   function restart() {
+    if (!cockpit) buildCockpit();
     if (started) Weather.shuffle();   // z hlavního menu se jede v počasí, které je v něm vidět
     resetRun();
     started = true;
@@ -694,7 +743,7 @@
     carModel.setInside(inCabin());
     el.hud.hidden = false;
     syncMode();
-    try { bestSplits = JSON.parse(localStorage.getItem(SPLITS_KEY) || 'null'); } catch { bestSplits = null; }
+    try { bestSplits = JSON.parse(localStorage.getItem(splitsKey()) || 'null'); } catch { bestSplits = null; }
     showToast('Připravte se', 1200);
   }
   // Zpátky do hlavního menu. Trať zůstává postavená, jen auto stojí znovu na startu.
@@ -713,11 +762,10 @@
     el.start.hidden = false;
     el.start.querySelector('.card').scrollTop = 0;
   }
-  function savedBest(id) { return parseFloat(recall('zlin-js-bestms-v2' + TRACKS[id].key)) || 0; }
   function showRecords() {
     document.querySelectorAll('[data-best]').forEach(function (n) {
       const t = Board.record(TRACKS[n.getAttribute('data-best')]);
-      n.textContent = t === 0 ? 'Zatím bez času' : 'Rekord trati ' + (t ? '' : '–');
+      n.textContent = t === 0 ? 'Zatím bez času' : CAR.record + ' ' + (t ? '' : '–');
       if (t) n.appendChild(document.createElement('b')).textContent = formatTime(t, 2);
     });
   }
@@ -788,14 +836,14 @@
     syncMode();
     el.toast.hidden = el.hud.hidden = true;
     lastRun = simT;
-    const best = savedBest(TRACK.id), gap = Math.abs(simT - best).toFixed(2).replace('.', ',') + ' s';
+    const best = parseFloat(recall(bestKey())) || 0, gap = Math.abs(simT - best).toFixed(2).replace('.', ',') + ' s';
     if (!best || simT < best) {
-      remember(BEST_KEY, String(simT));
-      remember(SPLITS_KEY, JSON.stringify(splits));
+      remember(bestKey(), String(simT));
+      remember(splitsKey(), JSON.stringify(splits));
     }
     el.doneTitle.textContent = TRACK.name;
     el.finalTime.textContent = formatTime(simT, 2);
-    el.result.textContent = !best ? 'Váš první čas na této trati.' :
+    el.result.textContent = !best ? 'Váš první čas s tímto autem na této trati.' :
       simT < best ? 'Nový osobní rekord, zlepšení o ' + gap + '.' : 'Na osobní rekord ' + formatTime(best, 2) + ' chybělo ' + gap + '.';
     const q = Board.qualifies(simT);
     showNameRow(q);
@@ -879,7 +927,6 @@
     pose.th = prev.th + (veh.th - prev.th) * alpha;
   }
 
-  const TW = 0.745;
   const wheelPos = new THREE.Vector3();
   // Skutečný povrch, po kterém kola jedou: vozovka leží 0,2 m a chodník 0,3 m nad výškovým polem terénu.
   let hintIdx = 0;
@@ -926,25 +973,25 @@
   }
 
   // Odpružení: karoserie sleduje terén přes pružinu s tlumením, kola kopírují povrch v rozsahu zdvihu
-  const RIDE_DROP = 0.05;   // závodní podvozek: karoserie o 5 cm níž, tvrdé pružiny a kritické tlumení
   const susp = { y: NaN, v: 0, px: 0, pz: 0 };
   const travel = [0, 0, 0, 0];
   let snapWheels = false;
 
   function updateVisuals(dt) {
-    const hFL = groundAt(TW, 1.15), hFR = groundAt(-TW, 1.15);
-    const hRL = groundAt(TW, -1.45), hRR = groundAt(-TW, -1.45);
-    const pitchGround = -Math.atan2((hFL + hFR) / 2 - (hRL + hRR) / 2, 2.6);
+    const A = carModel.axle, TW = A.track, soft = Physics.tuning.lean;
+    const hFL = groundAt(TW, A.front), hFR = groundAt(-TW, A.front);
+    const hRL = groundAt(TW, A.rear), hRR = groundAt(-TW, A.rear);
+    const pitchGround = -Math.atan2((hFL + hFR) / 2 - (hRL + hRR) / 2, A.front - A.rear);
     const rollGround = Math.atan2((hFL + hRL) / 2 - (hFR + hRR) / 2, TW * 2);
     const k = 1 - Math.exp(-dt * 16);
-    const dive = Math.max(-0.04, Math.min(0.05, -veh.ax * 0.005));
-    const lean = Math.max(-0.04, Math.min(0.04, veh.ay * 0.006));
+    const dive = Math.max(-0.04, Math.min(0.05, -veh.ax * 0.005)) * soft;
+    const lean = Math.max(-0.04, Math.min(0.04, veh.ay * 0.006)) * soft;
     const pitchT = veh.air > 0.04 ? -Math.atan2(veh.vy, Math.max(6, veh.u)) * 0.8 : pitchGround + dive;
     vis.pitch += (pitchT - vis.pitch) * k;
     vis.roll += (rollGround + lean - vis.roll) * k;
 
     // výška karoserie: tlumená pružina (kritické tlumení ~ 0,85), po teleportu se přichytí
-    const target = (hFL + hFR + hRL + hRR) / 4 + 0.015 - RIDE_DROP;
+    const target = (hFL + hFR + hRL + hRR) / 4 + 0.015 - carModel.drop;   // závodní podvozek je snížený
     const jumped = Math.hypot(pose.x - susp.px, pose.z - susp.pz) > 3;
     susp.px = pose.x; susp.pz = pose.z;
     if (isNaN(susp.y) || jumped || Math.abs(target - susp.y) > 1.2) { susp.y = target; susp.v = 0; for (let ti = 0; ti < 4; ti++) travel[ti] = 0; snapWheels = true; }
@@ -957,16 +1004,16 @@
     const flying = veh.air > 0.05;
     for (let wi = 0; wi < carModel.wheels.length; wi++) {
       const w = carModel.wheels[wi];
-      w.pivot.position.y = 0.322;
+      w.pivot.position.y = A.radius;
       w.pivot.updateMatrixWorld(true);
       w.pivot.getWorldPosition(wheelPos);
-      const need = surfaceAt(wheelPos.x, wheelPos.z) + 0.006 - (wheelPos.y - 0.322);
+      const need = surfaceAt(wheelPos.x, wheelPos.z) + 0.006 - (wheelPos.y - A.radius);
       maxNeed = Math.max(maxNeed, need);
       let want = flying ? -0.08 : need;
       if (need > 0.11 && !flying) lift = Math.max(lift, need - 0.11);
       want = Math.max(-0.12, Math.min(0.11, want));
       if (snapWheels) travel[wi] = want; else travel[wi] += (want - travel[wi]) * (1 - Math.exp(-Math.min(dt, 0.05) * 40));
-      w.pivot.position.y = 0.322 + travel[wi];
+      w.pivot.position.y = A.radius + travel[wi];
     }
     snapWheels = false;
     const drop = flying ? 0 : Math.max(-0.5, Math.min(0, maxNeed + 0.12));
@@ -977,6 +1024,7 @@
     });
     squash += (1 - squash) * (1 - Math.exp(-Math.min(dt, 0.05) * 14));
     carModel.root.scale.set(1, squash, 1);
+    contact.scale.set(carModel.shadow[0], carModel.shadow[1], 1);
     contact.position.set(pose.x, surfaceAt(pose.x, pose.z) + 0.04, pose.z);
     contact.quaternion.copy(carModel.root.quaternion).multiply(FLAT);
     contact.material.opacity = veh.air > 0.35 ? 0.15 : 0.62;
@@ -1158,7 +1206,7 @@
       el.bend.hidden = false;
     } else el.bend.hidden = true;
     el.rev.style.width = Math.min(100, Math.max(0, (veh.rpm - 900) / (Physics.SPEC.redline - 900) * 100)) + '%';
-    el.rev.classList.toggle('hot', veh.rpm > 6200);
+    el.rev.classList.toggle('hot', veh.rpm > Physics.SPEC.redline - 600);
     el.time.textContent = formatTime(simT);
   }
 
@@ -1219,12 +1267,11 @@
   updateVisuals(0);
   updateCamera(1);
   Board.init();
-  renderBoard();
-  showRecords();
+  showCar();
   setLoading(false);
 
   if (location.hash === '#debug') {
-    window.__g = { scene: scene, camera: camera, renderer: renderer, veh: veh, THREE: THREE, ROAD: ROAD, CHECKPOINTS: CHECKPOINTS, OBSTACLES: OBSTACLES, carModel: carModel, START: START, Board: Board, inp: inp, keys: keys, cockpit: cockpit, draw: drawFrame,
+    window.__g = { scene: scene, camera: camera, renderer: renderer, veh: veh, THREE: THREE, ROAD: ROAD, CHECKPOINTS: CHECKPOINTS, OBSTACLES: OBSTACLES, get carModel() { return carModel; }, START: START, Board: Board, inp: inp, keys: keys, get cockpit() { return cockpit; }, useCar: function (id) { document.querySelector('[data-car=' + id + ']').click(); buildCockpit(); }, draw: drawFrame,
       place: function (idx) { const a = ROAD[idx - 1], b = ROAD[idx + 1]; Physics.resetVehicle(veh, ROAD[idx].x, ROAD[idx].z, Math.atan2(b.x - a.x, b.z - a.z)); prev.x = veh.x; prev.z = veh.z; camYaw = veh.th; camInitialized = false; started = true; racing = true; },
       weather: function () { return Weather.id(); },
       time: function () { return Weather.timeId(); },
