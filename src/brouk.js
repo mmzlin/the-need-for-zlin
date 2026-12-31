@@ -94,10 +94,11 @@ function makeBrouk(envMap) {
     calliper: std(0xb3202a, 0.35, 0.1, { side: THREE.DoubleSide }), brown: flat(0x3d241a), orange: flat(0xc8622a), white: std(0xf1ece0, 0.5, 0), raceRed: std(0xc4202a, 0.5, 0),
     leather: std(0x6b3f22, 0.7, 0), cloth: std(0x232326, 0.85, 0), belt: std(0xa32028, 0.8, 0), suit: std(0xd9d2c0, 0.9, 0), helmet: std(0xf0ead8, 0.2, 0), skin: std(0xb98a6a, 0.8, 0), cage: std(0xe8e2d2, 0.45, 0.1), wood: std(0x7a4a24, 0.35, 0)
   };
-  const P = Kit.Parts(), SD = B.onSide, TP = B.onTop, NS = B.onNose, SC = B.onScreen, RR = B.onRear, FL = B.onFlank, FF = B.onFront, RF = B.onRearF, W = B.WIN;
+  const P = Kit.Parts(), SD = B.onSide, TP = B.onTop, NS = B.onNose, SC = B.onScreen, HT = B.onHatch, PN = B.onPane, RR = B.onRear, FL = B.onFlank, FF = B.onFront, RF = B.onRearF, W = B.WIN;
   const curve3 = function (l) { return new THREE.CatmullRomCurve3(l.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); })); };
   const flip = Kit.flip, turned = Kit.turned;
-  const smoothLine = function (l, n) { const c = curve3(l.map(function (p) { return [p[0], p[1], 0]; })), out = []; for (let i = 0; i <= n; i++) { const p = c.getPoint(i / n); out.push([Math.max(0, p.x), p.y]); } return out; };
+  const flow = function (l, n) { const c = curve3(l.map(function (p) { return [p[0], p[1], 0]; })), out = []; for (let i = 0; i <= n; i++) { const p = c.getPoint(i / n); out.push([p.x, p.y]); } return out; };
+  const smoothLine = function (l, n) { return flow(l, n).map(function (p) { return [Math.max(0, p[0]), p[1]]; }); };
   const dir = function (x, y, z) { return new THREE.Vector3(x, y, z).normalize(); };
 
   // ---- karoserie ----
@@ -108,7 +109,7 @@ function makeBrouk(envMap) {
     return g;
   };
   const bodyPaint = new THREE.MeshPhysicalMaterial(Object.assign({ vertexColors: true }, paintDef));
-  const shellGeo = shade(B.shellGeometry()), lowGeo = shade(Kit.merge([B.flankGeometry(), B.fenderGeometry([0.550, 0.672, 0.103])]));
+  const shellGeo = shade(B.shellGeometry()), lowGeo = shade(Kit.merge([B.flankGeometry(), B.fenderGeometry()]));
   const cabin = new THREE.Mesh(shellGeo, bodyPaint), body = new THREE.Mesh(lowGeo, bodyPaint);
   cabin.castShadow = body.castShadow = true;
   root.add(cabin, body);
@@ -120,7 +121,7 @@ function makeBrouk(envMap) {
     P.both(M.dark, tub(false), Kit.grid(24, 2, function (i, j) { const a = i / 23 * Math.PI, y = j ? 0.36 + Math.sin(a) * 0.38 : 0.27; return [f[2], y, f[1] + Math.cos(a) * 0.42]; }, false));
   });
   // lem mezi blatníkem a karoserií
-  P.both(M.rubber, Kit.tube(Array.from({ length: 26 }, function (_, i) { const p = B.front.joint(0.05 + 0.95 * i / 25); return [p[0] + 0.004, p[1] + 0.001, p[2] + 0.004]; }), 0.0055, 60, 6),
+  P.both(M.rubber, Kit.tube(Array.from({ length: 26 }, function (_, i) { const p = B.front.joint(0.05 + 0.95 * i / 25); return p[2] > 1.06 ? NS(p[0] - 0.004, p[1], 0.0015).slice(0, 3) : [p[0] + 0.004, p[1] + 0.001, p[2] + 0.004]; }), 0.0055, 60, 6),
     Kit.tube(Array.from({ length: 26 }, function (_, i) { const p = B.rear.joint(0.05 + 0.95 * i / 25); return [p[0] + 0.004, p[1] + 0.001, p[2] - 0.004]; }), 0.0055, 60, 6));
 
   // ---- stupačky ----
@@ -134,46 +135,50 @@ function makeBrouk(envMap) {
   // ---- spáry a lišty ----
   const doorF = [[0.588, 0.345], [0.590, 0.70], [0.586, 0.915]], doorR = [[-0.368, 0.915], [-0.368, 0.60], [-0.368, 0.345]];
   P.both(M.gap, Kit.ribbon(FL, doorF, 0.0052, 0.0015), Kit.ribbon(FL, doorR, 0.0052, 0.0015), Kit.ribbon(FL, [[0.588, 0.345], [-0.368, 0.345]], 0.0048, 0.0015));
-  P.both(M.gap, Kit.ribbon(SD, [[0.572, 0.935], [0.545, 1.010], [0.490, 1.110], [0.400, 1.240], [0.300, 1.345], [0.165, 1.388], [0.02, 1.398], [-0.368, 1.402], [-0.368, 1.20], [-0.368, 0.935]], 0.0048, 0.0015));
+  P.both(M.gap, Kit.ribbon(SD, [[0.592, 0.935], [0.588, 0.965], [0.572, 0.994], [0.466, 1.150], [0.366, 1.294], [0.340, 1.323], [0.306, 1.345], [0.262, 1.358], [0.20, 1.363], [0.02, 1.368], [-0.350, 1.370], [-0.362, 1.366], [-0.368, 1.354], [-0.368, 1.20], [-0.368, 0.935]], 0.0048, 0.0015));
   // pásová lišta kolem boku a po přední čtvrti
   const belt = []; for (let i = 0; i <= 30; i++) { const z = 0.575 - 1.62 * i / 30; belt.push([z, B.beltY(z) - 0.008 - 0.004 * Kit.smooth(-0.7, -1.05, z)]); }
   const quarter = []; for (let i = 0; i <= 12; i++) { const z = 0.605 + 0.37 * i / 12; quarter.push([z, B.beltY(z) - 0.008 + 0.004 * i / 12]); }
   const bead = function (surf, l, r) { return Kit.tube(l.map(function (p) { const q = surf(p[0], p[1], 0.004); return [q[0], q[1], q[2]]; }), r, l.length * 3, 6); };
   P.both(M.chrome, bead(FL, belt, 0.0062), bead(FL, quarter, 0.0062));
   // okapnička nad dveřmi
-  P.both(paint, bead(SD, [[0.548, 1.045], [0.470, 1.175], [0.385, 1.290], [0.285, 1.378], [0.150, 1.418], [-0.10, 1.432], [-0.40, 1.432], [-0.66, 1.392], [-0.90, 1.296], [-1.08, 1.168], [-1.20, 1.040]], 0.0085));
+  P.both(paint, bead(SD, flow([[0.552, 1.050], [0.484, 1.152], [0.395, 1.284], [0.340, 1.350], [0.260, 1.386], [0.080, 1.402], [-0.16, 1.408], [-0.40, 1.405], [-0.66, 1.372], [-0.90, 1.282], [-1.08, 1.158], [-1.20, 1.032]], 34), 0.0080));
   // panty a kliky
   [0.885, 0.425].forEach(function (y) { const q = FL(0.600, y, 0.006); P.both(paint, Kit.at(new THREE.CylinderGeometry(0.011, 0.011, 0.055, 12), q[0], q[1], q[2])); });
   const hq = FL(-0.262, 0.858, 0);
   P.both(M.chrome, Kit.at(Kit.rbox(0.018, 0.020, 0.135, 0.008), hq[0] + 0.030, 0.860, -0.250), Kit.at(new THREE.CylinderGeometry(0.014, 0.017, 0.032, 14), hq[0] + 0.012, 0.860, -0.302, 0, 0, Math.PI / 2), Kit.at(new THREE.CylinderGeometry(0.010, 0.012, 0.030, 12), hq[0] + 0.012, 0.860, -0.196, 0, 0, Math.PI / 2));
 
   // ---- okna ----
+  // Všechna skla jsou rovné tabule: guma lícuje s plechem, sklo je v ní o kousek zapuštěné.
+  const skirt = function (surf, a, la, b, lb) { return Kit.grid(a.length + 1, 2, function (i, j) { const k = i % a.length, q = j ? b[k] : a[k]; return surf(q[0], q[1], j ? lb : la).slice(0, 3); }, false); };
   const pane = function (surf, poly, both) {
-    const add = both ? P.both : P.add;
-    add(M.rubber, Kit.patch(surf, Kit.inset(poly, -0.021), 0.0045, 3, Kit.inset(poly, 0.012)));
-    add(M.chrome, Kit.ribbon(surf, Kit.inset(poly, 0.002), 0.0065, 0.0075, true));
-    add(M.glass, Kit.patch(surf, Kit.inset(poly, 0.008), 0.001, 3));
+    const add = both ? P.both : P.add, inner = Kit.inset(poly, 0.012);
+    add(M.rubber, Kit.patch(surf, Kit.inset(poly, -0.016), 0.0030, 1, inner));
+    add(M.rubber, skirt(surf, Kit.inset(poly, -0.016), 0.0030, Kit.inset(poly, -0.018), -0.024));   // sukénka dosedne na plech i tam, kde se už zaobluje
+    add(M.rubber, skirt(surf, inner, 0.0030, inner, -0.010));
+    add(M.chrome, Kit.ribbon(surf, Kit.inset(poly, 0.001), 0.0065, 0.0058, true));
+    add(M.glass, Kit.patch(surf, Kit.inset(poly, 0.008), -0.007, 0));
   };
-  pane(SC, W.front, false); pane(RR, W.rear, false); pane(SD, W.door, true); pane(SD, W.quarter, true);
-  P.both(M.chrome, Kit.ribbon(SD, [[0.262, 0.992], [0.196, 1.334]], 0.013, 0.007));   // sloupek větračky
-  P.both(M.rubber, Kit.ribbon(SD, [[0.246, 0.992], [0.180, 1.334]], 0.010, 0.006));
+  pane(SC, W.front, false); pane(HT, W.rear, false); pane(PN, W.door, true); pane(PN, W.quarter, true);
+  P.both(M.chrome, Kit.ribbon(PN, [[0.272, 0.978], [0.222, 1.318]], 0.013, 0.007));   // sloupek větračky
+  P.both(M.rubber, Kit.ribbon(PN, [[0.256, 0.978], [0.206, 1.318]], 0.010, 0.006));
   // pruh na čelním skle
   M.strip = deco(Kit.canvasTex(1024, 96, function (g, w, h) {
     g.fillStyle = 'rgba(61,36,26,0.97)'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#f1ece0'; g.font = 'italic 900 70px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     'ZLÍN'.split('').forEach(function (c, i) { g.fillText(c, w / 2 + (i - 1.5) * 150, h / 2 + 5); });
   }));
-  P.add(M.strip, Kit.patch(SC, [[-0.428, 1.398], [-0.25, 1.409], [0, 1.412], [0.25, 1.409], [0.428, 1.398], [0.462, 1.345], [0, 1.352], [-0.462, 1.345]], 0.004, 3));
+  P.add(M.strip, Kit.patch(SC, [[-0.462, 1.346], [-0.420, 1.364], [-0.28, 1.379], [0, 1.386], [0.28, 1.379], [0.420, 1.364], [0.462, 1.346], [0.484, 1.300], [0, 1.314], [-0.484, 1.300]], -0.0055, 1));
   // stěrače
-  [[0.30, -0.10], [-0.14, -0.52]].forEach(function (w) {
-    const a = SC(w[0], 1.146, 0.016), b = SC(w[1], 1.186, 0.012), c = SC((w[0] + w[1]) / 2, 1.176, 0.020);
-    P.add(M.chrome, Kit.tube([a, c, b], 0.0042, 12, 6), Kit.at(new THREE.CylinderGeometry(0.010, 0.012, 0.022, 12), a[0], a[1] - 0.006, a[2] + 0.004, 0.6));
-    P.add(M.rubber, Kit.tube([SC(w[0] - 0.05, 1.158, 0.007), SC((w[0] + w[1]) / 2 - 0.02, 1.178, 0.007), SC(w[1], 1.180, 0.007)], 0.0036, 14, 5));
+  [[0.34, -0.08], [-0.12, -0.53]].forEach(function (w) {
+    const a = TP(w[0], 0.622, 0.014), low = function (x) { return 1.086 - 0.034 * Math.pow(Math.abs(x) / 0.52, 2); }, m = (w[0] + w[1]) / 2, b = SC(w[1] + 0.06, low(w[1] + 0.06) + 0.006, 0.010), c = SC(m, low(m) + 0.002, 0.020);
+    P.add(M.chrome, Kit.tube([a, c, b], 0.0042, 12, 6), Kit.at(new THREE.CylinderGeometry(0.010, 0.012, 0.022, 12), a[0], a[1] - 0.004, a[2], 0.15));
+    P.add(M.rubber, Kit.tube([0.03, 0.35, 0.7, 1].map(function (t) { const x = w[0] + (w[1] - w[0]) * t; return SC(x, low(x), 0.001); }), 0.0038, 16, 5));
   });
 
   // ---- přední kapota ----
-  const hoodTop = [[0.545, 0.72], [0.545, 0.86], [0.505, 1.04], [0.448, 1.20], [0.385, 1.335]], hoodLow = [[0.385, TP(0.385, 1.335, 0)[1]], [0.340, 0.700], [0.292, 0.585], [0.235, 0.510], [0.12, 0.468], [0, 0.460]];
-  P.both(M.gap, Kit.ribbon(TP, [[0, 0.690], [0.30, 0.686], [0.520, 0.690]].concat(smoothLine(hoodTop, 24)), 0.0058, 0.0016), Kit.ribbon(NS, smoothLine(hoodLow, 30), 0.0058, 0.0016));
+  const hoodTop = [[0.520, 0.690], [0.538, 0.700], [0.546, 0.722], [0.545, 0.86], [0.505, 1.04], [0.448, 1.20], [0.385, 1.335]], hoodLow = [[0.414, TP(0.414, 1.275, 0)[1]], [0.385, TP(0.385, 1.335, 0)[1]], [0.340, 0.700], [0.292, 0.585], [0.235, 0.510], [0.12, 0.468], [0, 0.460]];
+  P.both(M.gap, Kit.ribbon(TP, [[0, 0.690], [0.30, 0.686], [0.500, 0.687]].concat(smoothLine(hoodTop, 34)), 0.0058, 0.0016), Kit.ribbon(NS, smoothLine(hoodLow, 30), 0.0058, 0.0016));
   // chromová lišta středem, dole madlo
   const spine = []; for (let i = 0; i <= 16; i++) { const p = TP(0, 0.712 + 0.70 * i / 16, 0.004); spine.push(p); }
   [0.80, 0.72, 0.64, 0.575].forEach(function (y) { spine.push(NS(0, y, 0.004)); });
@@ -190,16 +195,20 @@ function makeBrouk(envMap) {
   });
 
   // ---- přední světla ----
-  const lx = 0.548, ly = 0.662, lq = B.find(B.front, 0.55, 1, lx, ly), lp = FF(lq[0], lq[1], 0), ln = dir(0.13, 0.36, 1);
-  const lc = [lp[0], lp[1], lp[2] - 0.004];
-  P.both(paint, turned([[0.150, -0.105], [0.136, -0.060], [0.121, -0.022], [0.113, 0.006], [0.109, 0.022]], lc, ln, 48));   // přechod do blatníku
-  P.both(M.chrome, turned([[0.108, 0.014], [0.112, 0.024], [0.110, 0.034], [0.102, 0.041], [0.094, 0.040], [0.091, 0.034]], lc, ln, 48));
-  P.both(M.bowl, turned([[0.004, -0.052], [0.040, -0.044], [0.070, -0.022], [0.088, 0.012], [0.092, 0.032]], lc, ln, 40));
-  P.both(M.lamp, turned([[0.0001, 0.004], [0.020, 0.000], [0.026, -0.012], [0.020, -0.040]], lc, ln, 20));
-  const glass = turned([[0.0001, 0.060], [0.030, 0.0575], [0.060, 0.050], [0.082, 0.040], [0.092, 0.033]], lc, ln, 40), gp = glass.attributes.position, gu = glass.attributes.uv;
-  for (let i = 0; i < gu.count; i++) gu.setXY(i, 0.5 + (gp.getX(i) - lc[0]) / 0.2, 0.5 + (gp.getY(i) - lc[1]) / 0.2);
+  // Šikmé oválné sklo leží v ploše blatníku, kolem něj je jen tenký chromový rámeček a za sklem hluboká parabola.
+  const L = B.LAMP, TAU = Math.PI * 2, ln = L.n, lampAt = function (a, k, h) { return L.at((L.rx + k) * Math.cos(a), (L.ry + k) * Math.sin(a), h); };
+  const world = function (x, y, h) { return [0, 1, 2].map(function (d) { return L.center[d] + L.ex.getComponent(d) * x + L.ey.getComponent(d) * y + ln.getComponent(d) * h; }); };
+  const rim = [[0.011, -0.006], [0.0105, 0.003], [0.006, 0.0075], [-0.001, 0.0070], [-0.0065, 0.0025], [-0.0075, -0.008]];
+  P.both(M.chrome, Kit.weld(Kit.grid(57, rim.length, function (i, j) { return lampAt(i / 56 * TAU, rim[j][0], rim[j][1]); }, false)));
+  P.both(M.bowl, Kit.weldSoft(Kit.grid(41, 9, function (i, j) {
+    const w = 1 - j / 8, e = L.local(lampAt(i / 40 * TAU, -0.006, -0.006));
+    return world(e[0] * w, e[1] * w, e[2] * w * w - 0.078 * (1 - w * w));
+  }, false)));
+  P.both(M.lamp, turned([[0, 0.028], [0.016, 0.024], [0.021, 0.008], [0.016, -0.012]], world(0, 0, -0.060), ln, 20));
+  const glass = Kit.grid(41, 7, function (i, j) { const t = j / 6, a = i / 40 * TAU; return L.at((L.rx - 0.004) * t * Math.cos(a), (L.ry - 0.004) * t * Math.sin(a), 0.001 + 0.004 * (1 - t * t)); }, true), gu = glass.attributes.uv;
+  for (let i = 0; i < 41; i++) for (let j = 0; j < 7; j++) { const t = j / 6 * 0.47, a = i / 40 * TAU; gu.setXY(i * 7 + j, 0.5 + t * Math.cos(a), 0.5 + t * Math.sin(a)); }
   P.both(M.lens, glass);
-  const sc = [lc[0] + ln.x * 0.034, lc[1] + ln.y * 0.034 - 0.104, lc[2] + ln.z * 0.034 + 0.036]; P.both(M.chrome, Kit.at(new THREE.SphereGeometry(0.006, 8, 6), sc[0], sc[1], sc[2]));
+  const sc = lampAt(-Math.PI / 2, 0.002, 0.008); P.both(M.steel, Kit.at(new THREE.SphereGeometry(0.0048, 8, 6), sc[0], sc[1], sc[2]));
   // blikače na hřbetu blatníku
   const bq = B.find(function (u, v) { const p = B.front(u, v); return [p[0], p[2], 0]; }, 0.4, 0.8, 0.610, 1.330), bp = FF(bq[0], bq[1], 0);
   const drop = function (len, wd, ht, y, z) { return Kit.weldSoft(Kit.grid(18, 11, function (i, j) { const t = i / 17, a = j / 10 * Math.PI, k = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(t, 0.62))), 0.55); return [Math.cos(a) * wd * k, y + Math.sin(a) * ht * k, z + len * (0.42 - t)]; }, true)); };
@@ -325,7 +334,7 @@ function makeBrouk(envMap) {
   const rect = function (x0, x1, y0, y1) { return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; };
   // dva nesouměrné pruhy přes celý vůz: široký hnědý a tenký oranžový
   [[M.brown, 0.155, 0.300], [M.orange, 0.322, 0.346]].forEach(function (q) {
-    P.add(q[0], Kit.patch(TP, rect(q[1], q[2], 0.705, 1.360), 0.0014, 3), Kit.patch(NS, rect(q[1], q[2], q[1] > 0.3 ? 0.700 : 0.500, 0.905), 0.0014, 3), Kit.patch(TP, rect(q[1], q[2], -0.80, 0.215), 0.0014, 3), Kit.patch(RR, rect(q[1], q[2], q[1] > 0.3 ? 0.545 : 0.478, 1.0), 0.0014, 3));
+    P.add(q[0], Kit.patch(TP, rect(q[1], q[2], 0.705, 1.360), 0.0014, 3), Kit.patch(NS, rect(q[1], q[2], q[1] > 0.3 ? 0.700 : 0.500, 0.905), 0.0014, 3), Kit.patch(TP, rect(q[1], q[2], -0.855, 0.285), 0.0014, 3), Kit.patch(RR, rect(q[1], q[2], q[1] > 0.3 ? 0.545 : 0.478, 1.0), 0.0014, 3));
   });
   const roundel = Kit.canvasTex(512, 512, function (g) {
     g.clearRect(0, 0, 512, 512);
@@ -347,7 +356,7 @@ function makeBrouk(envMap) {
   // ---- vnitřek za skly ----
   P.add(M.dark, Kit.at(new THREE.BoxGeometry(1.32, 0.02, 1.9), 0, 0.345, -0.18), Kit.at(new THREE.BoxGeometry(1.24, 0.42, 0.03), 0, 0.62, -0.98), Kit.at(new THREE.BoxGeometry(1.1, 0.02, 0.36), 0, 0.90, -1.02));
   P.both(M.dark, Kit.at(new THREE.BoxGeometry(0.02, 0.48, 1.36), 0.655, 0.66, -0.16));
-  P.add(paint, Kit.at(Kit.rbox(1.12, 0.17, 0.05, 0.02), 0, 0.980, 0.470)); P.add(M.dark, Kit.at(new THREE.BoxGeometry(0.96, 0.012, 0.07), 0, 1.072, 0.498));
+  P.add(paint, Kit.at(Kit.rbox(1.20, 0.17, 0.05, 0.02), 0, 0.925, 0.470)); P.add(M.dark, Kit.at(new THREE.BoxGeometry(1.16, 0.012, 0.11), 0, 1.004, 0.535));
   [1, -1].forEach(function (sd) {
     const x = sd * 0.325, z = -0.27;
     P.add(M.cloth, Kit.at(Kit.rbox(0.42, 0.13, 0.46, 0.05), x, 0.52, z + 0.21), Kit.at(Kit.rbox(0.42, 0.62, 0.11, 0.05), x, 0.81, z - 0.09, -0.2), Kit.at(Kit.rbox(0.23, 0.17, 0.09, 0.04), x, 1.13, z - 0.165, -0.2), Kit.at(Kit.rbox(0.08, 0.46, 0.16, 0.035), x + 0.19, 0.80, z - 0.03, -0.2), Kit.at(Kit.rbox(0.08, 0.46, 0.16, 0.035), x - 0.19, 0.80, z - 0.03, -0.2));
@@ -355,7 +364,8 @@ function makeBrouk(envMap) {
   });
   // řidič: béžová kombinéza, otevřená helma s hnědým pruhem a brýle
   const dx = 0.325, dz = -0.21;
-  P.add(M.suit, Kit.at(new THREE.SphereGeometry(1, 16, 12), dx, 0.83, dz, -0.1, 0, 0, 0.19, 0.27, 0.125), Kit.tube([[dx + 0.17, 0.97, dz], [dx + 0.23, 0.83, dz + 0.22], [dx + 0.13, 0.93, 0.21]], 0.046, 14, 8), Kit.tube([[dx - 0.17, 0.97, dz], [dx - 0.23, 0.83, dz + 0.22], [dx - 0.13, 0.93, 0.21]], 0.046, 14, 8));
+  P.add(M.suit, Kit.at(new THREE.SphereGeometry(1, 16, 12), dx, 0.83, dz, -0.1, 0, 0, 0.19, 0.27, 0.125), Kit.tube([[dx + 0.150, 0.985, dz], [dx + 0.215, 0.900, dz + 0.09], [dx + 0.225, 0.845, dz + 0.22], [dx + 0.185, 0.930, 0.190]], 0.043, 18, 10), Kit.tube([[dx - 0.150, 0.985, dz], [dx - 0.215, 0.900, dz + 0.09], [dx - 0.225, 0.845, dz + 0.22], [dx - 0.185, 0.930, 0.190]], 0.043, 18, 10));
+  [1, -1].forEach(function (s) { P.add(M.brown, Kit.at(new THREE.SphereGeometry(1, 14, 10), dx + s * 0.176, 0.962, 0.232, -0.5, 0, 0, 0.040, 0.052, 0.050)); });   // rukavice na věnci
   P.add(M.skin, Kit.at(new THREE.SphereGeometry(1, 18, 12), dx, 1.115, dz + 0.030, 0, 0, 0, 0.082, 0.100, 0.092));
   P.add(M.helmet, Kit.at(new THREE.SphereGeometry(1, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.54), dx, 1.135, dz, -0.12, 0, 0, 0.122, 0.128, 0.142), Kit.at(new THREE.SphereGeometry(1, 20, 12, Math.PI, Math.PI, 0, Math.PI * 0.78), dx, 1.135, dz, 0, 0, 0, 0.1205, 0.126, 0.140));
   P.add(M.brown, Kit.at(new THREE.TorusGeometry(0.1325, 0.011, 6, 28, Math.PI), dx, 1.137, dz + 0.002, 0, Math.PI / 2, 0));
@@ -389,6 +399,6 @@ function makeBrouk(envMap) {
   return {
     root: root, cabin: cabin, wheels: wheels, tailMats: [M.tail], reverseMat: M.reverse, setInside: Kit.insideSwitch([body, cabin], extra, wheels), paint: bodyPaint, bodyGeo: lowGeo, mats: M,
     exhaust: [{ x: -TX, y: TY, z: TZ }, { x: TX, y: TY, z: TZ }], skin: [cabin, body].concat(extra),
-    axle: { front: B.WF, rear: B.WR, track: 0.71, radius: B.WY }, drop: 0.03, lamps: { x: 0.548, y: 0.66, z: 1.72 }, shadow: [2.35, 4.75]
+    axle: { front: B.WF, rear: B.WR, track: 0.71, radius: B.WY }, drop: 0.03, lamps: { x: 0.585, y: 0.64, z: 1.70 }, shadow: [2.35, 4.75]
   };
 }

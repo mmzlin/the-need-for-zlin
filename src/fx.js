@@ -1,10 +1,12 @@
-// Jízdní efekty: výfuk, kouř pneumatik, prach mimo silnici, stopy smyku a jiskry při nárazu.
+// Jízdní efekty: výfuk, kouř pneumatik, prach mimo silnici, stopy smyku, jiskry při nárazu a kapající nafta.
 // Vše je předalokované. Náhodu řídí vlastní seed, ať se obraz při stejném průběhu nemění.
 const Fx = (function () {
   const SMOKE_N = 96;
   const SPARK_N = 32;
   const SOOT_N = 200;
   const SKID_N = 140;
+  const DRIP_N = 24;    // kapky nafty ve vzduchu
+  const SPOT_N = 420;   // skvrny po nich na zemi; nejstarší se přepisují
 
   let seed = 20261215;
   function rnd() {
@@ -16,6 +18,7 @@ const Fx = (function () {
   const skidX = new Float32Array(6);
   const skidZ = new Float32Array(6);
   let smoke, sparks, soot, skid, skidCursor, exhaustAcc, tireAcc, lastGear, lastGas, puff = 0, sootAcc = 0;
+  let leak, dripAcc = 0;
   const lastSkid = [
     { x: 0, z: 0, on: false },
     { x: 0, z: 0, on: false }
@@ -178,6 +181,117 @@ const Fx = (function () {
     skid.slotFade[slot] = strength;
   }
 
+  // Netěsná nádrž: za jízdy odkapává nafta, padá s setrvačností auta a na zemi po ní zůstane mastná skvrna
+  function makeLeak() {
+    const R = 0.036;
+    const drop = new THREE.SphereGeometry(R, 10, 10);
+    const p = drop.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i) / R;
+      if (y > 0) { const k = 1 - y * y * 0.85; p.setXYZ(i, p.getX(i) * k, p.getY(i) * 2.8, p.getZ(i) * k); }   // nahoře špička
+    }
+    drop.computeVertexNormals();
+    const drops = new THREE.InstancedMesh(drop, new THREE.MeshLambertMaterial({ color: Kit.lin(0xf0b838), emissive: Kit.lin(0x7a5408) }), DRIP_N);
+    drops.frustumCulled = false;
+    const pos = new Float32Array(SPOT_N * 18);
+    const uv = new Float32Array(SPOT_N * 12);
+    const seedAt = new Float32Array(SPOT_N * 6);
+    const corner = [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1];
+    for (let i = 1; i < pos.length; i += 3) pos[i] = -80;
+    for (let i = 0; i < SPOT_N; i++) uv.set(corner, i * 12);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seedAt, 1));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+      vertexShader: 'attribute float aSeed; varying vec2 vP; varying float vSeed; void main(){ vP = uv * 2.0 - 1.0; vSeed = aSeed; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: [
+        'varying vec2 vP;',
+        'varying float vSeed;',
+        'void main() {',
+        '  float a = atan(vP.y, vP.x);',
+        '  float r = length(vP) * (1.0 + 0.17 * sin(a * 3.0 + vSeed) + 0.11 * sin(a * 7.0 + vSeed * 2.3));',
+        '  float blot = smoothstep(0.80, 0.58, r);',
+        '  float splash = smoothstep(0.15, 0.08, length(vP - 0.80 * vec2(cos(vSeed * 3.0), sin(vSeed * 3.0))));',
+        '  float alpha = max(blot, splash) * 0.82;',
+        '  if (alpha < 0.03) discard;',
+        '  vec3 sheen = 0.5 + 0.5 * cos(6.283 * (r * 2.1 + vec3(0.0, 0.33, 0.67)));',   // duhový lesk mastné skvrny
+        '  gl_FragColor = vec4(mix(vec3(0.030, 0.023, 0.012), sheen * 0.22, 0.55 * smoothstep(0.32, 0.62, r) * blot), alpha);',
+        '}'
+      ].join('\n')
+    });
+    const spots = new THREE.Mesh(geo, mat);
+    spots.frustumCulled = false;
+    spots.renderOrder = 2;
+    const air = [];
+    for (let i = 0; i < DRIP_N; i++) air.push({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
+    return { drops: drops, spots: spots, geo: geo, pos: pos, seed: seedAt, air: air, next: 0, spot: 0, m: new THREE.Matrix4() };
+  }
+
+  function stain(x, z, yaw, long, wide, surfaceAt) {
+    const i = leak.spot;
+    leak.spot = (i + 1) % SPOT_N;
+    const fx = Math.sin(yaw) * long, fz = Math.cos(yaw) * long, sx = Math.cos(yaw) * wide, sz = -Math.sin(yaw) * wide;
+    const at = [-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1], id = rnd() * 6.283;
+    for (let k = 0; k < 6; k++) {
+      const u = at[k * 2], v = at[k * 2 + 1];
+      const px = x + sx * u + fx * v, pz = z + sz * u + fz * v;
+      leak.pos.set([px, surfaceAt(px, pz) + 0.038, pz], (i * 6 + k) * 3);   // každý roh zvlášť, ať skvrna leží i ve svahu
+      leak.seed[i * 6 + k] = id;
+    }
+    leak.geo.attributes.position.needsUpdate = true;
+    leak.geo.attributes.aSeed.needsUpdate = true;
+  }
+
+  function stepDrips(h, surfaceAt) {
+    for (let i = 0; i < DRIP_N; i++) {
+      const d = leak.air[i];
+      if (d.on) {
+        d.vy -= 9.8 * h;
+        const k = Math.exp(-0.8 * h);   // vzduch kapku brzdí, takže za autem lehce zaostává
+        d.vx *= k; d.vz *= k;
+        d.x += d.vx * h; d.y += d.vy * h; d.z += d.vz * h;
+        if (d.y <= surfaceAt(d.x, d.z) + 0.04) {
+          d.on = false;
+          const sp = Math.hypot(d.vx, d.vz), wide = 0.11 + rnd() * 0.09;
+          stain(d.x, d.z, sp > 0.5 ? Math.atan2(d.vx, d.vz) : 0, wide * (1 + Math.min(sp, 30) * 0.035), wide, surfaceAt);   // v rychlosti se rozstříkne do délky
+        }
+      }
+      if (d.on) leak.m.makeTranslation(d.x, d.y, d.z); else leak.m.makeScale(0, 0, 0);
+      leak.drops.setMatrixAt(i, leak.m);
+    }
+    leak.drops.instanceMatrix.needsUpdate = true;
+  }
+
+  function drip(h, car, veh) {
+    if (veh.speed < 0.8) return;
+    dripAcc += h * (5 + Math.min(veh.speed, 35) * 0.3);
+    if (dripAcc < 1) return;
+    dripAcc = rnd() * 0.5;   // kapky nepadají jako metronom
+    const d = leak.air[leak.next];
+    leak.next = (leak.next + 1) % DRIP_N;
+    _v.set(car.leak.x + (rnd() - 0.5) * 0.07, car.leak.y, car.leak.z + (rnd() - 0.5) * 0.07);
+    car.root.localToWorld(_v);
+    d.on = true;
+    d.x = _v.x; d.y = _v.y; d.z = _v.z;
+    d.vx = veh.vx * 0.96; d.vy = -0.2; d.vz = veh.vz * 0.96;
+  }
+
+  function clearLeak() {
+    if (!leak) return;
+    for (let i = 0; i < DRIP_N; i++) leak.air[i].on = false;
+    for (let i = 1; i < leak.pos.length; i += 3) leak.pos[i] = -80;
+    leak.geo.attributes.position.needsUpdate = true;
+    leak.spot = leak.next = dripAcc = 0;
+    stepDrips(0, function () { return 0; });
+  }
+
   function create(scene) {
     smoke = makeSystem(SMOKE_N, THREE.NormalBlending, -0.35);
     sparks = makeSystem(SPARK_N, THREE.AdditiveBlending, -9);
@@ -187,6 +301,10 @@ const Fx = (function () {
     scene.add(smoke.points);
     scene.add(sparks.points);
     scene.add(skid.mesh);
+    leak = makeLeak();
+    scene.add(leak.spots);
+    scene.add(leak.drops);
+    clearLeak();
     skidCursor = 0;
     exhaustAcc = 0;
     tireAcc = 0;
@@ -216,6 +334,7 @@ const Fx = (function () {
     if (soot) soot.clear();
     puff = sootAcc = 0;
     clearSkids();
+    clearLeak();
   }
 
   function popExhaust(car, pose) {
@@ -312,7 +431,9 @@ const Fx = (function () {
     sparks.step(h);
     soot.step(h);
     fadeSkids(h);
+    stepDrips(h, surfaceAt);
     if (!alive || !car || !veh) return;
+    if (car.leak) drip(h, car, veh);
     const root = car.root;
 
     const gas = inp.gas ? 1 : 0;

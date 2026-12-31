@@ -361,6 +361,6 @@ function makeDodavka(envMap) {
     root: root, cabin: cabin, wheels: wheels, tailMats: [M.tail], reverseMat: M.reverse, setInside: Kit.insideSwitch([body, cabin], extra, wheels), paint: paint, bodyGeo: lowerGeo, mats: M,
     exhaust: [{ x: EX, y: EY, z: EZ }], skin: [cabin, body].concat(extra),
     axle: { front: B.WF, rear: B.WR, track: TR, radius: B.WY }, drop: 0.055, lamps: { x: 0.66, y: 0.84, z: 2.25 }, shadow: [2.75, 5.75],
-    frontDrive: true, soot: true, view: { back: 9.7, up: 3.45, look: 0.92, frame: [5.9, 2.75], mirror: [0, 1.5, -2.45] }
+    frontDrive: true, soot: true, leak: { x: 0.52, y: 0.34, z: -2.28 }, view: { back: 9.7, up: 3.45, look: 0.92, frame: [5.9, 2.75], mirror: [0, 1.5, -2.45] }
   };
 }
