@@ -1,7 +1,7 @@
 {
   "name": "the need for zlin",
   "short_name": "NFZ",
-  "description": "the need for zlin: 3D závod z ulice Okružní serpentinami po Jižních svazích do centra Zlína. Semafor, kontrolní brány, tabulka nejlepších časů.",
+  "description": "the need for zlin: 3D závod v ulicích Zlína. Dvě tratě, dvě auta, semafor, kontrolní brány a sdílené tabulky nejlepších časů.",
   "lang": "cs",
   "dir": "ltr",
   "start_url": "./",

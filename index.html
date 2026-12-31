@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>the need for zlin</title>
-<meta name="description" content="the need for zlin: 3D závod z ulice Okružní serpentinami po Jižních svazích do centra Zlína. Semafor, kontrolní brány, tabulka nejlepších časů.">
+<meta name="description" content="the need for zlin: 3D závod v ulicích Zlína. Dvě tratě, dvě auta, semafor, kontrolní brány a sdílené tabulky nejlepších časů.">
 <meta name="theme-color" content="#23272b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="NFZ">
 <meta property="og:type" content="website">
 <meta property="og:title" content="the need for zlin">
-<meta property="og:description" content="the need for zlin: 3D závod z ulice Okružní serpentinami po Jižních svazích do centra Zlína. Semafor, kontrolní brány, tabulka nejlepších časů.">
+<meta property="og:description" content="the need for zlin: 3D závod v ulicích Zlína. Dvě tratě, dvě auta, semafor, kontrolní brány a sdílené tabulky nejlepších časů.">
 <meta property="og:url" content="https://mmzlin.github.io/the-need-for-zlin/">
 <meta property="og:image" content="https://mmzlin.github.io/the-need-for-zlin/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -31,7 +31,7 @@ html,body{margin:0;height:100%}
   --asphalt: #23272b;
   --line: #f4f6f5;        /* bílé značení */
   --sign: #ffc413;        /* žlutá šipek na vozovce: rekordy, vlastní časy, obrys při ovládání klávesnicí */
-  --red: #cf1f2b;         /* lak kupé: jen hlavní tlačítko */
+  --red: #cf1f2b;         /* hlavní tlačítko */
   --muted: #b3bbbf;
   --glass: rgba(29, 33, 37, 0.84);
   --edge-line: rgba(255, 255, 255, 0.16);
@@ -754,7 +754,7 @@ button, .card { touch-action: manipulation; }
 </head>
 <body>
 <div class="frame loading" id="frame">
-  <canvas id="c" aria-label="the need for zlin: trojrozměrná scéna sídliště Jižní svahy ve Zlíně"></canvas>
+  <canvas id="c" aria-label="the need for zlin: trojrozměrná scéna závodu ulicemi Zlína"></canvas>
 
   <div class="hud" id="hud" hidden>
     <div class="cluster" id="cluster">
@@ -781,8 +781,8 @@ button, .card { touch-action: manipulation; }
       </div>
       <div class="route" aria-hidden="true"><i id="route"></i></div>
       <div class="guidance">
-      <div class="guide" id="guide" hidden><i id="guideArrow"></i><span id="guideM">—</span></div>
-      <div class="bend" id="bend" hidden><i id="bendArrow"></i><span id="bendTxt">Zatáčka</span></div>
+        <div class="guide" id="guide" hidden><i id="guideArrow"></i><span id="guideM">—</span></div>
+        <div class="bend" id="bend" hidden><i id="bendArrow"></i><span id="bendTxt">Zatáčka</span></div>
       </div>
     </div>
     <div class="hud-tools">
@@ -842,18 +842,18 @@ button, .card { touch-action: manipulation; }
           </button>
         </div>
         <div class="tracks" role="group" aria-label="Trať">
-        <button type="button" class="trk" data-track="svahy" aria-pressed="false">
-          <svg viewBox="0 0 100 76" aria-hidden="true"><path d="M34,9 37.9,14.7 41.6,18 43.9,21.5 43.5,23.7 42.3,25.3 37.3,27.6 34.2,30.5 34.5,31.8 37.1,34.5 45,39.9 46.4,42.8 45.9,45.2 39.8,51.3 39.6,54 49.1,63 51.9,66.7 59.4,66.7 66,64.7"/><circle cx="66" cy="64.7" r="5"/></svg>
-          <span class="name">Jižní svahy</span>
-          <span class="facts">1 km, až <span data-top="svahy">120</span> km/h</span>
-          <span class="best" data-best="svahy">&nbsp;</span>
-        </button>
-        <button type="button" class="trk" data-track="nad" aria-pressed="false">
-          <svg viewBox="0 0 100 76" aria-hidden="true"><path d="M84.8,48.8 80.3,49.2 52.4,61 40.9,61 40.4,59.7 41.2,57.8 55.3,45.2 55.1,34.6 54,33.7 45.5,32.3 39.5,28.9 33.4,22.7 30.1,15.5 29.1,14.7 23.2,16.9 11.2,23.5 9.8,25.1 9.6,57.1 9,59.2 9.5,61 51.6,61.1 78.9,49.6 84.8,48.8"/><circle cx="84.8" cy="48.8" r="5"/></svg>
-          <span class="name">Nad Stráněmi</span>
-          <span class="facts">1,6 km, až <span data-top="nad">200</span> km/h</span>
-          <span class="best" data-best="nad">&nbsp;</span>
-        </button>
+          <button type="button" class="trk" data-track="svahy" aria-pressed="false">
+            <svg viewBox="0 0 100 76" aria-hidden="true"><path d="M34,9 37.9,14.7 41.6,18 43.9,21.5 43.5,23.7 42.3,25.3 37.3,27.6 34.2,30.5 34.5,31.8 37.1,34.5 45,39.9 46.4,42.8 45.9,45.2 39.8,51.3 39.6,54 49.1,63 51.9,66.7 59.4,66.7 66,64.7"/><circle cx="66" cy="64.7" r="5"/></svg>
+            <span class="name">Jižní svahy</span>
+            <span class="facts">1 km, až <span data-top="svahy">120</span> km/h</span>
+            <span class="best" data-best="svahy">&nbsp;</span>
+          </button>
+          <button type="button" class="trk" data-track="nad" aria-pressed="false">
+            <svg viewBox="0 0 100 76" aria-hidden="true"><path d="M84.8,48.8 80.3,49.2 52.4,61 40.9,61 40.4,59.7 41.2,57.8 55.3,45.2 55.1,34.6 54,33.7 45.5,32.3 39.5,28.9 33.4,22.7 30.1,15.5 29.1,14.7 23.2,16.9 11.2,23.5 9.8,25.1 9.6,57.1 9,59.2 9.5,61 51.6,61.1 78.9,49.6 84.8,48.8"/><circle cx="84.8" cy="48.8" r="5"/></svg>
+            <span class="name">Nad Stráněmi</span>
+            <span class="facts">1,6 km, až <span data-top="nad">200</span> km/h</span>
+            <span class="best" data-best="nad">&nbsp;</span>
+          </button>
         </div>
         <p class="about" data-text="text">&nbsp;</p>
         <button id="go" type="button" disabled>Připravuji trať</button>
@@ -964,8 +964,8 @@ button, .card { touch-action: manipulation; }
     </div>
   </div>
 </div>
-<script src="config.js?v=a60e047e98d2"></script>
-<script src="three.min.js?v=a60e047e98d2"></script>
-<script src="game.min.js?v=a60e047e98d2"></script>
+<script src="config.js?v=e25761994993"></script>
+<script src="three.min.js?v=e25761994993"></script>
+<script src="game.min.js?v=e25761994993"></script>
 </body>
 </html>
