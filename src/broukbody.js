@@ -56,7 +56,6 @@ const BroukBody = (function () {
     return [k[4] * Math.pow(Math.max(0, Math.sin(f)), e), k[3] + (k[1] - k[3]) * s, k[2] + (k[0] - k[2]) * s];
   }
   const uOf = function (knot) { return knot / (SHELL.length - 1); };
-  const U = { deckLow: uOf(1.4), windowLow: uOf(18), cowl: uOf(19), roof: uOf(12), nose: uOf(27) };
 
   // Najde bod skořepiny podle dvou souřadnic (a, b = indexy os 0 x, 1 y, 2 z) v rozsahu u0–u1; vrací zbylou třetí i s nimi.
   function solver(a, b, u0, u1) {
@@ -222,7 +221,7 @@ const BroukBody = (function () {
   }
 
   return {
-    WF: WF, WR: WR, WY: WY, U: U, shell: shell, uOf: uOf, flank: flank, front: front, rear: rear, find: find,
+    WF: WF, WR: WR, WY: WY, front: front, rear: rear, find: find,
     onSide: onSide, onTop: onTop, onNose: onNose, onScreen: onScreen, onRear: onRear, onFlank: onFlank, onFront: onFront, onRearF: onRearF, WIN: WIN, beltY: beltY,
     shellGeometry: shellGeometry, flankGeometry: flankGeometry, fenderGeometry: fenderGeometry
   };

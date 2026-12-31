@@ -399,9 +399,31 @@ const Kit = (function () {
     return rt;
   }
 
+  // Čtyři kola: pivot zatáčí a pruží, spin se točí. list = [strana, x, z, vpředu, vzor kola, třmen]
+  function wheels(root, y, list, tire, calliper) {
+    return list.map(function (w) {
+      const s = w[0], pivot = new THREE.Group(), spin = new THREE.Group(), face = w[4].clone(), holder = new THREE.Group(), cal = new THREE.Mesh(w[5], calliper);
+      pivot.position.set(s * w[1], y, w[2]);
+      if (s < 0) { face.rotation.y = Math.PI; holder.rotation.y = Math.PI; }
+      face.traverse(function (o) { if (o.isMesh && o.material === tire) o.castShadow = true; });
+      cal.rotation.x = (w[3] ? -1 : 1) * s * 1.35;
+      spin.add(face); holder.add(cal); pivot.add(spin, holder); root.add(pivot);
+      return { pivot: pivot, spin: spin, front: w[3] };
+    });
+  }
+  // V pohledu z kabiny auto zvenku nekreslíme, karoserie ale dál vrhá stín na silnici.
+  function insideSwitch(shells, parts, wheelList) {
+    const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), own = shells.map(function (m) { return m.material; });
+    return function (on) {
+      parts.forEach(function (m) { m.visible = !on; });
+      wheelList.forEach(function (w) { w.pivot.visible = !on; });
+      shells.forEach(function (m, i) { m.material = on ? ghost : own[i]; });
+    };
+  }
+
   return {
     lin: lin, curve: curve, smooth: smooth, grid: grid, mirrorX: mirrorX, merge: merge, weld: weld, weldSoft: weldSoft, round: round, inset: inset, inside: inside,
-    lifted: lifted, patch: patch, ribbon: ribbon, rbox: rbox, extrudeX: extrudeX, tube: tube, strut: strut, wingMirror: wingMirror, at: at, Parts: Parts,
+    lifted: lifted, patch: patch, ribbon: ribbon, rbox: rbox, extrudeX: extrudeX, tube: tube, strut: strut, wingMirror: wingMirror, at: at, Parts: Parts, wheels: wheels, insideSwitch: insideSwitch,
     canvasTex: canvasTex, carbonTex: carbonTex, envMap: envMap
   };
 })();

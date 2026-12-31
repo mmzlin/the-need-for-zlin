@@ -58,14 +58,16 @@ const Board = (function () {
     let canStore = true;
     let flushing = null;
 
+    // Tabulka v zařízení se před každou změnou načte znovu, mohla ji mezitím změnit jiná karta prohlížeče.
     function loadLocal() {
+      if (!canStore) return;
       try {
         const raw = JSON.parse(localStorage.getItem(KEY) || '[]');
         local = Array.isArray(raw) ? raw.filter(function (r) { return r && typeof r.ms === 'number' && r.ms > 0; }).slice(0, TOP) : [];
       } catch { local = []; }
     }
     function saveLocal() {
-      try { localStorage.setItem(KEY, JSON.stringify(local)); } catch { /* bez úložiště */ }
+      try { localStorage.setItem(KEY, JSON.stringify(local)); } catch { canStore = false; }
     }
 
     function remoteMode() { return !!api && !missingUntil; }
@@ -80,6 +82,7 @@ const Board = (function () {
 
     // Časy zajeté dřív, než měla trať sdílenou tabulku, se jednou zařadí k odeslání. V zařízení zůstávají.
     function queueLocal() {
+      loadLocal();
       const old = key ? local.filter(function (r) { return !r.up && r.ms >= MIN_S && r.ms <= MAX_S; }) : [];
       if (!old.length) return;
       const list = loadPending();
@@ -115,7 +118,7 @@ const Board = (function () {
     }
     // Čas v sekundách, 0 = ještě nikdo nejel, null = zatím se neví.
     function record() {
-      if (!api) return local.length ? local[0].ms : 0;
+      if (!remoteMode()) return local.length ? local[0].ms : 0;
       if (known !== null) return known;
       let saved = null;
       try { saved = localStorage.getItem(RECORD_KEY); } catch { /* bez úložiště */ }
@@ -235,6 +238,7 @@ const Board = (function () {
         savePending(loadPending().concat({ name: nm, ms: ms, ts: ts }));
       }
       // kopie v zařízení zůstává i po odeslání
+      loadLocal();
       local.push({ name: nm, ms: ms, ts: ts, up: !!api });
       local.sort(function (a, b) { return a.ms - b.ms || a.ts - b.ts; });
       local = local.slice(0, TOP);

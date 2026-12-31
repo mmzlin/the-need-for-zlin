@@ -72,8 +72,7 @@ const Fx = (function () {
     points.renderOrder = 3;
     let cursor = 0;
     return {
-      pos: pos, col: col, life: life, size: size, size0: size0, vel: vel, maxL: maxL, age: age,
-      geo: geo, points: points, gravity: gravity, count: count,
+      points: points,
       spawn: function (x, y, z, vx, vy, vz, r, g, b, sz, dur) {
         const i = cursor;
         cursor = (cursor + 1) % count;

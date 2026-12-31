@@ -70,13 +70,12 @@ function buildGates(scene) {
     scene.add(grp);
     CHECKPOINTS.push({
       idx: idx, x: f.x, y: f.y, z: f.z, tx: f.tx, tz: f.tz, rx: f.px, rz: f.pz, half: side - 0.7,
-      label: label, finish: finish, done: false, canvas: canvas, tex: tex
+      label: label, finish: finish, canvas: canvas, tex: tex
     });
   });
 }
 
 function setGatePassed(c, passed) {
-  c.done = passed;
   drawGateBanner(c.canvas, c.label, passed, c.finish);
   c.tex.needsUpdate = true;
 }
@@ -209,5 +208,5 @@ function buildStartGantry(scene) {
     drawLed(text, col);
   }
   setStage(0, 'START');
-  return { setStage: setStage, lights: lens };
+  return { setStage: setStage };
 }

@@ -98,6 +98,7 @@
   // Vybrané auto: model a kabina. Postaví se, až když je potřeba, a zůstanou připravené pro další výměnu.
   const rigs = {};
   let carModel = null, cockpit = null;
+  let lastBrake = null, lastReverse = null;   // co právě svítí vzadu, null = nastavit znovu
   function shine(rig) {   // odlesky podle aktuální oblohy
     const mats = new Set([rig.model.paint, rig.model.mats.paintPlain]);
     [rig.model.root, rig.cockpit && rig.cockpit.scene].forEach(function (root) {
@@ -130,6 +131,7 @@
       l.target.position.set(s * 0.12, 0.05, 16);
       carModel.root.add(l, l.target);
     });
+    lastBrake = lastReverse = null;
     Physics.use(CAR, TRACK.id);
     Sound.setVoice(CAR.voice);
   }
@@ -202,8 +204,6 @@
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let trauma = 0, hitstop = 0, fovKick = 0, squash = 1, impactT = 0;
   let shownGear = '1', gearTimer = 0;
-  let lastBrake = false;
-  let lastReverse = false;
   let splits = [];
   let bestSplits = null;
   let lastRun = null;
@@ -439,6 +439,7 @@
     camMode = (camMode + 1) % CAM_LABELS.length;
     show('cam', CAM_LABELS[camMode]);
     carModel.setInside(inCabin());
+    redraw = 2;   // i v pauze
   }
 
   // Na dotykovém displeji hláška sedí těsně pod panely, ať jsou jakkoli vysoké. V nabídce je nahoře.
@@ -595,6 +596,7 @@
   });
   canvas.addEventListener('webglcontextrestored', function () {
     glLost = false;
+    matchWeather();   // odlesky oblohy se počítají v grafice, po obnovení by zůstaly černé
     redraw = 2;
     showToast('Grafika je zpět', 1600);
   });
@@ -614,7 +616,7 @@
     el.go.textContent = on ? 'Připravuji trať' : 'Závodit';
   }
   const ACTIONS = {
-    cam: function () { cycleCam(); redraw = 2; },
+    cam: cycleCam,
     sound: toggleSound,
     steer: function () { chooseSteer(!(started ? tilting : plansTilt())); },
     sens: function () { remember(SENS_KEY, tilt.nextLevel().key); showControlMode(); },

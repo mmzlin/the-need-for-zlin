@@ -437,8 +437,8 @@ function buildBlocks(scene, mats) {
     const floors = upper ? 5 + Math.floor(rnd() * 6) : 3 + Math.floor(rnd() * 2);
     const floorH = upper ? 2.8 : 3.2;
     const off = side * (12 + D / 2);
-    let cx = f.x + f.px * off;
-    let cz = f.z + f.pz * off;
+    const cx = f.x + f.px * off;
+    const cz = f.z + f.pz * off;
     while (W > 14 && !footprintClear(cx, cz, f.tx, f.tz, W, D, 9)) W -= 6;
     if (W <= 14 || !footprintClear(cx, cz, f.tx, f.tz, W, D, 9)) continue;
     if (inPark(cx, cz, 6) || inBoxes(cx, cz, W / 2 + 2)) continue;
@@ -879,7 +879,7 @@ function buildHorizon(scene, mat) {
   const sc = new THREE.Vector3();
   for (let i = 0; i < 44; i++) {
     const ang = (i / 44) * Math.PI * 2;
-    let rr = 520 + rnd() * 40;
+    const rr = 520 + rnd() * 40;
     const radius = 120 + rnd() * 60;
     pos.set(Math.cos(ang) * rr, 40, Math.sin(ang) * rr);
     if (NadNet) pos.y = NadNet.ground(pos.x, pos.z) + (pos.z > 0 ? 8 : -34);   // na jihu svahy za údolím, na severu jen lesnatý hřeben
@@ -891,7 +891,7 @@ function buildHorizon(scene, mat) {
     }
     const need = radius + 120;
     if (nearest < need) {
-      let ox = pos.x - nx, oz = pos.z - nz;
+      const ox = pos.x - nx, oz = pos.z - nz;
       const ol = Math.hypot(ox, oz) || 1;
       pos.x = nx + ox / ol * need;
       pos.z = nz + oz / ol * need;

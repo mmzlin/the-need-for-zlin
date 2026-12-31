@@ -350,33 +350,11 @@ function makeCar(envMap) {
     }, false));
   })();
   M.calliper.side = THREE.DoubleSide;
-  const wheels = [];
-  [[1, 1.15, true], [-1, 1.15, true], [1, -1.45, false], [-1, -1.45, false]].forEach(function (w) {
-    const pivot = new THREE.Group(), spin = new THREE.Group(), faceOut = proto.clone(), holder = new THREE.Group();
-    pivot.position.set(w[0] * 0.80, 0.322, w[1]);
-    if (w[0] < 0) { faceOut.rotation.y = Math.PI; holder.rotation.y = Math.PI; }
-    faceOut.traverse(function (o) { if (o.isMesh && o.material === M.tire) o.castShadow = true; });
-    spin.add(faceOut);
-    const c = new THREE.Mesh(cal, M.calliper);
-    c.rotation.x = (w[1] > 0 ? -1 : 1) * w[0] * 1.35;
-    holder.add(c);
-    pivot.add(spin, holder);
-    root.add(pivot);
-    wheels.push({ pivot: pivot, spin: spin, front: w[2] });
-  });
-
-  const pivots = wheels.map(function (w) { return w.pivot; });
-  // v pohledu z kabiny auto zvenku nekreslíme, karoserie ale dál vrhá stín na silnici
-  const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-  function setInside(on) {
-    extra.forEach(function (m) { m.visible = !on; });
-    pivots.forEach(function (p) { p.visible = !on; });
-    body.material = on ? ghost : bodyPaint;
-    cabin.material = on ? ghost : paint;
-  }
+  const AXLE = { front: 1.15, rear: -1.45, track: 0.745, radius: 0.322 };
+  const wheels = Kit.wheels(root, AXLE.radius, [[1, 0.80, AXLE.front, true, proto, cal], [-1, 0.80, AXLE.front, true, proto, cal], [1, 0.80, AXLE.rear, false, proto, cal], [-1, 0.80, AXLE.rear, false, proto, cal]], M.tire, M.calliper);
   return {
-    root: root, cabin: cabin, wheels: wheels, tailMats: [M.tail], reverseMat: M.reverse, setInside: setInside, paint: bodyPaint, bodyGeo: bodyGeo, mats: M,
+    root: root, cabin: cabin, wheels: wheels, tailMats: [M.tail], reverseMat: M.reverse, setInside: Kit.insideSwitch([body, cabin], extra, wheels), paint: bodyPaint, bodyGeo: bodyGeo, mats: M,
     exhaust: [{ x: -0.47, y: 0.292, z: -2.30 }, { x: 0.47, y: 0.292, z: -2.30 }],
-    axle: { front: 1.15, rear: -1.45, track: 0.745, radius: 0.322 }, drop: 0.05, lamps: { x: 0.56, y: 0.64, z: 1.9 }, shadow: [2.5, 5.1]
+    axle: AXLE, drop: 0.05, lamps: { x: 0.56, y: 0.64, z: 1.9 }, shadow: [2.5, 5.1]
   };
 }

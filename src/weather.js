@@ -25,8 +25,6 @@ const Weather = (function () {
       sun: 1.85, sky: 0x8d96c0, ground: 0x6a5244, hemi: 0.50, rim: 0.26, exposure: 1.08, dim: 0.85, haze: 0.55
     }
   };
-  const TIME_IDS = ['rano', 'dopoledne', 'poledne', 'odpoledne', 'podvecer'];
-  const TIME_ALIAS = { rano: 'rano', dopoledne: 'dopoledne', dopo: 'dopoledne', poledne: 'poledne', odpoledne: 'odpoledne', odpo: 'odpoledne', podvecer: 'podvecer' };
 
   // grey: jak moc obloha zešedne, light: jas zatažené oblohy, cover: pokrytí mraky, wet: mokrý povrch, dim: kolik se svítí
   const PRESETS = {
@@ -38,7 +36,6 @@ const Weather = (function () {
     dest: { label: 'Déšť', grey: 0.92, light: 0.42, sun: 0.09, hemi: 1.06, cover: 1.0, soft: 0.45, high: 0, haze: 0.7, fall: 3.4, fogNear: 34, fogFar: 300, rain: 0.75, wet: 1, wind: 0.95, dim: 0.55, storm: false },
     bourka: { label: 'Bouřka', grey: 0.95, light: 0.26, sun: 0.05, hemi: 0.86, cover: 1.04, soft: 0.34, high: 0, haze: 0.6, fall: 3.4, fogNear: 30, fogFar: 270, rain: 1, wet: 1, wind: 1.6, dim: 0.85, storm: true }
   };
-  const IDS = ['jasno', 'polojasno', 'zatazeno', 'mlha', 'mrholeni', 'dest', 'bourka'];
   const DROPS = 2400, SPLASHES = 220;
 
   let current = PRESETS.jasno, currentId = 'jasno', currentTime = TIMES.dopoledne, currentTimeId = 'dopoledne';
@@ -66,13 +63,13 @@ const Weather = (function () {
   function pickWeather() {
     const asked = new URLSearchParams(location.search).get('pocasi');
     if (asked && PRESETS[asked]) return asked;
-    return pickOther(IDS, 'zlin-js-pocasi');
+    return pickOther(Object.keys(PRESETS), 'zlin-js-pocasi');
   }
 
   function pickTime() {
     const asked = new URLSearchParams(location.search).get('doba');
-    if (asked && TIME_ALIAS[asked]) return TIME_ALIAS[asked];
-    return pickOther(TIME_IDS, 'zlin-js-doba');
+    if (asked && TIMES[asked]) return asked;
+    return pickOther(Object.keys(TIMES), 'zlin-js-doba');
   }
 
   // ---- déšť: kapky v krabici kolem kamery a cákance na zemi kolem ní ----
@@ -174,7 +171,7 @@ const Weather = (function () {
   // ---- nastavení scény ----
   function apply(id, timeId) {
     if (id && PRESETS[id]) currentId = id;
-    if (timeId && TIME_ALIAS[timeId]) currentTimeId = TIME_ALIAS[timeId];
+    if (timeId && TIMES[timeId]) currentTimeId = timeId;
     current = PRESETS[currentId];
     currentTime = TIMES[currentTimeId];
     const w = current, t = currentTime, u = o.sky.uniforms;
@@ -289,11 +286,7 @@ const Weather = (function () {
     dim: function () { return Math.min(1, currentTime.dim + current.dim); },
     rain: function () { return current.rain; },
     id: function () { return currentId; },
-    timeId: function () { return currentTimeId; },
-    label: function () { return current.label; },
-    timeLabel: function () { return currentTime.label; },
-    ids: IDS.slice(),
-    times: TIME_IDS.slice()
+    timeId: function () { return currentTimeId; }
   };
   return api;
 })();

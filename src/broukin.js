@@ -204,15 +204,14 @@ const BroukInterior = (function () {
 
     // ---- zrcátka ----
     const live = !!o.mirrorTex, back = new THREE.MeshBasicMaterial({ color: 0xffffff, map: o.mirrorTex || null });
-    const place = function (g, x, y, z, ry, rx) { return g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')).setPosition(x, y, z)); };
-    P.add(M.chrome, place(Kit.rbox(0.226, 0.060, 0.020, 0.0095), 0, 1.352, 0.205, -0.34, 0.12), Kit.tube([[0, 1.36, 0.215], [0, 1.44, 0.225], pt([0, 1.415, 0.262])], 0.0055, 16, 8));
-    P.add(live ? back : M.mirror, place(K.mirrorPane(0.210, 0.046, 0, 1, 0, 1).rotateY(Math.PI).translate(0, 0, -0.0108), 0, 1.352, 0.205, -0.34, 0.12));
+    P.add(M.chrome, K.facing(Kit.rbox(0.226, 0.060, 0.020, 0.0095), 0, 1.352, 0.205, -0.34, 0.12), Kit.tube([[0, 1.36, 0.215], [0, 1.44, 0.225], pt([0, 1.415, 0.262])], 0.0055, 16, 8));
+    P.add(live ? back : M.mirror, K.facing(K.mirrorPane(0.210, 0.046, 0, 1, 0, 1).rotateY(Math.PI).translate(0, 0, -0.0108), 0, 1.352, 0.205, -0.34, 0.12));
     [1, -1].forEach(function (s) {
       const x = s * 0.775, y = 1.040, z = 0.500, ry = s > 0 ? 0.26 : -0.52, cup = new THREE.LatheGeometry([[0.0001, 0.040], [0.026, 0.036], [0.046, 0.021], [0.054, 0.002], [0.054, -0.006], [0.050, -0.009]].map(function (p) { return new THREE.Vector2(p[0], p[1]); }), 32);
-      P.add(M.chrome, place(Kit.at(cup, 0, 0, 0, Math.PI / 2), x, y, z, ry, 0), Kit.tube([[s * 0.665, 0.950, 0.545], [s * 0.715, 0.975, 0.540], [x, y - 0.045, z + 0.012]], 0.0058, 14, 8));
+      P.add(M.chrome, K.facing(Kit.at(cup, 0, 0, 0, Math.PI / 2), x, y, z, ry, 0), Kit.tube([[s * 0.665, 0.950, 0.545], [s * 0.715, 0.975, 0.540], [x, y - 0.045, z + 0.012]], 0.0058, 14, 8));
       const g = new THREE.CircleGeometry(0.0505, 32), u = g.attributes.uv, a = s > 0 ? [0.60, 0.92] : [0.08, 0.40];
       for (let i = 0; i < u.count; i++) u.setXY(i, a[1] + (a[0] - a[1]) * u.getX(i), u.getY(i));
-      P.add(live ? back : M.mirror, place(Kit.at(g, 0, 0, -0.0085, 0, Math.PI, 0), x, y, z, ry, 0));
+      P.add(live ? back : M.mirror, K.facing(Kit.at(g, 0, 0, -0.0085, 0, Math.PI, 0), x, y, z, ry, 0));
     });
     P.build(scene);
 

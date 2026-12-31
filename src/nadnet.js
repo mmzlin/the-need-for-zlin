@@ -95,8 +95,7 @@ const NadNet = TRACK.id !== 'nad' ? null : (function () {
     return near.e;
   }
   function roadY(x, z) { probe(x, z); const y = blend(); return isNaN(y) ? ground(x, z) : y; }
-  // vzdálenost přepočtená na běžnou šířku, aby platily stejné meze jako na první trati (3,5 kraj, 5,6 konec chodníku)
-
+  // výškové pole a vzdálenost od vozovky přepočtená na běžnou šířku, aby platily stejné meze jako na první trati (3,5 kraj, 5,6 konec chodníku)
   function fill(HM, HMR, n, cell, half) {
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = -half + i * cell, z = -half + j * cell, raw = ground(x, z), k = j * n + i;
@@ -199,7 +198,7 @@ const NadNet = TRACK.id !== 'nad' ? null : (function () {
         const ta = Math.atan2(f.z + f.pz * sg * A.s.hw - cz, f.x + f.px * sg * A.s.hw - cx);
         let tb = Math.atan2(bz - cz, bx - cx) - ta;
         tb = Math.atan2(Math.sin(tb), Math.cos(tb));
-        corners.push({ x: cx, z: cz, R: R, a: ta, da: tb, tip: R / Math.cos(tb / 2) + 0.6, jx: J.p[0], jz: J.p[1], paved: A.s[sg > 0 ? 'R' : 'L'] === 'p' || B.s[B.dir > 0 ? 'L' : 'R'] === 'p' });
+        corners.push({ x: cx, z: cz, R: R, a: ta, da: tb, tip: R / Math.cos(tb / 2) + 0.6, paved: A.s[sg > 0 ? 'R' : 'L'] === 'p' || B.s[B.dir > 0 ? 'L' : 'R'] === 'p' });
         A.s.cuts[sg > 0 ? 'R' : 'L'].push([Math.min(A.at, i), Math.max(A.at, i)]);
         B.s.cuts[B.dir > 0 ? 'L' : 'R'].push([Math.min(B.at, B.at + B.dir * m), Math.max(B.at, B.at + B.dir * m)]);
         return;

@@ -380,37 +380,20 @@ function makeBrouk(envMap) {
   });
 
   // ---- kola: vzadu širší ----
-  const wheels = [], calGeo = {};
   const calliper = function (d) {
     return Kit.weldSoft(Kit.grid(10, 9, function (i, j) {
       const a = -0.52 + 1.04 * i / 9, q = [[0.096, d + 0.016], [0.096, d + 0.036], [0.106, d + 0.042], [0.146, d + 0.042], [0.160, d + 0.030], [0.162, d - 0.030], [0.150, d - 0.044], [0.100, d - 0.044], [0.096, d + 0.016]][j];
       return [q[1], Math.cos(a) * q[0], Math.sin(a) * q[0]];
     }, false));
   };
-  const proto = [[0.188, 0.705], [0.222, 0.716]].map(function (c) { const g = new THREE.Group(), w = broukWheel(M, c[0]); w.parts.build(g); return { group: g, x: c[1], cal: calliper(w.disc) }; });
-  [[1, B.WF, 0], [-1, B.WF, 0], [1, B.WR, 1], [-1, B.WR, 1]].forEach(function (w) {
-    const t = proto[w[2]], pivot = new THREE.Group(), spin = new THREE.Group(), face = t.group.clone(), holder = new THREE.Group();
-    pivot.position.set(w[0] * t.x, B.WY, w[1]);
-    if (w[0] < 0) { face.rotation.y = Math.PI; holder.rotation.y = Math.PI; }
-    face.traverse(function (o) { if (o.isMesh && o.material === M.tire) o.castShadow = true; });
-    spin.add(face);
-    const c = new THREE.Mesh(t.cal, M.calliper);
-    c.rotation.x = (w[1] > 0 ? -1 : 1) * w[0] * 1.35;
-    holder.add(c);
-    pivot.add(spin, holder);
-    root.add(pivot);
-    wheels.push({ pivot: pivot, spin: spin, front: !w[2] });
-  });
-
-  // v pohledu z kabiny auto zvenku nekreslíme, karoserie ale dál vrhá stín na silnici
-  const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-  const setInside = function (on) {
-    extra.forEach(function (m) { m.visible = !on; });
-    wheels.forEach(function (w) { w.pivot.visible = !on; });
-    body.material = cabin.material = on ? ghost : bodyPaint;
+  const axle = function (width, x, z, front) {
+    const face = new THREE.Group(), w = broukWheel(M, width), cal = calliper(w.disc);
+    w.parts.build(face);
+    return [[1, x, z, front, face, cal], [-1, x, z, front, face, cal]];
   };
+  const wheels = Kit.wheels(root, B.WY, axle(0.188, 0.705, B.WF, true).concat(axle(0.222, 0.716, B.WR, false)), M.tire, M.calliper);
   return {
-    root: root, cabin: cabin, wheels: wheels, tailMats: [M.tail], reverseMat: M.reverse, setInside: setInside, paint: bodyPaint, bodyGeo: lowGeo, mats: M,
+    root: root, cabin: cabin, wheels: wheels, tailMats: [M.tail], reverseMat: M.reverse, setInside: Kit.insideSwitch([body, cabin], extra, wheels), paint: bodyPaint, bodyGeo: lowGeo, mats: M,
     exhaust: [{ x: -TX, y: TY, z: TZ }, { x: TX, y: TY, z: TZ }], skin: [cabin, body].concat(extra),
     axle: { front: B.WF, rear: B.WR, track: 0.71, radius: B.WY }, drop: 0.03, lamps: { x: 0.548, y: 0.66, z: 1.72 }, shadow: [2.35, 4.75]
   };

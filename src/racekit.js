@@ -186,5 +186,5 @@ const RaceKit = (function () {
     materials(M, std, deco);
     wing(P, M); front(P, M); sides(P, M); rear(P, M); roof(P, M); livery(P, M);
   }
-  return { add: add, plane: plane, hoodStripes: hoodStripes, hoodNumber: hoodNumber };
+  return { add: add, plane: plane, hoodStripes: hoodStripes };
 })();

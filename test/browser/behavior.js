@@ -57,7 +57,7 @@ window.checkBehavior = async function () {
   // pauza: čas i auto stojí, tlačítka jsou puštěná, po návratu se chvíli čeká
   $('.hud-touch [data-act=pause]').click();
   ok(held() === '', 'pauza nepustila tlačítka');
-  let t = g.state().simT, x = g.veh.x;
+  const t = g.state().simT, x = g.veh.x;
   await wait(500);
   ok(g.state().simT === t && g.veh.x === x && !$('#pause').hidden, 'pauza nezastavila jízdu');
   $('#pause [data-act=resume]').click();

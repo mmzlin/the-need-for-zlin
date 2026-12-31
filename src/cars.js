@@ -1,4 +1,5 @@
 // Auta na výběr. Každé má vlastní model, kabinu, jízdní vlastnosti, zvuk a na každé trati vlastní tabulku časů.
+// Adresa ?auto=brouk má přednost před uloženou volbou.
 // key a table se přidávají za klíče úložiště a název tabulky trati; kupé má obojí prázdné, aby platily dosavadní časy.
 // base = vlastnosti vozu, tune = naladění pro jednotlivé tratě
 // (význam čísel popisuje physics.js, top je nejvyšší rychlost v m/s).
@@ -29,8 +30,16 @@ let CAR = (function () {
 })();
 // Auto se mění hned, bez načítání stránky. Model a zbytek vymění game.js.
 function switchCar(id) {
-  if (!CARS[id] || CARS[id] === CAR) return false;
+  if (!Object.prototype.hasOwnProperty.call(CARS, id) || CARS[id] === CAR) return false;
   CAR = CARS[id];
-  try { localStorage.setItem('zlin-js-auto', id); } catch { /* bez úložiště platí do zavření */ }
+  let stored = false;
+  try { localStorage.setItem('zlin-js-auto', id); stored = localStorage.getItem('zlin-js-auto') === id; } catch { /* bez úložiště rozhodne adresa */ }
+  // adresa má při načtení přednost, stará volba v ní by se po změně trati vrátila
+  try {
+    const u = new URL(location.href);
+    u.searchParams.delete('auto');
+    if (!stored) u.searchParams.set('auto', id);
+    if (u.href !== location.href) history.replaceState(null, '', u.href);
+  } catch { /* mimo prohlížeč */ }
   return true;
 }

@@ -46,8 +46,8 @@ self.addEventListener('fetch', function (event) {
     }
     return res;
   }).catch(function () {
-    // skripty mají v adrese ?v=, v mezipaměti leží bez něj
-    return caches.match(req, { ignoreSearch: true }).then(function (hit) {
+    // nejdřív přesně tahle verze, pak bez ?v=, jak skripty uložila instalace
+    return caches.match(req).then(function (hit) { return hit || caches.match(req, { ignoreSearch: true }); }).then(function (hit) {
       if (hit) return hit;
       if (req.mode === 'navigate') return caches.match('./index.html');
       return Promise.reject(new Error('offline'));

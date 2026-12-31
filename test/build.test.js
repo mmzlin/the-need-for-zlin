@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { ROOT, read } = require('./helpers');
+const { ROOT, ORDER, read } = require('./helpers');
 
 const page = read('public/index.html');
 const version = (page.match(/game\.min\.js\?v=(\w+)/) || [])[1];
@@ -19,10 +19,32 @@ test('všechny odkazované soubory v public/ jsou', function () {
   refs.concat(manifest, 'og.jpg').forEach(function (f) { assert.ok(fs.existsSync(path.join(ROOT, 'public', f)), f); });
 });
 
-test('vývojová stránka načítá stejné skripty jako build', function () {
-  const order = read('build.js').match(/ORDER = \[(.*?)\]/)[1].match(/\w+/g);
+test('vývojová stránka načítá stejné skripty ve stejném pořadí jako build', function () {
   const dev = Array.from(read('src/index.html').matchAll(/<script src="(\w+)\.js">/g), function (m) { return m[1]; });
-  assert.deepStrictEqual(dev.slice().sort(), order.slice().sort());
+  assert.deepStrictEqual(dev, ORDER);
+  assert.deepStrictEqual(fs.readdirSync(path.join(ROOT, 'src')).filter(function (f) { return /\.js$/.test(f); }).sort(), ORDER.map(function (n) { return n + '.js'; }).sort());
+});
+
+test('každé auto má na každé trati kartu v menu, naladění i tabulku v databázi a na serveru', function () {
+  const ctx = vm.createContext({});
+  ['track', 'cars'].forEach(function (n) { vm.runInContext(read('src/' + n + '.js'), ctx); });
+  const G = vm.runInContext('({ TRACKS, CARS })', ctx), sql = read('server/times.sql'), html = read('src/index.html');
+  const own = read('server/server.js').match(/\[([^\]]*)\]\.forEach\(function \(t\) \{ TABLES/)[1].match(/'\w*'/g).map(function (s) { return 'times' + s.slice(1, -1); });
+  const wanted = [];
+  Object.values(G.TRACKS).forEach(function (t) {
+    assert.ok(html.includes('data-track="' + t.id + '"') && html.includes('data-best="' + t.id + '"'), t.id);
+    Object.values(G.CARS).forEach(function (c) {
+      assert.ok(html.includes('data-car="' + c.id + '"'), c.id);
+      assert.ok(c.tune[t.id].top > 0 && html.includes('data-top="' + t.id + '"'), c.id + ' ' + t.id);
+      wanted.push(t.table + c.table);
+    });
+  });
+  assert.strictEqual(new Set(wanted).size, wanted.length);
+  assert.deepStrictEqual(own.slice().sort(), wanted.slice().sort());
+  wanted.forEach(function (t) {
+    ['create table if not exists public.' + t + ' (', 'alter table public.' + t + ' enable row level security', 'create policy ' + t + '_select on public.' + t + ' ',
+      'create policy ' + t + '_insert on public.' + t + ' ', 'create trigger ' + t + '_trim_ai after insert on public.' + t + '\n'].forEach(function (s) { assert.ok(sql.includes(s), s); });
+  });
 });
 
 test('po první návštěvě běží hra i bez sítě', async function () {

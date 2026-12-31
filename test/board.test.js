@@ -193,6 +193,34 @@ test('čas zajetý autem, na které už nejsem přepnutý, se přesto odešle do
   assert.deepStrictEqual([s.net.rows.length, (s.net.side.times || []).length], [1, 0]);
 });
 
+test('dvě otevřené karty nezařadí starý čas dvakrát a neztratí čas té druhé', async function () {
+  const store = storage({ 'zlin-js-top-v2-brouk': JSON.stringify([{ name: 'Děda', ms: 48, ts: 5 }]) });
+  const net = { rows: [], mode: 'missing', posts: 0 };
+  const a = setup({ car: 'brouk', store: store, net: net }), b = setup({ car: 'brouk', store: store, net: net });
+  await a.Board.init();
+  await b.Board.init();
+  assert.strictEqual(a.Board.record(a.TRACKS.svahy), 48);   // server tabulku nemá, platí ta v zařízení
+  await a.Board.submit('A', 46);
+  await b.later(500);
+  await b.Board.submit('B', 47);
+  assert.deepStrictEqual(JSON.parse(store.getItem('zlin-js-top-v2-brouk')).map(function (r) { return r.name; }), ['A', 'B', 'Děda']);
+  net.mode = 'ok';
+  for (let k = 0; k < 6; k++) { await a.later(70000); await b.later(70000); }
+  assert.deepStrictEqual(net.rows.map(function (r) { return r.name; }).sort(), ['A', 'B', 'Děda']);
+});
+
+test('výměna auta přepíše starou volbu v adrese', function () {
+  const ctx = vm.createContext({ URL: URL, URLSearchParams: URLSearchParams, localStorage: storage(), location: { href: 'https://x.test/?auto=brouk&trat=1', search: '?auto=brouk&trat=1' } });
+  ctx.history = { replaceState: function (a, b, u) { ctx.location.href = u; } };
+  vm.runInContext(read('src/cars.js'), ctx);
+  assert.strictEqual(vm.runInContext('CAR.id', ctx), 'brouk');
+  vm.runInContext("switchCar('kupe')", ctx);
+  assert.strictEqual(ctx.location.href, 'https://x.test/?trat=1');
+  ctx.localStorage.setItem = function () { throw new Error('plné'); };
+  vm.runInContext("switchCar('brouk')", ctx);
+  assert.strictEqual(ctx.location.href, 'https://x.test/?trat=1&auto=brouk');   // bez úložiště volbu nese adresa
+});
+
 test('staré místní časy první trati se do sdílené tabulky nepřidávají', async function () {
   const store = storage();
   store.setItem('zlin-js-top-v2', JSON.stringify([{ name: 'Starý', ms: 30, ts: 5 }]));

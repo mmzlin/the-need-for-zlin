@@ -13,7 +13,7 @@ const SITE_URL = 'https://mmzlin.github.io/the-need-for-zlin/';   // kanonická 
 const WEB = path.join(__dirname, 'assets', 'web');
 const THREE = process.argv[3] || path.join(__dirname, 'vendor', 'three.min.js');
 const ORDER = ['track', 'cars', 'naddata', 'nadnet', 'textures', 'textures2', 'nature', 'sky', 'walls', 'world', 'nadtex', 'nadworld', 'batch', 'landmarks', 'signs', 'gates', 'carkit', 'carbody', 'racekit', 'car', 'broukbody', 'brouk', 'interior', 'broukin', 'physics', 'engine', 'sound', 'board', 'shell', 'fx', 'weather', 'controls', 'tilt', 'quality', 'game'];
-const DESC = 'the need for zlin: 3D závod z ulice Okružní serpentinami po Jižních svazích do centra Zlína. Semafor, kontrolní brány, tabulka nejlepších časů.';
+const DESC = 'the need for zlin: 3D závod v ulicích Zlína. Dvě tratě, dvě auta, semafor, kontrolní brány a sdílené tabulky nejlepších časů.';
 
 if (!fs.existsSync(path.join(WEB, 'icon-512.png'))) {
   throw new Error('Chybí assets/web. Nejdřív spusťte: bash scripts/render-brand.sh');

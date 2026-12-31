@@ -92,8 +92,8 @@ async function api(req, res, table) {
     return sendApi(res, 200, { id: entry.id, rows: table.top() });
   }
   if (req.method === 'DELETE') {
-    const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    const ok = ADMIN_TOKEN && given.length === ADMIN_TOKEN.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(ADMIN_TOKEN));
+    const given = Buffer.from(String(req.headers.authorization || '').replace(/^Bearer\s+/i, '')), token = Buffer.from(ADMIN_TOKEN);
+    const ok = token.length > 0 && given.length === token.length && crypto.timingSafeEqual(given, token);
     if (!ok) return sendApi(res, 403, { error: 'zakázáno' });
     table.clear();
     return sendApi(res, 200, { ok: true });

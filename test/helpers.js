@@ -5,6 +5,7 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 const read = function (p) { return fs.readFileSync(path.join(ROOT, p), 'utf8'); };
+const ORDER = read('build.js').match(/ORDER = \[(.*?)\]/)[1].match(/\w+/g);   // pořadí skriptů jako v sestavené hře
 
 function fakeCanvas() {
   const noop = function () { return { addColorStop: noop }; };
@@ -37,7 +38,7 @@ function loadWorld(opts) {
   });
   ctx.TRACK_FORCE = opts && opts.track || 'svahy';
   vm.runInContext(read('vendor/three.min.js'), ctx);
-  ['track', 'cars', 'naddata', 'nadnet', 'textures', 'textures2', 'nature', 'sky', 'walls', 'world', 'nadtex', 'nadworld', 'batch', 'landmarks', 'signs', 'gates', 'physics'].forEach(function (n) {
+  ORDER.slice(0, ORDER.indexOf('gates') + 1).concat('physics').forEach(function (n) {
     vm.runInContext(read('src/' + n + '.js'), ctx, { filename: n + '.js' });
   });
   if (opts && opts.noBatch) vm.runInContext('batchStatic = function () {};', ctx);
@@ -45,4 +46,4 @@ function loadWorld(opts) {
     '({ CARS, THREE, scene, ROAD, ROAD_SHIFT, CHECKPOINTS, OBSTACLES, WORLD_HALF, Physics, heightAt, roadDistAt, crossedGate, sharpBends, curveDirection, bendAhead, NAD_ARROWS, NAD_ZEBRAS, NadNet })', ctx);
 }
 
-module.exports = { ROOT: ROOT, read: read, storage: storage, loadWorld: loadWorld };
+module.exports = { ROOT: ROOT, ORDER: ORDER, read: read, storage: storage, loadWorld: loadWorld };

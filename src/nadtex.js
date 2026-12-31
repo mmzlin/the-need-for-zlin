@@ -1,6 +1,6 @@
 // Fasády druhé trati, kreslené podle skutečných domů v ulicích Nad Stráněmi, Slunečná, Okružní a Družstevní.
 // Míry v metrech: x zleva doprava při pohledu zvenku, y od podlahy podlaží nahoru.
-const NAD_COL = { orange: '#c57048', brick: '#ab5a43', light: '#d6d2c7', beige: '#d9cfb8', grey: '#c3beb1', concrete: '#b7b1a3', white: '#ebe8df', red: '#8e2f26' };
+const NAD_COL = { orange: '#c57048', brick: '#ab5a43', light: '#d6d2c7', beige: '#d9cfb8', grey: '#c3beb1', white: '#ebe8df', red: '#8e2f26' };
 
 // Plátno široké wide m s řadami podlaží. Pruh oken svítí v noci (glow má poloviční rozlišení, stačí to).
 function nadFacade(px, py, wide, floorH, cols, rows, draw) {

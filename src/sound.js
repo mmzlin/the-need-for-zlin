@@ -2,9 +2,9 @@
 // řazení s přerušením tahu, střílení do výfuku, ozvěna mezi domy, vítr, valení a pískání pneumatik, rány při nárazu a dopadu.
 // AudioContext v Chromiu (včetně Dia) vzniká ve stavu suspended, dokud ho ve stejném gestu nespustí resume().
 const Sound = (function () {
-  let ac = null, master = null, ready = false, muted = false, unlocking = false, watched = false;
+  let ac = null, master = null, ready = false, muted = false, unlocking = false;
   let engine = null, engineEcho = null, voiceName = 'v8';
-  let wind = null, squeal = null, roll = null, rainFx = null, rainLevel = 0, noiseBuf = null;
+  let wind = null, squeal = null, roll = null, rainFx = null, rainLevel = 0, noiseBuf = null, quiet = false;
   let lastThr = 0, popCool = 0, lastGear = 1, rumbleCool = 0;
   const MASTER = 0.55;
   const listeners = [];
@@ -50,12 +50,6 @@ const Sound = (function () {
     } catch { /* starší engine */ }
   }
 
-  function watch() {
-    if (!ac || watched) return;
-    watched = true;
-    ac.addEventListener('statechange', function () { emit(); });
-  }
-
   function panNode(value) {
     try {
       if (!ac.createStereoPanner) return null;
@@ -86,6 +80,14 @@ const Sound = (function () {
     }, 150);
   }
 
+  // Trvalý šum přes pásmovou propust, hlasitost řídí update().
+  function noiseBand(freq, q) {
+    const c = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
+    c.f.type = 'bandpass'; c.f.frequency.value = freq; c.f.Q.value = q; c.g.gain.value = 0;
+    c.n.connect(c.f); c.f.connect(c.g); c.g.connect(master); c.n.start();
+    return c;
+  }
+
   // Smyčky motoru: pro každé otáčky jedna v tahu a jedna bez plynu. Všechny běží pořád, mění se jen hlasitost a rychlost.
   function buildEngine() {
     const bus = ac.createGain(); bus.gain.value = 0;
@@ -104,10 +106,7 @@ const Sound = (function () {
       });
       return { rpm: rpm, on: half[0], off: half[1] };
     });
-    // sání: hluboký řev před řidičem, jen v tahu
-    const roar = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
-    roar.f.type = 'bandpass'; roar.f.Q.value = 2.2; roar.g.gain.value = 0;
-    roar.n.connect(roar.f); roar.f.connect(roar.g); roar.g.connect(master); roar.n.start();
+    const roar = noiseBand(210, 2.2);   // sání: hluboký řev, jen v tahu
     // přímé ozubení závodní převodovky: dva tóny podle rychlosti
     const whine = [1, 2.76].map(function (k) {
       const o = ac.createOscillator(), g = ac.createGain();
@@ -116,12 +115,7 @@ const Sound = (function () {
       return { o: o, g: g, k: k };
     });
     // vzduchem chlazený motor: hukot ventilátoru a cvakání ventilů
-    let fan = null;
-    if (voiceName === 'boxer') {
-      fan = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
-      fan.f.type = 'bandpass'; fan.f.Q.value = 5; fan.g.gain.value = 0;
-      fan.n.connect(fan.f); fan.f.connect(fan.g); fan.g.connect(master); fan.n.start();
-    }
+    const fan = voiceName === 'boxer' ? noiseBand(650, 5) : null;
     // krátká ozvěna mezi domy
     try {
       const n = Math.floor(ac.sampleRate * 0.42), ir = ac.createBuffer(2, n, ac.sampleRate), conv = ac.createConvolver(), send = ac.createGain();
@@ -145,6 +139,7 @@ const Sound = (function () {
     osc.connect(lp); lp.connect(bus); bus.connect(master); osc.start();
     engine = { bus: bus, simple: osc, rpm: 900, load: 0, blip: 0, limit: 0 };
   }
+  function makeEngine() { try { buildEngine(); } catch { buildSimple(); } }
 
   // Výstřel do výfuku: krátká rána s hloubkou, prasknutím a dozvukem v tlumiči.
   function pop(vol, when) {
@@ -168,28 +163,20 @@ const Sound = (function () {
   }
 
   function buildFx() {
-    wind = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
-    wind.f.type = 'bandpass'; wind.f.frequency.value = 700; wind.f.Q.value = 0.5; wind.g.gain.value = 0;
-    wind.n.connect(wind.f); wind.f.connect(wind.g); wind.g.connect(master); wind.n.start();
-
-    squeal = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
-    squeal.f.type = 'bandpass'; squeal.f.frequency.value = 1900; squeal.f.Q.value = 7; squeal.g.gain.value = 0;
-    squeal.n.connect(squeal.f); squeal.f.connect(squeal.g); squeal.g.connect(master); squeal.n.start();
-
-    roll = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
-    roll.f.type = 'bandpass'; roll.f.frequency.value = 500; roll.f.Q.value = 1.4; roll.g.gain.value = 0;
-    roll.n.connect(roll.f); roll.f.connect(roll.g); roll.g.connect(master); roll.n.start();
-
-    rainFx = { n: noiseSrc(), f: ac.createBiquadFilter(), g: ac.createGain() };
-    rainFx.f.type = 'bandpass'; rainFx.f.frequency.value = 1400; rainFx.f.Q.value = 0.45; rainFx.g.gain.value = 0;
-    rainFx.n.connect(rainFx.f); rainFx.f.connect(rainFx.g); rainFx.g.connect(master); rainFx.n.start();
+    wind = noiseBand(700, 0.5);
+    squeal = noiseBand(1900, 7);
+    roll = noiseBand(500, 1.4);
+    rainFx = noiseBand(1400, 0.45);
   }
 
-  function setRain(level) {
-    rainLevel = Math.max(0, Math.min(1, level || 0));
-    if (!rainFx || !ac) return;
+  function applyRain() {
     rainFx.g.gain.setTargetAtTime(rainLevel * 0.11, ac.currentTime, 0.2);
     rainFx.f.frequency.setTargetAtTime(900 + rainLevel * 900, ac.currentTime, 0.25);
+  }
+  function setRain(level) {
+    if (level === rainLevel) return;
+    rainLevel = level;
+    if (rainFx) applyRain();
   }
 
   function thunder() {
@@ -198,42 +185,10 @@ const Sound = (function () {
     thud(0.28);
   }
 
-  function ensure() {
-    if (ac && ac.state !== 'closed') {
-      kick();
-      if (!ready && !unlocking) {
-        unlocking = true;
-        try {
-          noiseBuf = noiseBuf || makeNoise();
-          if (!master) {
-            master = ac.createGain();
-            master.gain.value = muted ? 0 : MASTER;
-            try {
-              const comp = ac.createDynamicsCompressor();
-              comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.005; comp.release.value = 0.2;
-              master.connect(comp); comp.connect(ac.destination);
-            } catch { master.connect(ac.destination); }
-          }
-          tick();
-          if (!engine) { try { buildEngine(); } catch { buildSimple(); } }
-          if (!wind) buildFx();
-          setRain(rainLevel);
-          ready = true;
-          emit();
-        } catch { ready = false; }
-        unlocking = false;
-      }
-      return ac;
-    }
-    const Ctor = window.AudioContext || window.webkitAudioContext;
-    if (!Ctor) return null;
-    try {
-      try { ac = new Ctor({ latencyHint: 'interactive' }); } catch { ac = new Ctor(); }
-    } catch { ac = null; return null; }
-    watch();
-    kick();
-    try {
-      noiseBuf = makeNoise();
+  // Hlavní hlasitost s kompresorem, motor a okolní zvuky. Když se něco nepovede, další gesto to zkusí znovu.
+  function start() {
+    noiseBuf = noiseBuf || makeNoise();
+    if (!master) {
       master = ac.createGain();
       master.gain.value = muted ? 0 : MASTER;
       try {
@@ -241,14 +196,31 @@ const Sound = (function () {
         comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.005; comp.release.value = 0.2;
         master.connect(comp); comp.connect(ac.destination);
       } catch { master.connect(ac.destination); }
-      tick();
-      try { buildEngine(); } catch { buildSimple(); }
-      buildFx();
-      ready = true;
-    } catch {
-      ready = false;
     }
-    emit();
+    tick();
+    if (!engine) makeEngine();
+    if (!rainFx) { buildFx(); applyRain(); }
+    ready = true;
+  }
+
+  function ensure() {
+    if (!ac || ac.state === 'closed') {
+      const Ctor = window.AudioContext || window.webkitAudioContext;
+      if (!Ctor) return null;
+      try {
+        try { ac = new Ctor({ latencyHint: 'interactive' }); } catch { ac = new Ctor(); }
+      } catch { ac = null; return null; }
+      master = engine = engineEcho = wind = squeal = roll = rainFx = noiseBuf = null;
+      ready = false;
+      ac.addEventListener('statechange', emit);
+    }
+    kick();
+    if (!ready && !unlocking) {
+      unlocking = true;
+      try { start(); } catch { ready = false; }
+      unlocking = false;
+      emit();
+    }
     return ac;
   }
 
@@ -356,10 +328,11 @@ const Sound = (function () {
   function update(v, inp, dt, onRoad, edge, inside) {
     if (!ready) { ensure(); if (!ready) return; }
     if (ac.state === 'suspended' || ac.state === 'interrupted') kick();
+    quiet = false;
     const t = ac.currentTime;
     const thr = inp.gas ? 1 : 0;
     const rpm = Math.max(800, v.rpm);
-    if (!engine) { try { buildEngine(); } catch { buildSimple(); } }
+    if (!engine) makeEngine();
     updateEngine(v, thr, dt, t, !!inside);
     if (!wind) return;
     const sp = v.speed || 0;
@@ -402,7 +375,8 @@ const Sound = (function () {
   }
   function toggle() { ensure(); setMuted(!muted); return muted; }
   function silence() {
-    if (!ready) return;
+    if (!ready || quiet) return;
+    quiet = true;
     const t = ac.currentTime;
     if (engine) {
       engine.bus.gain.setTargetAtTime(0, t, 0.1);
@@ -411,7 +385,6 @@ const Sound = (function () {
       if (engine.fan) engine.fan.g.gain.setTargetAtTime(0, t, 0.1);
     }
     if (wind) { wind.g.gain.setTargetAtTime(0, t, 0.1); squeal.g.gain.setTargetAtTime(0, t, 0.1); roll.g.gain.setTargetAtTime(0, t, 0.1); }
-    if (rainFx) rainFx.g.gain.setTargetAtTime(rainLevel * 0.11, t, 0.2);
   }
 
   function blocked() {
@@ -426,9 +399,9 @@ const Sound = (function () {
   });
 
   return {
-    ensure: ensure, update: update, setVoice: setVoice, thud: thud, burst: burst, beep: beep, toggle: toggle, silence: silence,
+    ensure: ensure, update: update, setVoice: setVoice, thud: thud, beep: beep, toggle: toggle, silence: silence,
     setRain: setRain, thunder: thunder,
     isMuted: function () { return muted; }, ctx: function () { return ac; }, blocked: blocked,
-    onChange: function (fn) { listeners.push(fn); }, state: function () { return ac ? ac.state : 'none'; }
+    onChange: function (fn) { listeners.push(fn); }
   };
 })();

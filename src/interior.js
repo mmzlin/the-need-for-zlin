@@ -154,6 +154,8 @@ const Interior = (function () {
     return hands;
   }
 
+  // natočí díl k řidiči (ry do strany, rx nahoru) a posadí ho na místo
+  function facing(g, x, y, z, ry, rx) { return g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')).setPosition(x, y, z)); }
   function mirrorPane(w, h, u0, u1, v0, v1) {   // obraz je stranově převrácený jako v opravdovém zrcátku
     const g = new THREE.PlaneGeometry(w, h), u = g.attributes.uv;
     for (let i = 0; i < u.count; i++) u.setXY(i, u1 + (u0 - u1) * u.getX(i), v0 + (v1 - v0) * u.getY(i));
@@ -166,7 +168,7 @@ const Interior = (function () {
     const E = new THREE.Vector3(), Q = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), w = new THREE.Vector3(), inv = new THREE.Quaternion();
     const st = { sx: 0, sz: 0, yaw: 0, gx: 0, gz: 0, hb: 0 };
     return {
-      scene: o.scene, camera: o.camera, steerWheel: o.steer, gauges: o.dials,
+      scene: o.scene, camera: o.camera,
       eye: E, look: Q,
       update: function (dt, veh, inp, pose, rootQ, sunDir, light) {
         const k = 1 - Math.exp(-dt * 7), cl = function (x, a) { return Math.max(-a, Math.min(a, x)); };
@@ -400,13 +402,13 @@ const Interior = (function () {
 
     // ---- zrcátka ----
     const back = new THREE.MeshBasicMaterial({ color: 0xffffff, map: o.mirrorTex || null });
-    const live = !!o.mirrorTex, face3 = function (g, x, y, z, ry, rx) { g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')).setPosition(x, y, z)); return g; };
-    P.add(M.black, face3(Kit.rbox(0.232, 0.066, 0.026, 0.012), 0, 1.325, 0.235, -0.34, 0.12));
+    const live = !!o.mirrorTex;
+    P.add(M.black, facing(Kit.rbox(0.232, 0.066, 0.026, 0.012), 0, 1.325, 0.235, -0.34, 0.12));
     // vnitřní zrcátko visí na raménku s kloubem a patkou přilepenou nahoře na skle
     const topZ = Math.min.apply(null, W.front.map(function (p) { return p[1]; })), foot = onGlass(0, topZ + 0.045, -0.004), up0 = onGlass(0, topZ + 0.075, -0.004), lean = Math.atan2(foot[1] - up0[1], up0[2] - foot[2]);
     P.add(M.black, Kit.at(Kit.rbox(0.062, 0.016, 0.085, 0.007), 0, (foot[1] + up0[1]) / 2 - 0.006, (foot[2] + up0[2]) / 2 - 0.004, lean), Kit.at(new THREE.SphereGeometry(0.015, 16, 12), 0, 1.338, 0.252),
       Kit.strut([[0, 1.338, 0.252], [0, 1.338 + (foot[1] - 1.338) * 0.45, 0.252 + (foot[2] - 0.252) * 0.25], [0, foot[1] - 0.004, (foot[2] + up0[2]) / 2]], function (t) { return 0.024 + 0.030 * t * t; }, function (t) { return 0.018 + 0.016 * t * t; }, 12, 17));
-    P.add(live ? back : M.mirror, face3(mirrorPane(0.216, 0.051, 0, 1, 0, 1).rotateY(Math.PI).translate(0, 0, -0.0138), 0, 1.325, 0.235, -0.34, 0.12));
+    P.add(live ? back : M.mirror, facing(mirrorPane(0.216, 0.051, 0, 1, 0, 1).rotateY(Math.PI).translate(0, 0, -0.0138), 0, 1.325, 0.235, -0.34, 0.12));
     const wm = Kit.wingMirror(), glass = live ? back : M.mirror;
     P.both(o.plain, wm.shell, wm.arm); P.both(M.black, wm.bezel); P.add(glass, wm.glass(0.52, 0.88, 1), wm.glass(0.12, 0.48, -1));
     P.build(scene);
@@ -420,5 +422,5 @@ const Interior = (function () {
     return motion({ scene: scene, camera: camera, eye: EYE, pitch: PITCH, steer: steer, base: base, dials: dials, drawGear: drawGear, shift: shift, handbrake: hb, leds: leds, hands: hands,
       map: { to: nav.to, dot: dot, w: 0.244, h: 0.1525 }, rain: rain, sun: sun, amb: amb });
   }
-  return { build: build, kit: { noiseTex: noiseTex, navMap: navMap, rainGlass: rainGlass, gloves: gloves, mirrorPane: mirrorPane, motion: motion } };
+  return { build: build, kit: { noiseTex: noiseTex, navMap: navMap, rainGlass: rainGlass, gloves: gloves, mirrorPane: mirrorPane, facing: facing, motion: motion } };
 })();

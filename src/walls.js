@@ -68,8 +68,8 @@ function shellInto(h, walls, sokl, cellar, ox, oy, oz) {
   });
 }
 
-// wallMat může být pole čtyř materiálů, pro každou stěnu jiný.
 // Samostatný dům jako skupina s počátkem ve středu půdorysu ve výšce přízemí. Osa x běží podél silnice.
+// wallMat může být pole čtyř materiálů, pro každou stěnu jiný.
 function buildHouse(scene, mats, h, wallMat, roofMat, soklMat) {
   settleHouse(h);
   const walls = shellPart(), sokl = shellPart(), cellar = shellPart(), g = new THREE.Group();

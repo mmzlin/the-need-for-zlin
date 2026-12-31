@@ -189,7 +189,7 @@ const CarBody = (function () {
   }
 
   return {
-    WZ: WZ, AY: AY, AR: AR, LEN: LEN, SILL: SILL, WIN: WIN, plan: plan, sOfZ: sOfZ, sOfX: sOfX, skirt: skirt, ySh: ySh, wSide: wSide,
+    WZ: WZ, AY: AY, AR: AR, LEN: LEN, WIN: WIN, plan: plan, sOfZ: sOfZ, sOfX: sOfX, skirt: skirt, ySh: ySh,
     // plochy s posunem po normále, vstup pro Kit.patch a Kit.ribbon
     onSkirt: Kit.lifted(skirt, function (p, nx, ny, nz) { return nx * p[0] + (Math.abs(p[2]) > 1.6 ? nz * p[2] : 0) > 0; }),
     onTop: Kit.lifted(top, function (p, nx, ny) { return ny > 0; }),

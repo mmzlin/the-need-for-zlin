@@ -23,7 +23,7 @@ const TRACK = (function () {
   return Object.prototype.hasOwnProperty.call(TRACKS, want) ? TRACKS[want] : TRACKS.svahy;
 })();
 function switchTrack(id) {
-  if (id === TRACK.id || !TRACKS[id]) return false;
+  if (id === TRACK.id || !Object.prototype.hasOwnProperty.call(TRACKS, id)) return false;
   let stored = false;
   try { localStorage.setItem('zlin-js-trat', id); stored = localStorage.getItem('zlin-js-trat') === id; } catch { /* bez úložiště rozhodne adresa */ }
   const u = new URL(location.href);
