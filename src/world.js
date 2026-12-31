@@ -971,7 +971,7 @@ function buildWorld(scene) {
   buildHorizon(scene, mats.horizon);
   const start = buildStartGantry(scene);
   toLinearColors(scene);
-  batchStatic(scene);
+  batchStatic(scene, [start.board]);
   return start;
 }
 

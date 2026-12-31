@@ -75,6 +75,7 @@ const Sound = (function () {
       if (old.roar) { stop(old.roar.n); old.roar.g.disconnect(); }
       if (old.whine) old.whine.forEach(function (w) { stop(w.o); });
       if (old.fan) { stop(old.fan.n); old.fan.g.disconnect(); }
+      if (old.turbo) { stop(old.turbo.o); stop(old.turbo.air.n); old.turbo.air.g.disconnect(); }
       old.bus.disconnect();
       if (old.boom) { old.cut.disconnect(); old.boom.disconnect(); }
     }, 150);
@@ -116,6 +117,13 @@ const Sound = (function () {
     });
     // vzduchem chlazený motor: hukot ventilátoru a cvakání ventilů
     const fan = voiceName === 'boxer' ? noiseBand(650, 5) : null;
+    // turbo dieselu: pískání kompresoru a šum nasávaného vzduchu, rozbíhá se se zpožděním
+    let turbo = null;
+    if (voiceName === 'diesel') {
+      turbo = { o: ac.createOscillator(), g: ac.createGain(), air: noiseBand(3200, 6), spool: 0 };
+      turbo.o.type = 'sine'; turbo.o.frequency.value = 1800; turbo.g.gain.value = 0;
+      turbo.o.connect(turbo.g); turbo.g.connect(master); turbo.o.start();
+    }
     // krátká ozvěna mezi domy
     try {
       const n = Math.floor(ac.sampleRate * 0.42), ir = ac.createBuffer(2, n, ac.sampleRate), conv = ac.createConvolver(), send = ac.createGain();
@@ -129,7 +137,7 @@ const Sound = (function () {
       cut.connect(send); send.connect(conv); conv.connect(master);
       engineEcho = send;
     } catch { engineEcho = null; }
-    engine = { bus: bus, cut: cut, wall: wall, boom: boom, layers: layers, roar: roar, whine: whine, fan: fan, rpm: 900, load: 0, blip: 0, limit: 0 };
+    engine = { bus: bus, cut: cut, wall: wall, boom: boom, layers: layers, roar: roar, whine: whine, fan: fan, turbo: turbo, rpm: 900, load: 0, blip: 0, limit: 0 };
   }
 
   // Nouzový motor, kdyby smyčky nešly vytvořit.
@@ -141,9 +149,9 @@ const Sound = (function () {
   }
   function makeEngine() { try { buildEngine(); } catch { buildSimple(); } }
 
-  // Výstřel do výfuku: krátká rána s hloubkou, prasknutím a dozvukem v tlumiči.
+  // Výstřel do výfuku: krátká rána s hloubkou, prasknutím a dozvukem v tlumiči. Diesel nestřílí.
   function pop(vol, when) {
-    if (!ready || !engine) return;
+    if (!ready || !engine || engine.turbo) return;
     const t = ac.currentTime + (when || 0), pan = panNode(Math.random() < 0.5 ? -0.45 : 0.45), out = ac.createGain();
     out.gain.value = vol;
     if (pan) { out.connect(pan); pan.connect(master); } else out.connect(master);
@@ -317,6 +325,14 @@ const Sound = (function () {
       E.fan.f.frequency.setTargetAtTime(380 + rpm * 0.30, t, 0.05);
       E.fan.g.gain.setTargetAtTime((0.030 + 0.085 * high) * (inside ? 1.4 : 1), t, 0.06);
     }
+    if (E.turbo) {
+      const T = E.turbo, want = Math.min(1, high * 1.35) * E.load, before = T.spool;
+      T.spool += (want - T.spool) * (1 - Math.exp(-dt * (want > T.spool ? 2.4 : 5)));
+      if (!thr && lastThr > 0.5 && before > 0.35) burst(0.34, 0.13 * before, 3000, 0.7);   // odfouknutí při ubrání plynu
+      const s = T.spool, f = 1500 + 5200 * s;
+      T.o.frequency.setTargetAtTime(f, t, 0.04); T.g.gain.setTargetAtTime(0.017 * s * s * (inside ? 1.3 : 1), t, 0.05);
+      T.air.f.frequency.setTargetAtTime(f * 0.8, t, 0.05); T.air.g.gain.setTargetAtTime(0.075 * s * (inside ? 1.4 : 1), t, 0.06);
+    }
     E.whine.forEach(function (w) {
       const f = (90 + sp * 31) * w.k;
       w.o.frequency.setTargetAtTime(f, t, 0.03);
@@ -383,6 +399,7 @@ const Sound = (function () {
       if (engine.roar) engine.roar.g.gain.setTargetAtTime(0, t, 0.1);
       if (engine.whine) engine.whine.forEach(function (w) { w.g.gain.setTargetAtTime(0, t, 0.1); });
       if (engine.fan) engine.fan.g.gain.setTargetAtTime(0, t, 0.1);
+      if (engine.turbo) { engine.turbo.g.gain.setTargetAtTime(0, t, 0.1); engine.turbo.air.g.gain.setTargetAtTime(0, t, 0.1); }
     }
     if (wind) { wind.g.gain.setTargetAtTime(0, t, 0.1); squeal.g.gain.setTargetAtTime(0, t, 0.1); roll.g.gain.setTargetAtTime(0, t, 0.1); }
   }

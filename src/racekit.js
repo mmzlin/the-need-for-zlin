@@ -3,10 +3,9 @@
 const RACE_NUMBER = '76';
 
 const RaceKit = (function () {
-  const B = CarBody, S = B.onSkirt, T = B.onTop, CT = B.onCabTop, sZ = B.sOfZ;
+  const flip = Kit.flip, B = CarBody, S = B.onSkirt, T = B.onTop, CT = B.onCabTop, sZ = B.sOfZ;
   const sF = function (x) { return B.sOfX(x, false); }, sR = function (x) { return B.sOfX(x, true); };
 
-  function flip(g, u, v) { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, u ? 1 - a.getX(i) : a.getX(i), v ? 1 - a.getY(i) : a.getY(i)); return g; }
   function rect(x0, x1, y0, y1) { return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; }
 
   // profil křídla: tětiva c, tloušťka h, prohnutí dolů (přítlak); bod t 0–1 po obvodu, x = 0 náběžná hrana, záporné z dozadu

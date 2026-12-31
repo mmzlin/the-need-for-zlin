@@ -3,6 +3,7 @@
 const Fx = (function () {
   const SMOKE_N = 96;
   const SPARK_N = 32;
+  const SOOT_N = 200;
   const SKID_N = 140;
 
   let seed = 20261215;
@@ -14,13 +15,16 @@ const Fx = (function () {
   const _v = new THREE.Vector3();
   const skidX = new Float32Array(6);
   const skidZ = new Float32Array(6);
-  let smoke, sparks, skid, skidCursor, exhaustAcc, tireAcc, lastGear, lastGas;
+  let smoke, sparks, soot, skid, skidCursor, exhaustAcc, tireAcc, lastGear, lastGas, puff = 0, sootAcc = 0;
   const lastSkid = [
     { x: 0, z: 0, on: false },
     { x: 0, z: 0, on: false }
   ];
 
-  function makeSystem(count, blending, gravity) {
+  // more: grow = kolikrát částice naroste, fade = jak rychle bledne, drag = odpor vzduchu,
+  // world = velikost v metrech (jinak v bodech obrazu), taková částice těsně před kamerou zmizí, ať nezakryje výhled
+  function makeSystem(count, blending, gravity, more) {
+    const O = Object.assign({ grow: 1.8, fade: 2, drag: 0, world: false }, more);
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
     const life = new Float32Array(count);
@@ -29,6 +33,7 @@ const Fx = (function () {
     const vel = new Float32Array(count * 3);
     const maxL = new Float32Array(count);
     const age = new Float32Array(count);
+    const power = new Float32Array(count);
     for (let i = 0; i < count; i++) pos[i * 3 + 1] = -80;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -41,17 +46,20 @@ const Fx = (function () {
       blending: blending,
       fog: false,
       toneMapped: blending !== THREE.AdditiveBlending,
+      uniforms: { uHalf: { value: 300 } },
       vertexShader: [
         'attribute float aLife;',
         'attribute float aSize;',
         'attribute vec3 color;',
+        'uniform float uHalf;',
         'varying float vLife;',
         'varying vec3 vColor;',
         'void main() {',
         '  vLife = aLife;',
         '  vColor = color;',
         '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
-        '  gl_PointSize = aSize * (150.0 / max(1.0, -mv.z));',
+        O.world ? '  gl_PointSize = aSize * projectionMatrix[1][1] * uHalf / max(0.5, -mv.z); vLife *= smoothstep(1.2, 5.0, -mv.z);'
+          : '  gl_PointSize = aSize * (150.0 / max(1.0, -mv.z));',
         '  gl_Position = projectionMatrix * mv;',
         '}'
       ].join('\n'),
@@ -62,18 +70,24 @@ const Fx = (function () {
         '  vec2 p = gl_PointCoord - vec2(0.5);',
         '  float d = length(p);',
         '  if (d > 0.5 || vLife < 0.02) discard;',
+        O.world ? '  float n = fract(vColor.r * 971.0) * 40.0; d += sin(p.x * 19.0 + n) * sin(p.y * 16.0 + n * 1.7) * 0.055;' : '',   // potrhané okraje oblaku
         '  float a = smoothstep(0.5, 0.08, d) * vLife;',
-        '  gl_FragColor = vec4(vColor, a);',
+        O.world ? '  gl_FragColor = vec4(vColor + vec3(0.085, 0.082, 0.078) * clamp(0.35 - p.y * 1.8, 0.0, 1.0), a);' : '  gl_FragColor = vec4(vColor, a);',   // shora na něj svítí obloha
         '}'
       ].join('\n')
     });
     const points = new THREE.Points(geo, mat);
     points.frustumCulled = false;
     points.renderOrder = 3;
+    if (O.world) points.onBeforeRender = function (renderer) {   // výška obrazu, do kterého se právě kreslí (displej nebo zpětné zrcátko)
+      const target = renderer.getRenderTarget();
+      mat.uniforms.uHalf.value = (target ? target.height : renderer.domElement.height) / 2;
+      mat.uniformsNeedUpdate = true;
+    };
     let cursor = 0;
     return {
       points: points,
-      spawn: function (x, y, z, vx, vy, vz, r, g, b, sz, dur) {
+      spawn: function (x, y, z, vx, vy, vz, r, g, b, sz, dur, strength) {
         const i = cursor;
         cursor = (cursor + 1) % count;
         const i3 = i * 3;
@@ -81,7 +95,8 @@ const Fx = (function () {
         vel[i3] = vx; vel[i3 + 1] = vy; vel[i3 + 2] = vz;
         col[i3] = r; col[i3 + 1] = g; col[i3 + 2] = b;
         size0[i] = sz; size[i] = sz;
-        maxL[i] = dur; age[i] = 0; life[i] = 1;
+        power[i] = strength || 1;
+        maxL[i] = dur; age[i] = 0; life[i] = power[i];
       },
       step: function (dt) {
         for (let i = 0; i < count; i++) {
@@ -97,8 +112,9 @@ const Fx = (function () {
           pos[i3 + 1] += vel[i3 + 1] * dt;
           pos[i3 + 2] += vel[i3 + 2] * dt;
           vel[i3 + 1] += gravity * dt;
-          life[i] = (1 - u) * (1 - u);
-          size[i] = size0[i] * (1 + u * 1.8);
+          if (O.drag) { const k = Math.exp(-O.drag * dt); vel[i3] *= k; vel[i3 + 1] *= k; vel[i3 + 2] *= k; }
+          life[i] = Math.pow(1 - u, O.fade) * power[i];
+          size[i] = size0[i] * (1 + u * O.grow);
         }
         geo.attributes.position.needsUpdate = true;
         geo.attributes.color.needsUpdate = true;
@@ -165,7 +181,9 @@ const Fx = (function () {
   function create(scene) {
     smoke = makeSystem(SMOKE_N, THREE.NormalBlending, -0.35);
     sparks = makeSystem(SPARK_N, THREE.AdditiveBlending, -9);
+    soot = makeSystem(SOOT_N, THREE.NormalBlending, 0.7, { grow: 4.2, fade: 1.35, drag: 1.5, world: true });
     skid = makeSkids();
+    scene.add(soot.points);
     scene.add(smoke.points);
     scene.add(sparks.points);
     scene.add(skid.mesh);
@@ -195,11 +213,14 @@ const Fx = (function () {
     lastGas = 0;
     if (smoke) smoke.clear();
     if (sparks) sparks.clear();
+    if (soot) soot.clear();
+    puff = sootAcc = 0;
     clearSkids();
   }
 
   function popExhaust(car, pose) {
     if (!sparks || !car) return;
+    if (car.soot) { puff = 1; return; }   // diesel nestřílí, jen odfoukne saze
     for (let e = 0; e < car.exhaust.length; e++) {
       const p = car.exhaust[e];
       _v.set(p.x, p.y, p.z);
@@ -216,6 +237,29 @@ const Fx = (function () {
         -Math.sin(pose.th) * 1.2, 0.4, -Math.cos(pose.th) * 1.2,
         0.45, 0.28, 0.16,
         0.34, 0.4
+      );
+    }
+  }
+
+  // Starý diesel: při sešlápnutí plynu, rozjezdu a po přeřazení vyvalí hustý černý oblak, pod plynem kouří pořád
+  // a na volnoběh jen šedivě čoudí. Oblak se za vozem rozplývá, kus cesty ho auto strhává s sebou.
+  function diesel(h, car, veh, gas, pose) {
+    if (gas && !lastGas) puff = 1;
+    puff = Math.max(puff * Math.exp(-h * 0.9), gas * Math.min(1, veh.wspin * 1.6));
+    const load = gas * (0.62 + 0.38 * puff), sx = Math.sin(pose.th), cz = Math.cos(pose.th);
+    sootAcc += h * (5 + load * (68 + veh.speed * 1.4));   // rychlejší auto roztáhne oblak na delší kus cesty
+    for (let n = 0; sootAcc >= 1 && n < 6; n++) {
+      sootAcc -= 1;
+      const p = car.exhaust[0], back = 1.2 + gas * 1.6 + rnd() * 0.9, tow = 0.24 + rnd() * 0.06, shade = 0.16 - 0.15 * load + rnd() * 0.02;
+      _v.set(p.x, p.y, p.z - rnd() * veh.speed * h);   // rozložené po dráze, ať za rychlým autem nejsou mezery
+      car.root.localToWorld(_v);
+      soot.spawn(
+        _v.x, _v.y, _v.z,
+        veh.vx * tow - sx * back + (rnd() - 0.5) * 0.9, 0.35 + rnd() * 0.7, veh.vz * tow - cz * back + (rnd() - 0.5) * 0.9,
+        shade, shade * 0.96, shade * 0.92,
+        0.26 + load * 0.16 + rnd() * 0.08,
+        0.7 + load * 0.8 + rnd() * 0.5,
+        0.18 + load * 0.50
       );
     }
   }
@@ -266,12 +310,14 @@ const Fx = (function () {
     const h = Math.min(dt, 0.05);
     smoke.step(h);
     sparks.step(h);
+    soot.step(h);
     fadeSkids(h);
     if (!alive || !car || !veh) return;
     const root = car.root;
 
     const gas = inp.gas ? 1 : 0;
-    exhaustAcc += h * (1.5 + gas * 7 + veh.rpm / 2800);
+    exhaustAcc += car.soot ? 0 : h * (1.5 + gas * 7 + veh.rpm / 2800);
+    if (car.soot) diesel(h, car, veh, gas, pose);
     let spawned = 0;
     while (exhaustAcc >= 1 && spawned < 3) {
       exhaustAcc -= 1;
@@ -297,6 +343,7 @@ const Fx = (function () {
     const slide = Math.abs(veh.vl || 0);
     const drift = (slide > 2.3 && veh.speed > 6) || (inp.hand && veh.speed > 5) || veh.wspin > 0.4;
     const airborne = veh.air > 0.08;
+    const pulls = !!car.frontDrive && veh.wspin > 0.4 && slide <= 2.3 && !inp.hand;   // s předním pohonem se protáčejí přední kola
     if (drift && !airborne) tireAcc += h * (8 + slide * 2);
     else tireAcc = Math.max(0, tireAcc - h * 4);
     const wheels = car.wheels;
@@ -306,7 +353,7 @@ const Fx = (function () {
       tireSpawned++;
       for (let w = 0; w < wheels.length; w++) {
         const wheel = wheels[w];
-        if (wheel.front && onRoad && !inp.hand) continue;
+        if (wheel.front !== pulls && onRoad && !inp.hand) continue;
         wheel.pivot.getWorldPosition(_v);
         const y = surfaceAt(_v.x, _v.z) + 0.08;
         if (onRoad) {
@@ -332,7 +379,7 @@ const Fx = (function () {
     if (onRoad && drift && !airborne) {
       let which = 0;
       for (let w = 0; w < wheels.length; w++) {
-        if (wheels[w].front) continue;
+        if (wheels[w].front !== pulls) continue;
         wheels[w].pivot.getWorldPosition(_v);
         const travel = veh.speed > 1 ? Math.atan2(veh.vx, veh.vz) : pose.th;
         dropSkid(which, _v.x, _v.z, surfaceAt(_v.x, _v.z) + 0.045, travel);

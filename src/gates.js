@@ -208,5 +208,10 @@ function buildStartGantry(scene) {
     drawLed(text, col);
   }
   setStage(0, 'START');
-  return { setStage: setStage };
+  // Kamera za vozem projíždí ve výšce tabule. Než k ní dojede, tabule se vysune nahoru, ať na okamžik nezakryje cestu.
+  function makeWay(cam) {
+    const d = Math.hypot(cam.x - f.x, cam.z - f.z), t = cam.y > f.y + 2.6 ? Math.max(0, Math.min(1, (14 - d) / 7)) : 0;
+    boardGrp.position.y = f.y + 5.2 + 3.4 * t * t * (3 - 2 * t);
+  }
+  return { setStage: setStage, makeWay: makeWay, board: boardGrp };
 }

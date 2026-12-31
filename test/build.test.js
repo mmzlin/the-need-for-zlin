@@ -30,7 +30,8 @@ test('každé auto má na každé trati kartu v menu, naladění i tabulku v dat
   ['track', 'cars'].forEach(function (n) { vm.runInContext(read('src/' + n + '.js'), ctx); });
   const G = vm.runInContext('({ TRACKS, CARS })', ctx), sql = read('server/times.sql'), html = read('src/index.html');
   const own = read('server/server.js').match(/\[([^\]]*)\]\.forEach\(function \(t\) \{ TABLES/)[1].match(/'\w*'/g).map(function (s) { return 'times' + s.slice(1, -1); });
-  const wanted = [];
+  const wanted = [], garage = read('src/game.js').match(/const GARAGE = \{(.*)\};/)[1], engine = read('src/engine.js');
+  Object.values(G.CARS).forEach(function (c) { assert.ok(garage.includes(c.id + ': [') && engine.includes(c.voice + ': { layers'), c.id); });
   Object.values(G.TRACKS).forEach(function (t) {
     assert.ok(html.includes('data-track="' + t.id + '"') && html.includes('data-best="' + t.id + '"'), t.id);
     Object.values(G.CARS).forEach(function (c) {

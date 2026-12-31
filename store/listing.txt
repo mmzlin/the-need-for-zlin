@@ -3,14 +3,14 @@ Primární jazyk výpisu: čeština. Angličtina je překlad výpisu, ne překla
 Název v obou obchodech: the need for zlin
 
 --- Play, krátký popis (limit 80) ---
-Dvě tratě ve Zlíně, dvě závodní auta, semafor, brány a čas v tabulce.
+Dvě tratě ve Zlíně, tři závodní auta, semafor, brány a čas v tabulce.
 
 --- Play, celý popis ---
 the need for zlin je časovka autem ulicemi Zlína. Vyberte si trať a auto.
 
 Jižní svahy: sjezd z ulice Okružní serpentinami do centra, cíl u Baťova mrakodrapu. Nad Stráněmi: skutečné ulice 1 : 1 kolem univerzity.
 
-Červené kupé s osmiválcem drží stopu a silně brzdí. Béžový ročník 1967 s boxerem vzadu má 144 koní a ochotný zadek. Každé auto má na každé trati vlastní tabulku.
+Červené kupé s osmiválcem drží stopu a silně brzdí. Béžový ročník 1967 s boxerem vzadu má 144 koní a ochotný zadek. Dodávka z roku 2000 má turbodiesel, táhne předkem a pořádně kouří. Každé auto má na každé trati vlastní tabulku.
 
 Start řídí semafor. Projeďte pěti kontrolními branami až do cíle. Mimo silnici auto zpomalí. Lampy a sloupy jsou pevné. Po dojezdu můžete zapsat přezdívku do tabulky časů, kterou sdílejí všichni hráči.
 
@@ -26,7 +26,7 @@ Zdarma.
 Závod ulicemi Zlína
 
 --- App Store, propagační text (limit 170) ---
-Dvě tratě ve Zlíně a dvě závodní auta. Semafor, pět bran, cíl a váš čas v tabulce všech hráčů. Bez účtu a bez reklam.
+Dvě tratě ve Zlíně a tři závodní auta. Semafor, pět bran, cíl a váš čas v tabulce všech hráčů. Bez účtu a bez reklam.
 
 --- App Store, klíčová slova (limit 100, čárka bez mezery, bez slov z názvu) ---
 závod,jízda,auto,časomíra,brána,jižní,svahy,baťa,arcade,driving
@@ -36,7 +36,7 @@ the need for zlin je časovka autem ulicemi Zlína. Vyberte si trať a auto.
 
 Jižní svahy: sjezd z ulice Okružní serpentinami do centra, cíl u Baťova mrakodrapu. Nad Stráněmi: skutečné ulice 1 : 1 kolem univerzity.
 
-Červené kupé s osmiválcem drží stopu a silně brzdí. Béžový ročník 1967 s boxerem vzadu má 144 koní a ochotný zadek. Každé auto má na každé trati vlastní tabulku.
+Červené kupé s osmiválcem drží stopu a silně brzdí. Béžový ročník 1967 s boxerem vzadu má 144 koní a ochotný zadek. Dodávka z roku 2000 má turbodiesel, táhne předkem a pořádně kouří. Každé auto má na každé trati vlastní tabulku.
 
 Start řídí semafor. Projeďte pěti kontrolními branami až do cíle. Mimo silnici auto zpomalí. Lampy a sloupy jsou pevné. Po dojezdu můžete zapsat přezdívku do tabulky časů, kterou sdílejí všichni hráči.
 
@@ -49,14 +49,14 @@ Mapové podklady trati Nad Stráněmi: přispěvatelé OpenStreetMap (ODbL) a Č
 Zdarma.
 
 --- English, Play short (limit 80) ---
-Two tracks in Zlín, two race cars. Lights, gates and your time on the board.
+Two tracks in Zlín, three race cars. Lights, gates and your time on the board.
 
 --- English, full description (Play and App Store) ---
 the need for zlin is a time trial through the streets of Zlín. Pick a track and a car.
 
 Jižní Svahy: down the bends from Okružní street to the Baťa skyscraper. Nad Stráněmi: real streets around the university, built 1:1.
 
-The red V8 coupé holds its line and brakes hard. The beige 1967 classic has a 144 hp flat-four in the back and a lively tail. Each car has its own leaderboard on each track.
+The red V8 coupé holds its line and brakes hard. The beige 1967 classic has a 144 hp flat-four in the back and a lively tail. The van from 2000 is a front-wheel-drive turbodiesel that smokes like one. Each car has its own leaderboard on each track.
 
 A traffic light starts the run. Drive through five checkpoint gates to the finish. Grass slows the car. Lamps and poles are solid. At the finish you can save a nickname and your time to a leaderboard shared by all players.
 
@@ -72,7 +72,7 @@ Free.
 A drive through Zlín
 
 --- English, promotional text (limit 170) ---
-Two tracks in Zlín and two race cars. Five gates, the finish, and your time on a shared leaderboard, no account. The interface is in Czech.
+Two tracks in Zlín and three race cars. Five gates, the finish, and your time on a shared leaderboard, no account. The interface is in Czech.
 
 --- English keywords (limit 100) ---
 race,drive,car,timetrial,bata,arcade,city,course,hills

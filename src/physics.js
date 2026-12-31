@@ -5,9 +5,10 @@ const Physics = (function () {
   const SPEC = { redline: 6800, idle: 900 };
   // Ladění vozu. top = nejvyšší rychlost v m/s, reach = rychlost, u které by došel výkon, gears = horní rychlosti stupňů.
   // Základ: 5 stupňů, maximum 120 km/h. Auto a trať si ho přeladí (CARS v cars.js).
-  // oversteer = jak plyn v zatáčce vytáčí zadek, liftOff = totéž při ubrání plynu, steer = citlivost řízení, lean = náklony karoserie
+  // oversteer = jak plyn v zatáčce vytáčí zadek (záporné = tlačí auto ven), liftOff = přetočení při ubrání plynu, steer = citlivost řízení, lean = náklony karoserie
+  // front = 1: pohon předních kol, launch = otáčky, ve kterých při rozjezdu zabírá spojka
   const BASE = { top: 33.33, reach: 38, power: 1, traction: 1, brake: 11, drag: 0.0013, grip: 1.1, gears: [9, 15.5, 22, 28, 33.33],
-    wheelBase: 2.6, radius: 0.318, halfWidth: 0.91, halfLength: 2.10, redline: 6800, idle: 900, oversteer: 0.24, liftOff: 0.1, steer: 1, lean: 1 };
+    wheelBase: 2.6, radius: 0.318, halfWidth: 0.91, halfLength: 2.10, redline: 6800, idle: 900, oversteer: 0.24, liftOff: 0.1, steer: 1, lean: 1, front: 0, launch: 2700 };
   const T = Object.assign({}, BASE);
   function use(car, trackId) {
     Object.assign(T, BASE, car.base, car.tune[trackId]);
@@ -37,17 +38,19 @@ const Physics = (function () {
     v.gear = g + 1;
     // otáčky drží poměr k rychlosti kol, při rozjezdu prokluzuje spojka
     let target = Math.max(SPEC.idle, Math.pow(Math.min(1, s / top[g]), 1.45) * (SPEC.redline - 50));   // mocnina roztáhne rozsah, ať je řazení slyšet
-    if (inp.gas && g === 0) target = Math.max(target, Math.min(4300, 2700 + s * 260));
+    if (inp.gas && g === 0) target = Math.max(target, Math.min(T.launch + 1600, T.launch + s * 260));
     if (v.air > 0.05 && inp.gas) target += 1500;
     target = Math.min(SPEC.redline + 200, target + v.wspin * 1500);
     v.rpm += (target - v.rpm) * (1 - Math.exp(-dt * 11));
-    v.spinF += (v.u / T.radius) * dt;
-    v.spinR += (v.u / T.radius + (v.air > 0.05 && inp.gas ? 40 : v.wspin * 45)) * dt;
+    const slip = v.air > 0.05 && inp.gas ? 40 : v.wspin * 45;   // protáčejí se jen poháněná kola
+    v.spinF += (v.u / T.radius + T.front * slip) * dt;
+    v.spinR += (v.u / T.radius + (1 - T.front) * slip) * dt;
   }
 
-  // Auto s pohonem zadních kol. Řízení a tah jsou odvozené z osvědčeného arkádového modelu, nad ním leží
+  // Auto s pohonem zadních kol (T.front = 1 předních). Řízení a tah jsou odvozené z osvědčeného arkádového modelu, nad ním leží
   // omezení přilnavosti zadní nápravy: výkon na zadní kola v zatáčce přetáčí, ruční brzda zadek uvolní,
-  // při brzdění se zadek odlehčí a přední náprava podtáčí. Na hřebenech kopců se auto zvedne do vzduchu.
+  // při brzdění se zadek odlehčí a přední náprava podtáčí. S předním pohonem plyn v zatáčce tlačí auto ven, protáčená kola
+  // hůř zatáčejí a zadek uvolní ubrání plynu nebo ruční brzda. Na hřebenech kopců se auto zvedne do vzduchu.
   function step(v, inp, dt, env) {
     const G = 9.81;
     if (isNaN(v.y)) { v.y = env.heightAt(v.x, v.z); v.gy = v.y; }
@@ -66,7 +69,7 @@ const Physics = (function () {
       a = -G * slope;
       if (gas) {
         let aEng = T.power * 6.2 * (1 - Math.pow(Math.min(1, Math.max(0, vf) / vmax), 2.2)) + T.power * 2.4 * Math.max(0, 1 - vf / 9);
-        const aTrac = 1.05 * T.traction * G * (0.55 + 0.05 * clamp(aEng / G, 0, 1)) * (1 - 0.45 * off) * (1 - 0.25 * clamp(Math.abs(v.vl) / 4, 0, 1));
+        const aTrac = 1.05 * T.traction * G * (0.55 + (T.front ? -0.05 : 0.05) * clamp(aEng / G, 0, 1)) * (1 - 0.45 * off) * (1 - 0.25 * clamp(Math.abs(v.vl) / 4, 0, 1));
         if (aEng > aTrac) { v.wspin += (clamp((aEng - aTrac) / 3, 0, 1) - v.wspin) * Math.min(1, dt * 10); aEng = aTrac * 0.95; }
         else v.wspin += (0 - v.wspin) * Math.min(1, dt * 6);
         a += aEng;
@@ -90,6 +93,7 @@ const Physics = (function () {
     const target = inp.axis ? clamp(inp.axis, -1, 1) : (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
     let maxSteer = 0.58 * T.steer / (1 + Math.abs(vfNew) / 22);
     maxSteer /= 1 + Math.pow(Math.max(0, Math.abs(vfNew) - 26) / 22, 2) * (T.top > 34 ? 1 : 0);   // nad 95 km/h klidnější řízení
+    maxSteer *= 1 - 0.3 * T.front * v.wspin;
     maxSteer *= 1 - 0.18 * brakeN * clamp(Math.abs(vfNew) / 20, 0, 1);
     v.delta += (target * maxSteer - v.delta) * Math.min(1, dt * 12);
     v.lever += ((inp.hand ? 1 : 0) - v.lever) * Math.min(1, dt * (inp.hand ? 14 : 7));
@@ -114,7 +118,7 @@ const Physics = (function () {
     let vlN = v.vx * rx + v.vz * rz;
     if (grounded) {
       let grip = GRIP_NORMAL * (1 - 0.3 * off);
-      grip *= 1 - 0.22 * gas * steerN * speedN - 0.28 * v.wspin;
+      if (!T.front) grip *= 1 - 0.22 * gas * steerN * speedN - 0.28 * v.wspin;   // tah ubírá zadním kolům přilnavost
       grip *= 1 - 0.08 * brakeN;
       grip *= T.grip;
       grip = grip + (GRIP_HAND - grip) * v.lever;

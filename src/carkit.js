@@ -271,6 +271,15 @@ const Kit = (function () {
     return new THREE.TubeGeometry(c, seg || pts.length * 6, r, sides || 8, !!closed);
   }
 
+  // převrátí souřadnice obrázku: u = vodorovně, v = svisle (nápis čitelný z druhé strany)
+  function flip(g, u, v) { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, u ? 1 - a.getX(i) : a.getX(i), v ? 1 - a.getY(i) : a.getY(i)); return g; }
+  // soustružený díl: profil [poloměr, výška podél osy] postavený na bod p ve směru n
+  function turned(prof, p, n, seg) {
+    const g = new THREE.LatheGeometry(prof.map(function (q) { return new THREE.Vector2(Math.max(0.0001, q[0]), q[1]); }), seg || 32);
+    g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n)).setPosition(p[0], p[1], p[2]));
+    return g;
+  }
+
   function at(g, x, y, z, rx, ry, rz, sx, sy, sz) {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0)),
       new THREE.Vector3(sx || 1, sy || sx || 1, sz || sx || 1));
@@ -423,7 +432,7 @@ const Kit = (function () {
 
   return {
     lin: lin, curve: curve, smooth: smooth, grid: grid, mirrorX: mirrorX, merge: merge, weld: weld, weldSoft: weldSoft, round: round, inset: inset, inside: inside,
-    lifted: lifted, patch: patch, ribbon: ribbon, rbox: rbox, extrudeX: extrudeX, tube: tube, strut: strut, wingMirror: wingMirror, at: at, Parts: Parts, wheels: wheels, insideSwitch: insideSwitch,
+    lifted: lifted, patch: patch, ribbon: ribbon, rbox: rbox, extrudeX: extrudeX, tube: tube, flip: flip, turned: turned, strut: strut, wingMirror: wingMirror, at: at, Parts: Parts, wheels: wheels, insideSwitch: insideSwitch,
     canvasTex: canvasTex, carbonTex: carbonTex, envMap: envMap
   };
 })();

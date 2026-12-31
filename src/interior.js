@@ -1,7 +1,7 @@
 // Kokpit pro pohled z kabiny. Je to samostatná scéna v souřadnicích vozu (+z dopředu, +x vlevo, y nahoru), kterou hra
 // vykreslí přes svět až po vymazání hloubky: nic se neořezává a interiér sedí v obraze i v kopci nebo při skoku.
 // Sloupky, střecha a kapota jsou tytéž plochy jako zvenku (CarBody), takže tvar uvnitř odpovídá karoserii.
-// Společné díly obou kabin (stěrače a déšť, rukavice, mapa, zrcátko, pohyb za jízdy) jsou v Interior.kit, kabina Brouka je v broukin.js.
+// Společné díly všech kabin (stěrače a déšť, rukavice, mapa, zrcátko, pohyb za jízdy) jsou v Interior.kit, další kabiny v broukin.js a dodavkain.js.
 const Interior = (function () {
   const EYE = [0.36, 1.20, -0.34], PITCH = -0.155, DX = 0.36;
 

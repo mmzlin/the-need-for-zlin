@@ -45,14 +45,14 @@ test('zápis hlídá meze, četnost a pořadí', async function () {
   assert.deepStrictEqual(rows.map(function (r) { return r.name; }), ['C', 'B']);
 });
 
-test('Brouk má na obou tratích vlastní tabulky', async function () {
+test('Brouk a dodávka mají na obou tratích vlastní tabulky', async function () {
   let n = 0;
-  for (const t of ['times_brouk', 'times_nad_brouk']) {
-    const res = await fetch(BASE + '/api/' + t, { method: 'POST', body: '{"name":"Brouk","ms":49}', headers: { 'X-Forwarded-For': '4.4.4.' + n++ } });
+  for (const t of ['times_brouk', 'times_nad_brouk', 'times_dodavka', 'times_nad_dodavka']) {
+    const res = await fetch(BASE + '/api/' + t, { method: 'POST', body: JSON.stringify({ name: t, ms: 49 }), headers: { 'X-Forwarded-For': '4.4.4.' + n++ } });
     assert.strictEqual(res.status, 200);
-    assert.deepStrictEqual((await (await fetch(BASE + '/api/' + t)).json()).map(function (r) { return r.name; }), ['Brouk']);
+    assert.deepStrictEqual((await (await fetch(BASE + '/api/' + t)).json()).map(function (r) { return r.name; }), [t.slice(0, 16)]);
   }
-  assert.ok((await (await fetch(BASE + '/api/times')).json()).every(function (r) { return r.name !== 'Brouk'; }));
+  assert.ok((await (await fetch(BASE + '/api/times')).json()).every(function (r) { return !/^times/.test(r.name); }));
 });
 
 test('tabulka drží jen 10 nejrychlejších časů', async function () {

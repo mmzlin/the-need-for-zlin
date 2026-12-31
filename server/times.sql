@@ -1,8 +1,10 @@
 -- Sdílené tabulky časů: každá trať a každé auto má vlastní.
---   public.times            Jižní svahy, kupé
---   public.times_nad        Nad Stráněmi, kupé
---   public.times_brouk      Jižní svahy, Brouk
---   public.times_nad_brouk  Nad Stráněmi, Brouk
+--   public.times              Jižní svahy, kupé
+--   public.times_nad          Nad Stráněmi, kupé
+--   public.times_brouk        Jižní svahy, Brouk
+--   public.times_nad_brouk    Nad Stráněmi, Brouk
+--   public.times_dodavka      Jižní svahy, dodávka
+--   public.times_nad_dodavka  Nad Stráněmi, dodávka
 -- Skript jde pustit opakovaně i nad živou databází. Existující časy nemění ani nemaže.
 -- RLS: kdokoli čte a vkládá platný čas, nikdo přes Data API nemění ani nemaže.
 begin;
@@ -39,17 +41,37 @@ create table if not exists public.times_nad_brouk (
   constraint times_nad_brouk_name_len check (char_length(name) between 1 and 16),
   constraint times_nad_brouk_ms_range check (ms >= 20 and ms <= 3600)
 );
+create table if not exists public.times_dodavka (
+  id bigint generated always as identity primary key,
+  name text not null,
+  ms double precision not null,
+  ts bigint not null,
+  constraint times_dodavka_name_len check (char_length(name) between 1 and 16),
+  constraint times_dodavka_ms_range check (ms >= 20 and ms <= 3600)
+);
+create table if not exists public.times_nad_dodavka (
+  id bigint generated always as identity primary key,
+  name text not null,
+  ms double precision not null,
+  ts bigint not null,
+  constraint times_nad_dodavka_name_len check (char_length(name) between 1 and 16),
+  constraint times_nad_dodavka_ms_range check (ms >= 20 and ms <= 3600)
+);
 create index if not exists times_ms_ts_idx on public.times (ms asc, ts asc);
 create index if not exists times_nad_ms_ts_idx on public.times_nad (ms asc, ts asc);
 create index if not exists times_brouk_ms_ts_idx on public.times_brouk (ms asc, ts asc);
 create index if not exists times_nad_brouk_ms_ts_idx on public.times_nad_brouk (ms asc, ts asc);
+create index if not exists times_dodavka_ms_ts_idx on public.times_dodavka (ms asc, ts asc);
+create index if not exists times_nad_dodavka_ms_ts_idx on public.times_nad_dodavka (ms asc, ts asc);
 
 alter table public.times enable row level security;
 alter table public.times_nad enable row level security;
 alter table public.times_brouk enable row level security;
 alter table public.times_nad_brouk enable row level security;
-revoke all on table public.times, public.times_nad, public.times_brouk, public.times_nad_brouk from anon, authenticated;
-grant select, insert on table public.times, public.times_nad, public.times_brouk, public.times_nad_brouk to anon, authenticated;
+alter table public.times_dodavka enable row level security;
+alter table public.times_nad_dodavka enable row level security;
+revoke all on table public.times, public.times_nad, public.times_brouk, public.times_nad_brouk, public.times_dodavka, public.times_nad_dodavka from anon, authenticated;
+grant select, insert on table public.times, public.times_nad, public.times_brouk, public.times_nad_brouk, public.times_dodavka, public.times_nad_dodavka to anon, authenticated;
 
 drop policy if exists times_select on public.times;
 create policy times_select on public.times for select to anon, authenticated using (true);
@@ -70,6 +92,16 @@ drop policy if exists times_nad_brouk_select on public.times_nad_brouk;
 create policy times_nad_brouk_select on public.times_nad_brouk for select to anon, authenticated using (true);
 drop policy if exists times_nad_brouk_insert on public.times_nad_brouk;
 create policy times_nad_brouk_insert on public.times_nad_brouk for insert to anon, authenticated
+  with check (char_length(name) between 1 and 16 and ms >= 20 and ms <= 3600);
+drop policy if exists times_dodavka_select on public.times_dodavka;
+create policy times_dodavka_select on public.times_dodavka for select to anon, authenticated using (true);
+drop policy if exists times_dodavka_insert on public.times_dodavka;
+create policy times_dodavka_insert on public.times_dodavka for insert to anon, authenticated
+  with check (char_length(name) between 1 and 16 and ms >= 20 and ms <= 3600);
+drop policy if exists times_nad_dodavka_select on public.times_nad_dodavka;
+create policy times_nad_dodavka_select on public.times_nad_dodavka for select to anon, authenticated using (true);
+drop policy if exists times_nad_dodavka_insert on public.times_nad_dodavka;
+create policy times_nad_dodavka_insert on public.times_nad_dodavka for insert to anon, authenticated
   with check (char_length(name) between 1 and 16 and ms >= 20 and ms <= 3600);
 
 -- Hra ukazuje 10 nejlepších. V každé tabulce zůstává 1000 časů, strop je jen pojistka proti zahlcení.
@@ -100,6 +132,12 @@ create trigger times_brouk_trim_ai after insert on public.times_brouk
 drop trigger if exists times_nad_brouk_trim_ai on public.times_nad_brouk;
 create trigger times_nad_brouk_trim_ai after insert on public.times_nad_brouk
   for each statement execute function public.times_trim();
+drop trigger if exists times_dodavka_trim_ai on public.times_dodavka;
+create trigger times_dodavka_trim_ai after insert on public.times_dodavka
+  for each statement execute function public.times_trim();
+drop trigger if exists times_nad_dodavka_trim_ai on public.times_nad_dodavka;
+create trigger times_nad_dodavka_trim_ai after insert on public.times_nad_dodavka
+  for each statement execute function public.times_trim();
 
 commit;
 
@@ -112,4 +150,8 @@ select 'Nad Stráněmi, kupé' as tabulka, count(*) as casu, min(ms) as nejlepsi
 union all
 select 'Jižní svahy, Brouk' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times_brouk
 union all
-select 'Nad Stráněmi, Brouk' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times_nad_brouk;
+select 'Nad Stráněmi, Brouk' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times_nad_brouk
+union all
+select 'Jižní svahy, dodávka' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times_dodavka
+union all
+select 'Nad Stráněmi, dodávka' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times_nad_dodavka;

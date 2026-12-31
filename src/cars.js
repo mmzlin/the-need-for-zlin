@@ -21,6 +21,15 @@ const CARS = {
       svahy: { top: 33.33, power: 0.96, traction: 1.12, reach: 37, brake: 10.4, drag: 0.0016, grip: 1.04, gears: [10, 17.5, 25.5, 33.33] },
       nad: { top: 51.4, reach: 63, power: 1.6, traction: 1.72, brake: 14.8, drag: 0.001, grip: 1.23, gears: [15, 26.5, 38.5, 51.4] }
     }
+  },
+  dodavka: {
+    id: 'dodavka', key: '-dodavka', table: '_dodavka', name: 'Dodávka TD', record: 'Rekord dodávky', voice: 'diesel',
+    // přední pohon, dlouhý rozvor, vysoké těžiště a těžká karoserie: plyn v zatáčce ji tlačí ven, ubrání ji stočí; diesel táhne odspodu a točí jen do 4 800
+    base: { wheelBase: 2.933, radius: 0.33, halfWidth: 1.0, halfLength: 2.42, redline: 4800, idle: 820, launch: 1900, front: 1, oversteer: -0.1, liftOff: 0.24, steer: 1.04, lean: 1.75 },
+    tune: {
+      svahy: { top: 33.33, power: 0.86, traction: 1, reach: 36.5, brake: 10, drag: 0.002, grip: 1, gears: [8.5, 14.5, 21.5, 28, 33.33] },
+      nad: { top: 45.84, reach: 57, power: 1.34, traction: 1.44, brake: 13.6, drag: 0.0013, grip: 1.16, gears: [11, 19.5, 28.5, 37.5, 45.84] }
+    }
   }
 };
 let CAR = (function () {

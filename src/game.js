@@ -96,8 +96,11 @@
   const mirrorTurn = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.03, 0, 0));
   let mirrorTick = 0;
   // Vybrané auto: model a kabina. Postaví se, až když je potřeba, a zůstanou připravené pro další výměnu.
+  const GARAGE = { kupe: [makeCar, Interior], brouk: [makeBrouk, BroukInterior], dodavka: [makeDodavka, DodavkaInterior] };
+  // odkud se na auto dívá kamera: odstup a výška za vozem, střed záběru a potřebné místo v menu (m), poloha zpětné kamery; vysoké auto má vlastní
+  const VIEW = { back: 8.5, up: 3.4, look: 0.62, frame: [5.4, 2.3], mirror: [0, 1.15, -2.2] };
   const rigs = {};
-  let carModel = null, cockpit = null;
+  let carModel = null, cockpit = null, view = VIEW;
   let lastBrake = null, lastReverse = null;   // co právě svítí vzadu, null = nastavit znovu
   function shine(rig) {   // odlesky podle aktuální oblohy
     const mats = new Set([rig.model.paint, rig.model.mats.paintPlain]);
@@ -109,7 +112,7 @@
   function buildCockpit() {
     const rig = rigs[CAR.id], m = rig.model;
     if (!rig.cockpit) {
-      rig.cockpit = (CAR.id === 'brouk' ? BroukInterior : Interior).build({ mirrorTex: mirrorRT && mirrorRT.texture, env: envRT.texture, road: ROAD, bodyGeo: m.bodyGeo, cabinGeo: m.cabin.geometry, skin: m.skin, paint: m.paint, plain: m.mats.paintPlain, stripe: m.mats.stripe });
+      rig.cockpit = GARAGE[CAR.id][1].build({ mirrorTex: mirrorRT && mirrorRT.texture, env: envRT.texture, road: ROAD, bodyGeo: m.bodyGeo, cabinGeo: m.cabin.geometry, skin: m.skin, paint: m.paint, plain: m.mats.paintPlain, stripe: m.mats.stripe });
       sharpen(rig.cockpit.scene);
     }
     cockpit = rig.cockpit;
@@ -117,12 +120,13 @@
   function useCar() {
     if (carModel) scene.remove(carModel.root);
     if (!rigs[CAR.id]) {
-      rigs[CAR.id] = { model: (CAR.id === 'brouk' ? makeBrouk : makeCar)(envRT.texture), cockpit: null };
+      rigs[CAR.id] = { model: GARAGE[CAR.id][0](envRT.texture), cockpit: null };
       sharpen(rigs[CAR.id].model.root);
     }
     const rig = rigs[CAR.id];
     carModel = rig.model;
     cockpit = rig.cockpit;
+    view = Object.assign({}, VIEW, carModel.view);
     shine(rig);
     scene.add(carModel.root);
     headlights.forEach(function (l, i) {
@@ -1086,12 +1090,12 @@
     const f = frame.getBoundingClientRect(), s = el.stage.getBoundingClientRect(), W = f.width, H = f.height;
     if (!W || !H) return;
     if (!reduceMotion) menuT += dt;
-    const room = Math.min(s.width / 5.4, s.height / 2.3);   // bodů na metr, aby se auto vešlo celé
-    const dist = Math.max(6.5, Math.min(17, H / (2 * Math.tan(MENU_FOV * Math.PI / 360) * Math.max(room, 1))));
+    const room = Math.min(s.width / view.frame[0], s.height / view.frame[1]);   // bodů na metr, aby se auto vešlo celé
+    const dist = Math.max(6.5, Math.min(17 * view.frame[0] / VIEW.frame[0], H / (2 * Math.tan(MENU_FOV * Math.PI / 360) * Math.max(room, 1))));
     const a = pose.th + SHOW.angle + 0.16 * Math.sin(menuT * 0.2), py = carModel.root.position.y;
     camera.position.set(pose.x + Math.sin(a) * dist, 0, pose.z + Math.cos(a) * dist);
     camera.position.y = Math.max(py + 0.9 + dist * 0.07, heightAt(camera.position.x, camera.position.z) + 0.7);
-    camera.lookAt(camLook.set(pose.x, py + 0.62, pose.z));
+    camera.lookAt(camLook.set(pose.x, py + view.look, pose.z));
     camera.fov = MENU_FOV;
     camera.setViewOffset(W, H, f.left + W / 2 - s.left - s.width / 2, f.top + H / 2 - s.top - s.height / 2, W, H);
   }
@@ -1113,8 +1117,8 @@
       dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
       camYaw += dyaw * (1 - Math.exp(-dt * 4.5));
       const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
-      const D = camMode === 0 ? 8.5 : 16;
-      const H = camMode === 0 ? 3.4 : 6.5;
+      const D = camMode === 0 ? view.back : 16;
+      const H = camMode === 0 ? view.up : 6.5;
       camTarget.set(px - fx * D, py + H, pz - fz * D);
       const floor = heightAt(camTarget.x, camTarget.z) + 1.5;
       if (camTarget.y < floor) camTarget.y = floor;
@@ -1124,6 +1128,7 @@
       camera.lookAt(camLook);
       fov += ((60 + speedFov + kick) - fov) * (1 - Math.exp(-dt * 3));
     }
+    START.makeWay(camera.position);
     if (started) camera.fov = Quality.fitFov(fov, camera.aspect, camMode === 2 ? 62 : 50);
     trauma = Math.max(0, trauma - 1.35 * dt);
     shakeTime += dt;
@@ -1288,7 +1293,7 @@
   // Pohled z kabiny má dva průchody: svět a přes něj interiér se smazanou hloubkou, takže ho nic neořezává.
   function drawFrame() {
     if (inCabin() && mirrorRT && mirrorTick++ % 3 === 0) {
-      mirrorCam.position.set(0, 1.15, -2.2).applyQuaternion(carModel.root.quaternion).add(carModel.root.position);
+      mirrorCam.position.fromArray(view.mirror).applyQuaternion(carModel.root.quaternion).add(carModel.root.position);
       mirrorCam.quaternion.copy(carModel.root.quaternion).multiply(mirrorTurn);
       renderer.shadowMap.autoUpdate = false;
       Weather.mirrorFog(true);

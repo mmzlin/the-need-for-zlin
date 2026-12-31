@@ -96,13 +96,7 @@ function makeBrouk(envMap) {
   };
   const P = Kit.Parts(), SD = B.onSide, TP = B.onTop, NS = B.onNose, SC = B.onScreen, RR = B.onRear, FL = B.onFlank, FF = B.onFront, RF = B.onRearF, W = B.WIN;
   const curve3 = function (l) { return new THREE.CatmullRomCurve3(l.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); })); };
-  const flip = function (g, u, v) { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, u ? 1 - a.getX(i) : a.getX(i), v ? 1 - a.getY(i) : a.getY(i)); return g; };
-  // soustružený díl: profil [poloměr, výška podél osy], postavený na bod p ve směru n
-  const turned = function (prof, p, n, seg) {
-    const g = new THREE.LatheGeometry(prof.map(function (q) { return new THREE.Vector2(Math.max(0.0001, q[0]), q[1]); }), seg || 32);
-    g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n)).setPosition(p[0], p[1], p[2]));
-    return g;
-  };
+  const flip = Kit.flip, turned = Kit.turned;
   const smoothLine = function (l, n) { const c = curve3(l.map(function (p) { return [p[0], p[1], 0]; })), out = []; for (let i = 0; i <= n; i++) { const p = c.getPoint(i / n); out.push([Math.max(0, p.x), p.y]); } return out; };
   const dir = function (x, y, z) { return new THREE.Vector3(x, y, z).normalize(); };
 

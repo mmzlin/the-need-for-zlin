@@ -207,18 +207,18 @@ test('naladění vozu: první trať zůstává na 120 km/h, druhá je rychlejš�
   assert.ok(top(N, 6)[0] > top(W, 6)[0] * 1.35, 'zrychlení druhé trati je málo vyšší');
 });
 
-test('Brouk projede obě tratě bez nárazu a drží svoje maximum', function () {
+test('Brouk i dodávka projedou obě tratě bez nárazu a drží svoje maximum', function () {
   const flat = { heightAt: function () { return 0; }, roadDistAt: function () { return 0; } };
-  [[W, 'svahy', 105, 4], [N, 'nad', 175, 4]].forEach(function (q) {
-    const w = q[0], P = w.Physics;
-    P.use(w.CARS.brouk, q[1]);
+  [[W, 'svahy', 105, 4, 'brouk'], [N, 'nad', 175, 4, 'brouk'], [W, 'svahy', 105, 5, 'dodavka'], [N, 'nad', 155, 5, 'dodavka']].forEach(function (q) {
+    const w = q[0], P = w.Physics, car = w.CARS[q[4]];
+    P.use(car, q[1]);
     try {
       const r = drive(w, 15);
-      assert.deepStrictEqual([r.passed, r.hits], [6, 0], q[1] + ' ' + JSON.stringify(r.places.slice(0, 3)));
+      assert.deepStrictEqual([r.passed, r.hits], [6, 0], q[4] + ' ' + q[1] + ' ' + JSON.stringify(r.places.slice(0, 3)));
       const v = P.createVehicle();
       P.resetVehicle(v, 0, 0, 0);
       for (let k = 0; k < 40 * 240; k++) { P.step(v, { gas: true }, 1 / 240, flat); assert.ok(v.rpm <= P.SPEC.redline + 201); }
-      assert.ok(v.speed > q[2] / 3.6 && v.speed <= w.CARS.brouk.tune[q[1]].top + 0.1, q[1] + ' ' + v.speed * 3.6);
+      assert.ok(v.speed > q[2] / 3.6 && v.speed <= car.tune[q[1]].top + 0.1, q[4] + ' ' + q[1] + ' ' + v.speed * 3.6);
       assert.strictEqual(v.gear, q[3]);
       // smyk na ruční brzdu se dá vyrovnat a auto nezůstane v hodinách
       for (let k = 0; k < 0.5 * 240; k++) P.step(v, { left: true, hand: true }, 1 / 240, flat);
@@ -226,6 +226,28 @@ test('Brouk projede obě tratě bez nárazu a drží svoje maximum', function ()
       assert.ok(isFinite(v.x) && v.speed < 30);
     } finally { P.use(w.CARS.kupe, q[1]); }
   });
+});
+
+test('dodávka táhne předkem: protáčí přední kola, plyn v zatáčce ji tlačí ven a ubrání ji stočí', function () {
+  const flat = { heightAt: function () { return 0; }, roadDistAt: function () { return 0; } }, P = N.Physics;
+  const turn = function (gas) {   // stočení za sekundu v zatáčce při stejné rychlosti
+    const v = P.createVehicle();
+    P.resetVehicle(v, 0, 0, 0);
+    v.vz = 15; v.u = 15; v.prevGas = 1;
+    for (let i = 0; i < 240; i++) { P.step(v, { left: true, gas: gas }, 1 / 240, flat); const k = 15 / Math.max(1, v.speed); v.vx *= k; v.vz *= k; }
+    return v.th;
+  };
+  try {
+    P.use(N.CARS.dodavka, 'nad');
+    const v = P.createVehicle();
+    P.resetVehicle(v, 0, 0, 0);
+    for (let i = 0; i < 120; i++) P.step(v, { gas: true }, 1 / 240, flat);
+    assert.ok(v.spinF > v.spinR + 1, 'přední ' + v.spinF + ', zadní ' + v.spinR);
+    const push = turn(true), tuck = turn(false);
+    P.use(N.CARS.brouk, 'nad');
+    const rear = turn(true), off = turn(false);
+    assert.ok(push < tuck && rear > off, [push, tuck, rear, off].join(' '));
+  } finally { P.use(N.CARS.kupe, 'nad'); }
 });
 
 test('výměna auta vrátí vlastnosti kupé přesně tam, kde byly', function () {
@@ -238,7 +260,7 @@ test('výměna auta vrátí vlastnosti kupé přesně tam, kde byly', function (
 
 test('smyčky motoru navazují beze švu a nepřebuzují', function () {
   const E = require('../src/engine.js');
-  ['boxer', 'v8'].forEach(function (voice) { E.use(voice); [0, 3, 6].map(function (i) { return E.layers()[i]; }).forEach(function (rpm) {
+  ['boxer', 'diesel', 'v8'].forEach(function (voice) { E.use(voice); [0, 3, 6].map(function (i) { return E.layers()[i]; }).forEach(function (rpm) {
     [true, false].forEach(function (on) {
       E.get(rpm, on).forEach(function (d) {
         let peak = 0, step = 0;

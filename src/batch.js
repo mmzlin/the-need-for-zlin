@@ -2,7 +2,7 @@
 // 1) drobné pevné díly se stejným materiálem se v jednom dílku mapy slijí do jedné sítě,
 // 2) stěny domů se stejným materiálem se kreslí naráz,
 // 3) instancované stromy, keře a město i síť terénu se rozdělí na dílky, aby se kreslilo jen to, co je v záběru.
-// Volá se jednou, na konci buildWorld. Co se hýbe (lampy), zůstává stranou.
+// Volá se jednou, na konci buildWorld. Co se hýbe (lampy, tabule na startu), zůstává stranou.
 const BATCH_CELL = 180;
 const SPLIT_MIN_TRIS = 8000;   // menší skupiny je levnější kreslit vcelku
 
@@ -162,9 +162,9 @@ function canMerge(o) {
     !o.children.length && a.position && a.normal && a.uv;
 }
 
-function batchStatic(scene) {
+function batchStatic(scene, movable) {
   scene.updateMatrixWorld(true);
-  const moving = new Set(LAMPS.map(function (l) { return l.group; }));
+  const moving = new Set(LAMPS.map(function (l) { return l.group; }).concat(movable));
   const groups = new Map();
   const instanced = [];
   const large = [];

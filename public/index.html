@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>the need for zlin</title>
-<meta name="description" content="the need for zlin: 3D závod v ulicích Zlína. Dvě tratě, dvě auta, semafor, kontrolní brány a sdílené tabulky nejlepších časů.">
+<meta name="description" content="the need for zlin: 3D závod v ulicích Zlína. Dvě tratě, tři auta, semafor, kontrolní brány a sdílené tabulky nejlepších časů.">
 <meta name="theme-color" content="#23272b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="NFZ">
 <meta property="og:type" content="website">
 <meta property="og:title" content="the need for zlin">
-<meta property="og:description" content="the need for zlin: 3D závod v ulicích Zlína. Dvě tratě, dvě auta, semafor, kontrolní brány a sdílené tabulky nejlepších časů.">
+<meta property="og:description" content="the need for zlin: 3D závod v ulicích Zlína. Dvě tratě, tři auta, semafor, kontrolní brány a sdílené tabulky nejlepších časů.">
 <meta property="og:url" content="https://mmzlin.github.io/the-need-for-zlin/">
 <meta property="og:image" content="https://mmzlin.github.io/the-need-for-zlin/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -399,11 +399,12 @@ kbd { min-width: 1.2em; padding: 2px 7px; border-radius: 5px; background: var(--
 .card .credits { font-size: 13px; }
 
 .tracks { display: grid; gap: 8px; }
-.cars { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.cars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .car {
   display: grid;
   justify-items: start;
-  padding: 8px 12px 9px;
+  align-content: start;
+  padding: 8px 10px 9px;
   background: var(--soft);
   color: var(--line);
   font-weight: 500;
@@ -411,11 +412,11 @@ kbd { min-width: 1.2em; padding: 2px 7px; border-radius: 5px; background: var(--
   line-height: 1.3;
   text-align: left;
 }
-.car svg { width: 100%; max-width: 132px; height: 46px; fill: currentColor; }
+.car svg { width: 100%; height: 48px; fill: currentColor; }
 .car .win { fill: var(--asphalt); }
 .car .wing { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .car circle { fill: var(--asphalt); stroke: currentColor; stroke-width: 2.4; }
-.car .name { font-size: 19px; font-weight: 800; font-style: italic; line-height: 1.2; white-space: nowrap; }
+.car .name { font-size: 16.5px; font-weight: 800; font-style: italic; line-height: 1.2; white-space: nowrap; }
 .car .facts { opacity: 0.8; }
 .car:hover { background: rgba(255, 255, 255, 0.16); }
 .car[aria-pressed=true], .car[aria-pressed=true]:hover { background: var(--line); color: var(--asphalt); }
@@ -466,9 +467,9 @@ kbd { min-width: 1.2em; padding: 2px 7px; border-radius: 5px; background: var(--
   .home .trk { grid-template-columns: 116px minmax(0, 1fr); padding: 14px 18px 14px 14px; font-size: 17px; }
   .home .trk svg { width: 116px; height: 88px; }
   .home .trk .name { font-size: 27px; }
-  .home .car { padding: 12px 16px 13px; font-size: 16px; }
-  .home .car svg { max-width: 170px; height: 60px; }
-  .home .car .name { font-size: 24px; }
+  .home .car { padding: 12px 13px 13px; font-size: 15px; }
+  .home .car svg { height: 62px; }
+  .home .car .name { font-size: 21px; }
   #go { min-height: 74px; font-size: 31px; }
 }
 /* Menší okna a telefony na šířku: vlevo auto, vpravo výběr trati. Tabulka je pod tlačítkem. */
@@ -492,9 +493,9 @@ kbd { min-width: 1.2em; padding: 2px 7px; border-radius: 5px; background: var(--
   .trk svg { width: 100%; height: 58px; }
   .trk .name { font-size: 17px; }
   .trk .facts, .car .facts { display: none; }
-  .car { display: flex; align-items: center; gap: 0 10px; padding: 6px 10px; min-height: 44px; }
-  .car svg { flex: none; width: 58px; height: 22px; }
-  .car .name { font-size: 16px; line-height: 1.1; }
+  .car { justify-items: center; align-content: center; gap: 2px; padding: 5px 6px 6px; min-height: 44px; text-align: center; }
+  .car svg { height: 28px; }
+  .car .name { font-size: 15.5px; line-height: 1.1; }
   #go { min-height: 52px; font-size: 22px; }
 }
 @media (orientation: landscape) and (max-width: 1099px) and (min-height: 521px) {
@@ -515,8 +516,8 @@ kbd { min-width: 1.2em; padding: 2px 7px; border-radius: 5px; background: var(--
 }
 @media (orientation: portrait) and (min-width: 700px) {
   #start { background: linear-gradient(0deg, rgba(24, 28, 32, 0.96) 0, rgba(24, 28, 32, 0.84) 520px, rgba(24, 28, 32, 0) 740px), linear-gradient(180deg, rgba(24, 28, 32, 0.66) 0, rgba(24, 28, 32, 0) 170px); }
-  .home .car { padding: 12px 16px; }
-  .home .car svg { width: 110px; height: 40px; }
+  .home .car { padding: 12px; }
+  .home .car svg { height: 58px; }
   .home .car .name { font-size: 22px; }
   .home .about { display: block; }
   .home .trk svg { height: 130px; }
@@ -525,9 +526,11 @@ kbd { min-width: 1.2em; padding: 2px 7px; border-radius: 5px; background: var(--
 }
 /* Nízké a úzké telefony: menší mapky a obrysy aut, ať zbude místo na samotné auto */
 @media (max-width: 480px) {
-  .car { gap: 0 7px; padding: 5px 8px; }
-  .car svg { width: 45px; height: 17px; }
   .car .name { font-size: 14px; }
+}
+@media (max-width: 350px) {
+  .car { padding: 5px 3px 6px; }
+  .car .name { font-size: 13px; }
 }
 @media (max-width: 1099px) and (orientation: portrait) and (max-height: 640px) {
   .home .mark { font-size: 32px; }
@@ -539,13 +542,12 @@ kbd { min-width: 1.2em; padding: 2px 7px; border-radius: 5px; background: var(--
   .home .pick { gap: 7px; }
   .home .trk { padding: 5px 10px; }
   .home .trk svg { height: 38px; }
-  .car { padding: 4px 8px; }
-  .car svg { width: 45px; height: 17px; }
+  .car { padding: 3px 5px 4px; }
+  .car svg { height: 21px; }
   .car .name { font-size: 14px; }
 }
 @media (orientation: landscape) and (max-width: 700px) and (max-height: 520px) {
-  .car { gap: 0 5px; padding: 4px 6px; }
-  .car svg { width: 34px; height: 13px; }
+  .car { padding: 3px 3px 4px; }
   .car .name { font-size: 13px; }
 }
 @media (max-width: 1099px) and (orientation: landscape) and (max-height: 310px) {
@@ -831,14 +833,19 @@ button, .card { touch-action: manipulation; }
       <div class="pick">
         <div class="cars" role="group" aria-label="Auto">
           <button type="button" class="car" data-car="kupe" aria-pressed="false">
-            <svg viewBox="0 0 102 36" aria-hidden="true"><path d="M7.200,28.700L7.200,22.600 7.900,21.200 8.600,20.700 15.700,18.100 26.300,15.500 32.700,14.900 43.300,9.900 49.600,6.900 56.700,6.900 63.800,7.600 67.300,9.500 79.400,13.200 84.300,14.100 94.200,14.800 94.200,28.700H87.900A8.200,8.200 0 0 0 71.500,28.700H34.600A8.200,8.200 0 0 0 18.200,28.700Z"/><path class="win" d="M39.500,14.300 48.800,9.300 62.500,9.500 72,13.700Z"/><path d="M85,13.800 88,7.200M84,6.600H98.500" class="wing"/><circle cx="26.400" cy="28" r="6.200"/><circle cx="79.700" cy="28" r="6.200"/></svg>
+            <svg viewBox="0 -12 102 48" aria-hidden="true"><path d="M7.200,28.700L7.200,22.600 7.900,21.200 8.600,20.700 15.700,18.100 26.300,15.500 32.700,14.900 43.300,9.900 49.600,6.900 56.700,6.900 63.800,7.600 67.300,9.500 79.400,13.200 84.300,14.100 94.200,14.800 94.200,28.700H87.900A8.200,8.200 0 0 0 71.500,28.700H34.600A8.200,8.200 0 0 0 18.200,28.700Z"/><path class="win" d="M39.500,14.300 48.800,9.300 62.500,9.500 72,13.700Z"/><path d="M85,13.800 88,7.200M84,6.600H98.500" class="wing"/><circle cx="26.400" cy="28" r="6.200"/><circle cx="79.700" cy="28" r="6.200"/></svg>
             <span class="name">Kupé V8</span>
             <span class="facts">drží stopu, silně brzdí</span>
           </button>
           <button type="button" class="car" data-car="brouk" aria-pressed="false">
-            <svg viewBox="0 0 102 36" aria-hidden="true"><path d="M15.400,28.700L15.800,23 17.100,21 19.900,17.500 24.900,14.200 29.800,12.400 36.900,11.600 39.700,10.500 43.300,7.400 45.400,4.400 48.900,3.700 53.900,3.500 61,3.900 65.200,4.800 69.500,6.900 73,9.700 76.500,12 80.100,15.300 83.600,19.500 85.700,24 85.700,28.700H82.800A8.200,8.200 0 0 0 66.400,28.700H33.600A8.200,8.200 0 0 0 17.200,28.700Z"/><path class="win" d="M42.200,12.200 47.400,6.400 57,6 57,12.200ZM59.500,12.200 59.500,6 65.800,7 72,12.200Z"/><path d="M77,11.500 81.500,7.200M76.500,6.700H88.500" class="wing"/><circle cx="25.400" cy="28" r="6.200"/><circle cx="74.600" cy="28" r="6.200"/></svg>
+            <svg viewBox="0 -12 102 48" aria-hidden="true"><path d="M15.400,28.700L15.800,23 17.100,21 19.900,17.500 24.900,14.200 29.800,12.400 36.900,11.600 39.700,10.500 43.300,7.400 45.400,4.400 48.900,3.700 53.900,3.500 61,3.900 65.200,4.800 69.500,6.900 73,9.700 76.500,12 80.100,15.300 83.600,19.500 85.700,24 85.700,28.700H82.800A8.200,8.200 0 0 0 66.400,28.700H33.600A8.200,8.200 0 0 0 17.200,28.700Z"/><path class="win" d="M42.200,12.200 47.400,6.400 57,6 57,12.200ZM59.500,12.200 59.500,6 65.800,7 72,12.200Z"/><path d="M77,11.500 81.500,7.200M76.500,6.700H88.500" class="wing"/><circle cx="25.400" cy="28" r="6.200"/><circle cx="74.600" cy="28" r="6.200"/></svg>
             <span class="name">Brouk 1500</span>
             <span class="facts">1967, 144 koní vzadu</span>
+          </button>
+          <button type="button" class="car" data-car="dodavka" aria-pressed="false">
+            <svg viewBox="0 -12 102 48" aria-hidden="true"><path d="M1.300,28.700L0.900,23.400 2.200,15.100 15.700,5.600 29.100,-2.900 33.400,-5.300 42.600,-6.100 90,-6 95,-5.400 96.700,-4 98.500,10.700 98.500,28.700H87.300A8.200,8.200 0 0 0 70.900,28.700H27.200A8.200,8.200 0 0 0 10.800,28.700Z"/><path class="win" d="M22.400,8.600 32.600,-3.300H41.900V8.100H28.500ZM45.600,8.100V-3.300H67.300V8.100ZM70.500,8.100V-3.300H91.700L92.500,8.100Z"/><path d="M89.500,-7 92,-9.200M89,-8.600 100,-11" class="wing"/><path d="M32.800,-5V-10.200L36.600,-10.900V-5.400Z"/><circle cx="19" cy="28" r="6.400"/><circle cx="79.100" cy="28" r="6.400"/></svg>
+            <span class="name">Dodávka TD</span>
+            <span class="facts">2000, diesel, táhne předkem</span>
           </button>
         </div>
         <div class="tracks" role="group" aria-label="Trať">
@@ -964,8 +971,8 @@ button, .card { touch-action: manipulation; }
     </div>
   </div>
 </div>
-<script src="config.js?v=e25761994993"></script>
-<script src="three.min.js?v=e25761994993"></script>
-<script src="game.min.js?v=e25761994993"></script>
+<script src="config.js?v=e6d0a8948501"></script>
+<script src="three.min.js?v=e6d0a8948501"></script>
+<script src="game.min.js?v=e6d0a8948501"></script>
 </body>
 </html>
