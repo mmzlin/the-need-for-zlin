@@ -30,7 +30,16 @@ const CARS = {
       svahy: { top: 33.33, power: 0.86, traction: 1, reach: 36.5, brake: 10, drag: 0.002, grip: 1, gears: [8.5, 14.5, 21.5, 28, 33.33] },
       nad: { top: 45.84, reach: 57, power: 1.34, traction: 1.44, brake: 13.6, drag: 0.0013, grip: 1.16, gears: [11, 19.5, 28.5, 37.5, 45.84] }
     }
-  }
+  },
+  kombi: (function () {
+    // sériové RS: 2.0 TDI 125 kW a 350 Nm, šest stupňů, přední pohon, 224 km/h, z 0 na 100 za 8,5 s. Na obou tratích stejné.
+    const serie = { top: 62.22, reach: 74, power: 0.55, traction: 1.2, brake: 10.8, drag: 0.0002, grip: 1.14, gears: [12.5, 22.5, 33, 43.5, 53, 62.22] };
+    return {
+      id: 'kombi', key: '-kombi', table: '_kombi', name: 'Kombi RS', record: 'Rekord kombi', voice: 'tdi',
+      base: { wheelBase: 2.578, radius: 0.318, halfWidth: 0.89, halfLength: 2.30, redline: 4900, idle: 830, launch: 2000, front: 1, oversteer: -0.14, liftOff: 0.2, steer: 1, lean: 0.85 },
+      tune: { svahy: serie, nad: serie }
+    };
+  })()
 };
 let CAR = (function () {
   let want = '';

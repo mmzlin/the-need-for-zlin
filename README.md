@@ -4,7 +4,7 @@ Hra online: https://mmzlin.github.io/the-need-for-zlin/
 
 Jedna hra, tři místa, kde se hraje. Prohlížeč, Android a iOS berou stejnou složku `public/`.
 
-Dvě časovky a tři auta, vybírají se v hlavním menu. **1. Jižní svahy:** z ulice Okružní serpentinami do centra Zlína, cíl u Baťova mrakodrapu, mapa je stylizovaná. **2. Nad Stráněmi:** skutečné ulice 1 : 1 (Nad Stráněmi, Slunečná, Okružní, Družstevní, kolem univerzity zpátky), cíl u č. p. 4686. Obě mají semafor a pět kontrolních bran. Účet, reklama ani měření návštěvnosti tu nejsou.
+Dvě časovky a čtyři auta, vybírají se v hlavním menu. **1. Jižní svahy:** z ulice Okružní serpentinami do centra Zlína, cíl u Baťova mrakodrapu, mapa je stylizovaná. **2. Nad Stráněmi:** skutečné ulice 1 : 1 (Nad Stráněmi, Slunečná, Okružní, Družstevní, kolem univerzity zpátky), cíl u č. p. 4686. Obě mají semafor a pět kontrolních bran. Účet, reklama ani měření návštěvnosti tu nejsou.
 
 ## Kam s tím
 
@@ -35,7 +35,7 @@ npm start
 
 Hra je na `http://localhost:8080`. Na veřejný web nahrajte obsah `public/` (Netlify, Cloudflare Pages nebo jiný https). Prohlížeč ji nabídne k instalaci, když má manifest s ikonou 192 a 512 a běží na https. Ikona je v manifestu schválně jako PNG, samotné SVG Chrome na Androidu nestačí.
 
-`public/config.js` míří na jednu sdílenou tabulku (Supabase, Frankfurt). Každé auto má na každé trati vlastní (`times`, `times_nad`, k nim `_brouk` a `_dodavka`), telefon, počítač i GitHub Pages vidí stejných deset nejlepších časů. Bez sítě hra jede dál, zápis do tabulky počká na spojení.
+`public/config.js` míří na jednu sdílenou tabulku (Supabase, Frankfurt). Každé auto má na každé trati vlastní (`times`, `times_nad`, k nim `_brouk`, `_dodavka` a `_kombi`), telefon, počítač i GitHub Pages vidí stejných deset nejlepších časů. Bez sítě hra jede dál, zápis do tabulky počká na spojení.
 
 ### Vydání na GitHub Pages
 
@@ -114,11 +114,12 @@ Denní dobu a počasí losuje každá jízda. Na zkoušku je zamkne adresa: `?po
 
 Trať vybírá `src/track.js` podle volby hráče, adresa `?trat=1` nebo `?trat=2` má přednost. Svět se staví jednou při načtení, změna trati stránku načte znovu. Druhá trať: `src/naddata.js` jsou podklady vygenerované z map (ručně neupravovat), `src/nadnet.js` ulice, křižovatky a trasa, `src/nadtex.js` fasády kreslené podle skutečných domů, `src/nadworld.js` domy, Segment, značení a zeleň.
 
-Auta: `src/cars.js` drží jejich seznam, jízdní vlastnosti pro obě tratě, zvuk a názvy tabulek. Vybírají se v hlavním menu a mění se hned, bez načítání stránky (`useCar` v `src/game.js`); adresa `?auto=kupe`, `?auto=brouk` nebo `?auto=dodavka` má přednost před uloženou volbou, výměna v menu ji z adresy odebere. Nové auto znamená záznam v `CARS`, model a kabinu v `GARAGE` (`src/game.js`), kartu v menu a dvě tabulky v `server/times.sql` a `server/server.js`; test ohlásí, co z toho chybí.
+Auta: `src/cars.js` drží jejich seznam, jízdní vlastnosti pro obě tratě, zvuk a názvy tabulek. Vybírají se v hlavním menu a mění se hned, bez načítání stránky (`useCar` v `src/game.js`); adresa `?auto=kupe`, `?auto=brouk`, `?auto=dodavka` nebo `?auto=kombi` má přednost před uloženou volbou, výměna v menu ji z adresy odebere. Nové auto znamená záznam v `CARS`, model a kabinu v `GARAGE` (`src/game.js`), kartu v menu a dvě tabulky v `server/times.sql` a `server/server.js`; test ohlásí, co z toho chybí.
 
 - Kupé V8: `src/carbody.js` tvar, `src/racekit.js` závodní díly a polep (startovní číslo je `RACE_NUMBER`), `src/car.js` sestava, `src/interior.js` kabina.
 - Brouk 1500, ročník 1967: `src/broukbody.js` tvar, `src/brouk.js` sestava, závodní díly a polep (`BROUK_NUMBER`), `src/broukin.js` kabina.
 - Dodávka TD, ročník 2000: `src/dodavkabody.js` tvar složený z vodorovných řezů, `src/dodavka.js` sestava, závodní díly a polep (`DODAVKA_NUMBER`), `src/dodavkain.js` kabina. Má pohon předních kol (`front` v `src/physics.js`) a kouří saze (`soot` v `src/fx.js`).
+- Kombi RS po faceliftu 2009–2013, diesel 125 kW: `src/kombibody.js` tvar, `src/kombi.js` sestava, `src/kombiin.js` kabina. Čistě sériové provedení se stejným výkonem na obou tratích, jemná rez na spodku pátých dveří a na prazích. Z výfuku nejde nic vidět (`stock` v `src/fx.js`), zvuk je `tdi` v `src/engine.js`. Společný stavitel karoserie z vodorovných řezů je `src/slicebody.js`.
 
 Znaky a jména výrobců na autech ani v textech schválně nejsou.
 

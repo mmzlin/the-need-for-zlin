@@ -5,6 +5,8 @@
 --   public.times_nad_brouk    Nad Stráněmi, Brouk
 --   public.times_dodavka      Jižní svahy, dodávka
 --   public.times_nad_dodavka  Nad Stráněmi, dodávka
+--   public.times_kombi        Jižní svahy, kombi RS
+--   public.times_nad_kombi    Nad Stráněmi, kombi RS
 -- Skript jde pustit opakovaně i nad živou databází. Existující časy nemění ani nemaže.
 -- RLS: kdokoli čte a vkládá platný čas, nikdo přes Data API nemění ani nemaže.
 begin;
@@ -57,12 +59,30 @@ create table if not exists public.times_nad_dodavka (
   constraint times_nad_dodavka_name_len check (char_length(name) between 1 and 16),
   constraint times_nad_dodavka_ms_range check (ms >= 20 and ms <= 3600)
 );
+create table if not exists public.times_kombi (
+  id bigint generated always as identity primary key,
+  name text not null,
+  ms double precision not null,
+  ts bigint not null,
+  constraint times_kombi_name_len check (char_length(name) between 1 and 16),
+  constraint times_kombi_ms_range check (ms >= 20 and ms <= 3600)
+);
+create table if not exists public.times_nad_kombi (
+  id bigint generated always as identity primary key,
+  name text not null,
+  ms double precision not null,
+  ts bigint not null,
+  constraint times_nad_kombi_name_len check (char_length(name) between 1 and 16),
+  constraint times_nad_kombi_ms_range check (ms >= 20 and ms <= 3600)
+);
 create index if not exists times_ms_ts_idx on public.times (ms asc, ts asc);
 create index if not exists times_nad_ms_ts_idx on public.times_nad (ms asc, ts asc);
 create index if not exists times_brouk_ms_ts_idx on public.times_brouk (ms asc, ts asc);
 create index if not exists times_nad_brouk_ms_ts_idx on public.times_nad_brouk (ms asc, ts asc);
 create index if not exists times_dodavka_ms_ts_idx on public.times_dodavka (ms asc, ts asc);
 create index if not exists times_nad_dodavka_ms_ts_idx on public.times_nad_dodavka (ms asc, ts asc);
+create index if not exists times_kombi_ms_ts_idx on public.times_kombi (ms asc, ts asc);
+create index if not exists times_nad_kombi_ms_ts_idx on public.times_nad_kombi (ms asc, ts asc);
 
 alter table public.times enable row level security;
 alter table public.times_nad enable row level security;
@@ -70,8 +90,10 @@ alter table public.times_brouk enable row level security;
 alter table public.times_nad_brouk enable row level security;
 alter table public.times_dodavka enable row level security;
 alter table public.times_nad_dodavka enable row level security;
-revoke all on table public.times, public.times_nad, public.times_brouk, public.times_nad_brouk, public.times_dodavka, public.times_nad_dodavka from anon, authenticated;
-grant select, insert on table public.times, public.times_nad, public.times_brouk, public.times_nad_brouk, public.times_dodavka, public.times_nad_dodavka to anon, authenticated;
+alter table public.times_kombi enable row level security;
+alter table public.times_nad_kombi enable row level security;
+revoke all on table public.times, public.times_nad, public.times_brouk, public.times_nad_brouk, public.times_dodavka, public.times_nad_dodavka, public.times_kombi, public.times_nad_kombi from anon, authenticated;
+grant select, insert on table public.times, public.times_nad, public.times_brouk, public.times_nad_brouk, public.times_dodavka, public.times_nad_dodavka, public.times_kombi, public.times_nad_kombi to anon, authenticated;
 
 drop policy if exists times_select on public.times;
 create policy times_select on public.times for select to anon, authenticated using (true);
@@ -102,6 +124,16 @@ drop policy if exists times_nad_dodavka_select on public.times_nad_dodavka;
 create policy times_nad_dodavka_select on public.times_nad_dodavka for select to anon, authenticated using (true);
 drop policy if exists times_nad_dodavka_insert on public.times_nad_dodavka;
 create policy times_nad_dodavka_insert on public.times_nad_dodavka for insert to anon, authenticated
+  with check (char_length(name) between 1 and 16 and ms >= 20 and ms <= 3600);
+drop policy if exists times_kombi_select on public.times_kombi;
+create policy times_kombi_select on public.times_kombi for select to anon, authenticated using (true);
+drop policy if exists times_kombi_insert on public.times_kombi;
+create policy times_kombi_insert on public.times_kombi for insert to anon, authenticated
+  with check (char_length(name) between 1 and 16 and ms >= 20 and ms <= 3600);
+drop policy if exists times_nad_kombi_select on public.times_nad_kombi;
+create policy times_nad_kombi_select on public.times_nad_kombi for select to anon, authenticated using (true);
+drop policy if exists times_nad_kombi_insert on public.times_nad_kombi;
+create policy times_nad_kombi_insert on public.times_nad_kombi for insert to anon, authenticated
   with check (char_length(name) between 1 and 16 and ms >= 20 and ms <= 3600);
 
 -- Hra ukazuje 10 nejlepších. V každé tabulce zůstává 1000 časů, strop je jen pojistka proti zahlcení.
@@ -138,6 +170,12 @@ create trigger times_dodavka_trim_ai after insert on public.times_dodavka
 drop trigger if exists times_nad_dodavka_trim_ai on public.times_nad_dodavka;
 create trigger times_nad_dodavka_trim_ai after insert on public.times_nad_dodavka
   for each statement execute function public.times_trim();
+drop trigger if exists times_kombi_trim_ai on public.times_kombi;
+create trigger times_kombi_trim_ai after insert on public.times_kombi
+  for each statement execute function public.times_trim();
+drop trigger if exists times_nad_kombi_trim_ai on public.times_nad_kombi;
+create trigger times_nad_kombi_trim_ai after insert on public.times_nad_kombi
+  for each statement execute function public.times_trim();
 
 commit;
 
@@ -154,4 +192,8 @@ select 'Nad Stráněmi, Brouk' as tabulka, count(*) as casu, min(ms) as nejlepsi
 union all
 select 'Jižní svahy, dodávka' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times_dodavka
 union all
-select 'Nad Stráněmi, dodávka' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times_nad_dodavka;
+select 'Nad Stráněmi, dodávka' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times_nad_dodavka
+union all
+select 'Jižní svahy, kombi RS' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times_kombi
+union all
+select 'Nad Stráněmi, kombi RS' as tabulka, count(*) as casu, min(ms) as nejlepsi from public.times_nad_kombi;

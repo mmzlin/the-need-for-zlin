@@ -108,8 +108,8 @@ const Sound = (function () {
       return { rpm: rpm, on: half[0], off: half[1] };
     });
     const roar = noiseBand(210, 2.2);   // sání: hluboký řev, jen v tahu
-    // přímé ozubení závodní převodovky: dva tóny podle rychlosti
-    const whine = [1, 2.76].map(function (k) {
+    // přímé ozubení závodní převodovky: dva tóny podle rychlosti (sériové auto nehvízdá)
+    const whine = (voiceName === 'tdi' ? [] : [1, 2.76]).map(function (k) {
       const o = ac.createOscillator(), g = ac.createGain();
       o.type = k === 1 ? 'triangle' : 'sine'; o.frequency.value = 60 * k; g.gain.value = 0;
       o.connect(g); g.connect(master); o.start();
@@ -119,8 +119,9 @@ const Sound = (function () {
     const fan = voiceName === 'boxer' ? noiseBand(650, 5) : null;
     // turbo dieselu: pískání kompresoru a šum nasávaného vzduchu, rozbíhá se se zpožděním
     let turbo = null;
-    if (voiceName === 'diesel') {
-      turbo = { o: ac.createOscillator(), g: ac.createGain(), air: noiseBand(3200, 6), spool: 0 };
+    if (voiceName === 'diesel' || voiceName === 'tdi') {
+      // sériový přeplňovaný diesel: pískání jde výš, je jemnější a po ubrání plynu neodfukuje
+      turbo = { o: ac.createOscillator(), g: ac.createGain(), air: noiseBand(3200, 6), spool: 0, stock: voiceName === 'tdi' };
       turbo.o.type = 'sine'; turbo.o.frequency.value = 1800; turbo.g.gain.value = 0;
       turbo.o.connect(turbo.g); turbo.g.connect(master); turbo.o.start();
     }
@@ -316,11 +317,12 @@ const Sound = (function () {
       const rate = Math.max(0.4, Math.min(2.2, rpm / l.rpm));
       l.on.src.playbackRate.setTargetAtTime(rate, t, 0.012); l.off.src.playbackRate.setTargetAtTime(rate, t, 0.012);
     });
-    E.wall.frequency.setTargetAtTime(inside ? 1500 + 1500 * E.load : 6500 + 9000 * E.load, t, 0.06);
+    const stock = voiceName === 'tdi';   // sériová kabina je odhlučněná a výfuk tlumí i zvenku
+    E.wall.frequency.setTargetAtTime(inside ? (stock ? 850 + 900 * E.load : 1500 + 1500 * E.load) : stock ? 3800 + 4200 * E.load : 6500 + 9000 * E.load, t, 0.06);
     E.boom.gain.setTargetAtTime(inside ? 5 : 2, t, 0.1);
     if (engineEcho) engineEcho.gain.setTargetAtTime(inside ? 0.05 : 0.2, t, 0.1);
     E.roar.f.frequency.setTargetAtTime(150 + rpm * 0.072, t, 0.04);
-    E.roar.g.gain.setTargetAtTime(E.load * (0.05 + 0.16 * high) * (inside ? 1.5 : 0.7), t, 0.05);
+    E.roar.g.gain.setTargetAtTime(E.load * (0.05 + 0.16 * high) * (inside ? 1.5 : 0.7) * (stock ? 0.4 : 1), t, 0.05);
     if (E.fan) {
       E.fan.f.frequency.setTargetAtTime(380 + rpm * 0.30, t, 0.05);
       E.fan.g.gain.setTargetAtTime((0.030 + 0.085 * high) * (inside ? 1.4 : 1), t, 0.06);
@@ -328,10 +330,10 @@ const Sound = (function () {
     if (E.turbo) {
       const T = E.turbo, want = Math.min(1, high * 1.35) * E.load, before = T.spool;
       T.spool += (want - T.spool) * (1 - Math.exp(-dt * (want > T.spool ? 2.4 : 5)));
-      if (!thr && lastThr > 0.5 && before > 0.35) burst(0.34, 0.13 * before, 3000, 0.7);   // odfouknutí při ubrání plynu
-      const s = T.spool, f = 1500 + 5200 * s;
-      T.o.frequency.setTargetAtTime(f, t, 0.04); T.g.gain.setTargetAtTime(0.017 * s * s * (inside ? 1.3 : 1), t, 0.05);
-      T.air.f.frequency.setTargetAtTime(f * 0.8, t, 0.05); T.air.g.gain.setTargetAtTime(0.075 * s * (inside ? 1.4 : 1), t, 0.06);
+      if (!T.stock && !thr && lastThr > 0.5 && before > 0.35) burst(0.34, 0.13 * before, 3000, 0.7);   // odfouknutí při ubrání plynu
+      const s = T.spool, f = T.stock ? 2100 + 6100 * s : 1500 + 5200 * s, soft = T.stock ? 0.62 : 1;
+      T.o.frequency.setTargetAtTime(f, t, 0.04); T.g.gain.setTargetAtTime(0.017 * soft * s * s * (inside ? 1.3 : 1), t, 0.05);
+      T.air.f.frequency.setTargetAtTime(f * 0.8, t, 0.05); T.air.g.gain.setTargetAtTime(0.075 * soft * s * (inside ? 1.4 : 1), t, 0.06);
     }
     E.whine.forEach(function (w) {
       const f = (90 + sp * 31) * w.k;

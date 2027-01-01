@@ -96,7 +96,7 @@
   const mirrorTurn = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.03, 0, 0));
   let mirrorTick = 0;
   // Vybrané auto: model a kabina. Postaví se, až když je potřeba, a zůstanou připravené pro další výměnu.
-  const GARAGE = { kupe: [makeCar, Interior], brouk: [makeBrouk, BroukInterior], dodavka: [makeDodavka, DodavkaInterior] };
+  const GARAGE = { kupe: [makeCar, Interior], brouk: [makeBrouk, BroukInterior], dodavka: [makeDodavka, DodavkaInterior], kombi: [makeKombi, KombiInterior] };
   // odkud se na auto dívá kamera: odstup a výška za vozem, střed záběru a potřebné místo v menu (m), poloha zpětné kamery; vysoké auto má vlastní
   const VIEW = { back: 8.5, up: 3.4, look: 0.62, frame: [5.4, 2.3], mirror: [0, 1.15, -2.2] };
   const rigs = {};

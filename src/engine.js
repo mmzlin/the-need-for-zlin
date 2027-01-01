@@ -16,7 +16,11 @@ const EngineVoice = (function () {
       body: [[112, 1.1, 0.75], [236, 1.7, 1.2], [540, 1.5, 2.1], [1080, 1.5, 2.0], [2250, 1.2, 1.5]], pipe: [0.0041, 0.0047], hold: 0.0006, rough: 0.34, drive: 1.5, mix: 0.16, cross: 0.0024 },
     // řadový čtyřválec s turbem: pravidelné zážehy do jedné roury, hluboký tón a tvrdé klepání, točí jen do 4 800
     diesel: { layers: [820, 1200, 1700, 2350, 3100, 3950, 4800], fire: [[0, 0.25, 0.5, 0.75], [0, 0.25, 0.5, 0.75]],
-      body: [[74, 1.0, 1.7], [148, 1.5, 1.5], [390, 1.5, 0.9], [1180, 1.7, 1.0], [2350, 1.5, 0.7]], pipe: [0.0071, 0.0078], hold: 0.0005, rough: 0.26, drive: 1.15, mix: 0.34, cross: 0.0017, knock: [0.95, 1650], gain: 0.7 }
+      body: [[74, 1.0, 1.7], [148, 1.5, 1.5], [390, 1.5, 0.9], [1180, 1.7, 1.0], [2350, 1.5, 0.7]], pipe: [0.0071, 0.0078], hold: 0.0005, rough: 0.26, drive: 1.15, mix: 0.34, cross: 0.0017, knock: [0.95, 1650], gain: 0.7 },
+    // moderní 2.0 se vstřikováním common rail a filtrem částic: klidnější a kulatější chod, klepot jen jemný a výš,
+    // bručivý střed a tlumené koncovky
+    tdi: { layers: [830, 1250, 1800, 2500, 3300, 4100, 4900], fire: [[0, 0.25, 0.5, 0.75], [0, 0.25, 0.5, 0.75]],
+      body: [[86, 1.0, 1.5], [172, 1.6, 1.7], [355, 1.6, 1.0], [940, 1.5, 0.6], [2100, 1.5, 0.35]], pipe: [0.0064, 0.0069], hold: 0.0007, rough: 0.11, drive: 0.9, mix: 0.36, cross: 0.0017, knock: [0.46, 2250], gain: 0.66 }
   };
   let name = 'v8', V = VOICES.v8;
   const store = {};

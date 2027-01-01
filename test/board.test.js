@@ -178,7 +178,7 @@ test('každé auto má na každé trati vlastní tabulku a výměna auta je nem�
   assert.deepStrictEqual([s.Board.rows().length, s.Board.record(s.TRACKS.svahy)], [1, 40]);
   const keys = [];
   Object.values(s.TRACKS).forEach(function (t) { Object.values(s.CARS).forEach(function (c) { keys.push(t.key + c.key + '|' + t.table + c.table); }); });
-  assert.deepStrictEqual(keys, ['|times', '-brouk|times_brouk', '-dodavka|times_dodavka', '-nad|times_nad', '-nad-brouk|times_nad_brouk', '-nad-dodavka|times_nad_dodavka']);   // kupé drží původní klíče i tabulky
+  assert.deepStrictEqual(keys, ['|times', '-brouk|times_brouk', '-dodavka|times_dodavka', '-kombi|times_kombi', '-nad|times_nad', '-nad-brouk|times_nad_brouk', '-nad-dodavka|times_nad_dodavka', '-nad-kombi|times_nad_kombi']);   // kupé drží původní klíče i tabulky
 });
 
 test('čas zajetý autem, na které už nejsem přepnutý, se přesto odešle do jeho tabulky', async function () {

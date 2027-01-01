@@ -4,7 +4,8 @@
 // Rozhraní:  GET /api/times        -> [{id,name,ms,ts}] nejlepších 10 (ms = čas v sekundách)
 //            POST /api/times       {name, ms} -> {id, rows}
 //            DELETE /api/times     hlavička Authorization: Bearer <ADMIN_TOKEN> -> vynuluje tabulku
-//            /api/times_nad, /api/times_brouk, /api/times_nad_brouk, /api/times_dodavka, /api/times_nad_dodavka   totéž pro druhou trať, Brouka a dodávku (soubory vedle DATA_FILE)
+//            /api/times_nad, /api/times_brouk, /api/times_nad_brouk, /api/times_dodavka, /api/times_nad_dodavka,
+//            /api/times_kombi, /api/times_nad_kombi   totéž pro druhou trať a ostatní auta (soubory vedle DATA_FILE)
 // Vrací se 10 nejlepších, uložených zůstává až 1000 časů v každé tabulce.
 // Poznámka: čas posílá prohlížeč, server proto kontroluje jen rozumné meze a četnost. Před podvodem nechrání.
 const http = require('http');
@@ -52,7 +53,7 @@ function openTable(file) {
   };
 }
 const TABLES = {};
-['', '_nad', '_brouk', '_nad_brouk', '_dodavka', '_nad_dodavka'].forEach(function (t) { TABLES['/api/times' + t] = openTable(t ? DATA_FILE.replace(/(\.json)?$/, t.replace(/_/g, '-') + '.json') : DATA_FILE); });
+['', '_nad', '_brouk', '_nad_brouk', '_dodavka', '_nad_dodavka', '_kombi', '_nad_kombi'].forEach(function (t) { TABLES['/api/times' + t] = openTable(t ? DATA_FILE.replace(/(\.json)?$/, t.replace(/_/g, '-') + '.json') : DATA_FILE); });
 const POST_GAP_MS = 8000;
 const lastPost = new Map();
 

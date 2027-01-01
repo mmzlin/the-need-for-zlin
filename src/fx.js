@@ -301,6 +301,7 @@ const Fx = (function () {
   function popExhaust(car, pose) {
     if (!sparks || !car) return;
     if (car.soot) { puff = 1; return; }   // diesel nestřílí, jen odfoukne saze
+    if (car.stock) return;                // sériový vůz s filtrem částic: z výfuku nic není vidět
     for (let e = 0; e < car.exhaust.length; e++) {
       const p = car.exhaust[e];
       _v.set(p.x, p.y, p.z);
@@ -397,7 +398,7 @@ const Fx = (function () {
     const root = car.root;
 
     const gas = inp.gas ? 1 : 0;
-    exhaustAcc += car.soot ? 0 : h * (1.5 + gas * 7 + veh.rpm / 2800);
+    exhaustAcc += car.soot || car.stock ? 0 : h * (1.5 + gas * 7 + veh.rpm / 2800);
     if (car.soot) diesel(h, car, veh, gas, pose);
     let spawned = 0;
     while (exhaustAcc >= 1 && spawned < 3) {

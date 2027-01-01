@@ -207,9 +207,9 @@ test('naladění vozu: první trať zůstává na 120 km/h, druhá je rychlejš�
   assert.ok(top(N, 6)[0] > top(W, 6)[0] * 1.35, 'zrychlení druhé trati je málo vyšší');
 });
 
-test('Brouk i dodávka projedou obě tratě bez nárazu a drží svoje maximum', function () {
+test('Brouk, dodávka i kombi projedou obě tratě bez nárazu a drží svoje maximum', function () {
   const flat = { heightAt: function () { return 0; }, roadDistAt: function () { return 0; } };
-  [[W, 'svahy', 105, 4, 'brouk'], [N, 'nad', 175, 4, 'brouk'], [W, 'svahy', 105, 5, 'dodavka'], [N, 'nad', 155, 5, 'dodavka']].forEach(function (q) {
+  [[W, 'svahy', 105, 4, 'brouk'], [N, 'nad', 175, 4, 'brouk'], [W, 'svahy', 105, 5, 'dodavka'], [N, 'nad', 155, 5, 'dodavka'], [W, 'svahy', 215, 6, 'kombi'], [N, 'nad', 215, 6, 'kombi']].forEach(function (q) {
     const w = q[0], P = w.Physics, car = w.CARS[q[4]];
     P.use(car, q[1]);
     try {
@@ -250,6 +250,20 @@ test('dodávka táhne předkem: protáčí přední kola, plyn v zatáčce ji tl
   } finally { P.use(N.CARS.kupe, 'nad'); }
 });
 
+test('sériové kombi má na obou tratích stejný výkon a zrychlí jako skutečné', function () {
+  const flat = { heightAt: function () { return 0; }, roadDistAt: function () { return 0; } }, P = N.Physics, car = N.CARS.kombi;
+  assert.deepStrictEqual(car.tune.svahy, car.tune.nad);
+  try {
+    P.use(car, 'nad');
+    const v = P.createVehicle();
+    P.resetVehicle(v, 0, 0, 0);
+    let s = 0;
+    while (v.speed < 100 / 3.6 && s < 20) { P.step(v, { gas: true }, 1 / 240, flat); s += 1 / 240; }
+    assert.ok(s > 8.1 && s < 8.9, 'z 0 na 100 za ' + s);   // továrně 8,5 s
+    assert.strictEqual(Math.round(car.tune.nad.top * 3.6), 224);
+  } finally { P.use(N.CARS.kupe, 'nad'); }
+});
+
 test('výměna auta vrátí vlastnosti kupé přesně tam, kde byly', function () {
   const before = JSON.stringify([N.Physics.tuning, N.Physics.SPEC]);
   N.Physics.use(N.CARS.brouk, 'nad');
@@ -260,7 +274,7 @@ test('výměna auta vrátí vlastnosti kupé přesně tam, kde byly', function (
 
 test('smyčky motoru navazují beze švu a nepřebuzují', function () {
   const E = require('../src/engine.js');
-  ['boxer', 'diesel', 'v8'].forEach(function (voice) { E.use(voice); [0, 3, 6].map(function (i) { return E.layers()[i]; }).forEach(function (rpm) {
+  ['boxer', 'diesel', 'tdi', 'v8'].forEach(function (voice) { E.use(voice); [0, 3, 6].map(function (i) { return E.layers()[i]; }).forEach(function (rpm) {
     [true, false].forEach(function (on) {
       E.get(rpm, on).forEach(function (d) {
         let peak = 0, step = 0;
