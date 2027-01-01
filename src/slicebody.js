@@ -8,8 +8,8 @@ function SliceBody(S) {
   const WF = S.WF, WR = S.WR, WY = S.WY, ARCH = S.ARCH, AY = S.AY;
   const CUTS = S.cuts;
   const LAST = CUTS.length - 1, TAILN = S.tailN, TAIL = S.tail;
-  const F = [0, 1, 2, 3, 4, 5].map(function (d) { return Kit.curve(CUTS.map(function (k, i) { return [i, k[d]]; })); });
-  const cut = function (v) { return { y: F[0](v), zf: F[1](v), z0: F[2](v), n: F[3](v), w: F[4](v), zr: F[5](v) }; };
+  const F = [0, 1, 2, 3, 4, 5, 6].map(function (d) { return Kit.curve(CUTS.map(function (k, i) { return [i, k[d] || 0]; })); });
+  const cut = function (v) { return { y: F[0](v), zf: F[1](v), z0: F[2](v), n: F[3](v), w: F[4](v), zr: F[5](v), k: F[6](v) }; };
   function vOf(y) {   // výška → pořadí řezu
     let a = 0, b = LAST;
     if (y <= CUTS[0][0]) return 0;
@@ -21,9 +21,15 @@ function SliceBody(S) {
   const cutAt = function (y) { const k = Math.round(y * 1e5); if (!known.has(k)) known.set(k, cut(vOf(y))); return known.get(k); };
 
   const arch = function (r, n) { return Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, r), n)), 1 / n); };
+  // nepovinné zúžení půdorysu směrem dozadu (sedmý sloupec řezu)
+  const taper = function (q, z) { return q.k && z < 0 ? 1 - q.k * z * z : 1; };
   const frontZ = function (q, x) { return q.z0 + (q.zf - q.z0) * arch(Math.abs(x) / q.w, q.n); };
-  const rearZ = function (q, x) { return q.zr + TAIL - TAIL * arch(Math.abs(x) / q.w, TAILN); };
-  const sideX = function (q, z) { return z > q.z0 ? q.w * arch((z - q.z0) / (q.zf - q.z0), q.n) : z < q.zr + TAIL ? q.w * arch((q.zr + TAIL - z) / TAIL, TAILN) : q.w; };
+  const rearZ = function (q, x) {
+    let z = q.zr;
+    for (let i = q.k ? 4 : 1; i > 0; i--) z = q.zr + TAIL - TAIL * arch(Math.abs(x) / (q.w * taper(q, z)), TAILN);
+    return z;
+  };
+  const sideX = function (q, z) { return taper(q, z) * (z > q.z0 ? q.w * arch((z - q.z0) / (q.zf - q.z0), q.n) : z < q.zr + TAIL ? q.w * arch((q.zr + TAIL - z) / TAIL, TAILN) : q.w); };
 
   // půl obvodu řezu od středu čela po střed zádě, s délkou po obvodu
   const arcs = new Map();
@@ -31,6 +37,7 @@ function SliceBody(S) {
     const P = [], N = 90, M = 44;
     for (let i = 0; i <= N; i++) { const a = i / N * Math.PI / 2, e = 2 / q.n; P.push([q.w * Math.pow(Math.sin(a), e), q.z0 + (q.zf - q.z0) * Math.pow(Math.max(0, Math.cos(a)), e)]); }
     for (let i = 0; i <= M; i++) { const a = i / M * Math.PI / 2, e = 2 / TAILN; P.push([q.w * Math.pow(Math.max(0, Math.cos(a)), e), q.zr + TAIL - TAIL * Math.pow(Math.sin(a), e)]); }
+    if (q.k) P.forEach(function (p) { p[0] *= taper(q, p[1]); });
     const L = [0];
     for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
     return { p: P, l: L, front: L[N], side: L[N + 1], all: L[L.length - 1] };
@@ -63,7 +70,7 @@ function SliceBody(S) {
     const X = Math.abs(x);
     let a = S.topFrom === undefined ? S.split : S.topFrom, b = LAST;
     for (let k = 0; k < 30; k++) {
-      const m = (a + b) / 2, q = cut(m), r = Math.pow(X / q.w, z > q.z0 ? q.n : TAILN) + (z > q.z0 ? Math.pow((z - q.z0) / (q.zf - q.z0), q.n) : z < q.zr + TAIL ? Math.pow((q.zr + TAIL - z) / TAIL, TAILN) : 0);
+      const m = (a + b) / 2, q = cut(m), r = Math.pow(X / (q.w * taper(q, z)), z > q.z0 ? q.n : TAILN) + (z > q.z0 ? Math.pow((z - q.z0) / (q.zf - q.z0), q.n) : z < q.zr + TAIL ? Math.pow((q.zr + TAIL - z) / TAIL, TAILN) : 0);
       if (r < 1) a = m; else b = m;
     }
     return [x, F[0](a), z];

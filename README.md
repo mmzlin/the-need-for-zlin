@@ -119,7 +119,7 @@ Auta: `src/cars.js` drží jejich seznam, jízdní vlastnosti pro obě tratě, z
 - Kupé V8: `src/carbody.js` tvar, `src/racekit.js` závodní díly a polep (startovní číslo je `RACE_NUMBER`), `src/car.js` sestava, `src/interior.js` kabina.
 - Brouk 1500, ročník 1967: `src/broukbody.js` tvar, `src/brouk.js` sestava, závodní díly a polep (`BROUK_NUMBER`), `src/broukin.js` kabina.
 - Dodávka TD, ročník 2000: `src/dodavkabody.js` tvar složený z vodorovných řezů, `src/dodavka.js` sestava, závodní díly a polep (`DODAVKA_NUMBER`), `src/dodavkain.js` kabina. Má pohon předních kol (`front` v `src/physics.js`) a kouří saze (`soot` v `src/fx.js`).
-- Kombi RS po faceliftu 2009–2013, diesel 125 kW: `src/kombibody.js` tvar, `src/kombi.js` sestava, `src/kombiin.js` kabina. Čistě sériové provedení se stejným výkonem na obou tratích, jemná rez na spodku pátých dveří a na prazích. Z výfuku nejde nic vidět (`stock` v `src/fx.js`), zvuk je `tdi` v `src/engine.js`. Společný stavitel karoserie z vodorovných řezů je `src/slicebody.js`.
+- Kombi RS po faceliftu 2009–2013, diesel 125 kW: `src/kombibody.js` tvar, `src/kombi.js` sestava, `src/kombiin.js` kabina. Čistě sériové provedení se stejným výkonem na obou tratích, drobná rez na spodku pátých i bočních dveří a na prazích. Rozměry a polohy dílů jsou změřené z fotek skutečného vozu. Z výfuku nejde nic vidět (`stock` v `src/fx.js`), zvuk je `tdi` v `src/engine.js`. Společný stavitel karoserie z vodorovných řezů je `src/slicebody.js`.
 
 Znaky a jména výrobců na autech ani v textech schválně nejsou.
 

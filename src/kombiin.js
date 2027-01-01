@@ -61,25 +61,31 @@ const KombiInterior = (function () {
     scene.add(new THREE.Mesh(only(o.cabinGeo, function (x, y, z) { return z < 1.40 && z > -1.5 && y > 1.06; }), M.head));
     o.skin.forEach(function (m) {
       if (m.material !== o.paint && !m.material.isMeshBasicMaterial) return;
-      const g = only(m.geometry, function (x, y, z) { return z > 1.16 && y > 0.74 && y < 1.10 && Math.abs(x) < 0.95; });
+      const g = only(m.geometry, function (x, y, z) { return z > 1.02 && y > 0.74 && y < 0.996 && Math.abs(x) < 0.95; });
       if (g) scene.add(new THREE.Mesh(g, m.material));
     });
-    P.add(M.black, Kit.patch(FR, Kit.inset(W.front, -0.022), -0.006, 2, Kit.inset(W.front, 0.012)));
-    P.both(M.black, Kit.patch(SD, Kit.inset(W.door, -0.018), -0.006, 2, Kit.inset(W.door, 0.010)), Kit.patch(SD, Kit.inset(W.slide, -0.018), -0.006, 1, Kit.inset(W.slide, 0.010)), Kit.ribbon(SD, [[-0.125, 1.030], [-0.125, 1.375]], 0.046, -0.010));
-    const onGlass = function (x, up, off) { return FR(Math.max(-0.74, Math.min(0.74, x)), 1.028 + (-up - 1.028) * 0.66, off); };
-    const rain = K.rainGlass({ scene: scene, mat: M.black, onGlass: onGlass, arms: [[0.57, -1.032, 0.56], [-0.06, -1.032, 0.53]], pane: Kit.patch(FR, Kit.inset(W.front, 0.010), 0.003, 1) });
-    P.add(M.black, Kit.tube([-0.74, -0.55, -0.30, 0, 0.30, 0.55, 0.74].map(function (x) { const q = FR(x, 1.026 + 0.036 * Math.pow(Math.abs(x) / 0.765, 2.4), -0.012); return [q[0], q[1], q[2]]; }), 0.016, 60, 8));
+    P.add(M.black, Kit.patch(FR, Kit.inset(W.front, -0.010), -0.006, 2, Kit.inset(W.front, 0.010)));
+    P.both(M.black, Kit.patch(SD, Kit.inset(W.door, -0.008), -0.006, 2, Kit.inset(W.door, 0.008)), Kit.patch(SD, Kit.inset(W.slide, -0.018), -0.006, 1, Kit.inset(W.slide, 0.010)), Kit.ribbon(SD, [[-0.125, 1.030], [-0.125, 1.375]], 0.046, -0.010));
+    // obložení předního sloupku: hladký pás mezi oknem dveří a čelním sklem
+    const doorZ = Kit.curve([[0.960, 0.806], [0.992, 0.802], [1.130, 0.615], [1.197, 0.521], [1.262, 0.405], [1.310, 0.290], [1.350, 0.165], [1.372, 0.060]]), glassX = Kit.curve([[0.960, 0.698], [0.979, 0.696], [1.048, 0.683], [1.168, 0.639], [1.283, 0.591], [1.344, 0.5605], [1.372, 0.540]]);
+    P.both(M.head, Kit.weldSoft(Kit.grid(22, 7, function (i, j) {
+      const y = 0.965 + 0.395 * i / 21, a = SD(doorZ(y) + 0.004, y, -0.010), b = FR(glassX(y) + 0.004, y, -0.010), t = j / 6, k = -0.016 * Math.sin(t * Math.PI);
+      return [a[0] + (b[0] - a[0]) * t + k, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t + k];
+    }, true)));
+    const onGlass = function (x, up, off) { return FR(Math.max(-0.66, Math.min(0.66, x)), 0.998 + (-up - 1.028) * 0.66, off); };
+    const rain = K.rainGlass({ scene: scene, mat: M.black, onGlass: onGlass, arms: [[0.50, -1.032, 0.52], [-0.08, -1.032, 0.50]], pane: Kit.patch(FR, Kit.inset(W.front, 0.010), 0.003, 1) });
+    P.add(M.black, Kit.tube([-0.66, -0.55, -0.30, 0, 0.30, 0.55, 0.66].map(function (x) { const q = FR(x, 0.996 - 0.008 * Math.abs(x), -0.014); return [q[0], q[1], q[2]]; }), 0.014, 60, 8));
 
     // ---- palubní deska: měkký horní díl od skla a čelní stěna ----
     const face = [[1.150, 0.992], [0.930, 1.000], [0.740, 0.996], [0.660, 0.984], [0.628, 0.958], [0.624, 0.925], [0.636, 0.862], [0.655, 0.800], [0.688, 0.735], [0.720, 0.650]];
     const fz = Kit.curve(face.map(function (p, i) { return [i, p[0]]; })), fy = Kit.curve(face.map(function (p, i) { return [i, p[1]]; }));
     const bow = function (x) { return -0.050 * Math.pow(Math.abs(x) / 0.80, 4); };
     P.add(M.dash, Kit.weldSoft(Kit.grid(45, 32, function (i, j) {
-      const x = -0.79 + 1.58 * i / 44, edge = Math.min(1.20, B.front(Math.max(-0.76, Math.min(0.76, x)), 1.015)[2] - 0.035);
+      const x = -0.755 + 1.51 * i / 44, edge = Math.max(0.94, Math.min(1.10, B.front(Math.max(-0.70, Math.min(0.70, x)), 1.000)[2] - 0.040));
       if (j < 8) { const t = j / 8; return [x, 1.002 - 0.006 * t, edge + (0.930 + bow(x) - edge) * t]; }
       const t = 1 + (j - 8) / 23 * 6; return [x, fy(t), fz(t) + bow(x)];
     }, true)));
-    P.add(M.low, Kit.weldSoft(Kit.grid(33, 12, function (i, j) { const x = -0.79 + 1.58 * i / 32, t = 7 + j / 11 * 2; return [x, fy(t), fz(t) + bow(x)]; }, true)),
+    P.add(M.low, Kit.weldSoft(Kit.grid(33, 12, function (i, j) { const x = -0.755 + 1.51 * i / 32, t = 7 + j / 11 * 2; return [x, fy(t), fz(t) + bow(x)]; }, true)),
       Kit.at(new THREE.BoxGeometry(1.70, 0.02, 2.4), 0, 0.40, 0.10), Kit.at(new THREE.BoxGeometry(1.56, 0.30, 0.02), 0, 0.52, 0.820));
     const zAt = function (y) { let a = 1, b = 9; for (let k = 0; k < 18; k++) { const m = (a + b) / 2; if (fy(m) > y) a = m; else b = m; } return fz(a); };
     const decal = function (pts, off, lv) {   // obrys přesně na stěně desky, popisek čitelný od řidiče

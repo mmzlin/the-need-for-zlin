@@ -415,7 +415,7 @@ const Kit = (function () {
       pivot.position.set(s * w[1], y, w[2]);
       if (s < 0) { face.rotation.y = Math.PI; holder.rotation.y = Math.PI; }
       face.traverse(function (o) { if (o.isMesh && o.material === tire) o.castShadow = true; });
-      cal.rotation.x = (w[3] ? -1 : 1) * s * 1.35;
+      cal.rotation.x = (w[3] && !w[6] ? -1 : 1) * s * 1.35;   // w[6] = třmen i vpředu na přední straně kola
       spin.add(face); holder.add(cal); pivot.add(spin, holder); root.add(pivot);
       return { pivot: pivot, spin: spin, front: w[3] };
     });
