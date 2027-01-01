@@ -1,12 +1,11 @@
-// Jízdní efekty: výfuk, kouř pneumatik, prach mimo silnici, stopy smyku, jiskry při nárazu a kapající nafta.
+// Jízdní efekty: výfuk, kouř pneumatik, prach mimo silnici, stopy smyku, jiskry při nárazu a skvrny od nafty.
 // Vše je předalokované. Náhodu řídí vlastní seed, ať se obraz při stejném průběhu nemění.
 const Fx = (function () {
   const SMOKE_N = 96;
   const SPARK_N = 32;
   const SOOT_N = 200;
   const SKID_N = 140;
-  const DRIP_N = 24;    // kapky nafty ve vzduchu
-  const SPOT_N = 420;   // skvrny po nich na zemi; nejstarší se přepisují
+  const SPOT_N = 420;   // skvrny od nafty na zemi; nejstarší se přepisují
 
   let seed = 20261215;
   function rnd() {
@@ -181,18 +180,8 @@ const Fx = (function () {
     skid.slotFade[slot] = strength;
   }
 
-  // Netěsná nádrž: za jízdy odkapává nafta, padá s setrvačností auta a na zemi po ní zůstane mastná skvrna
+  // Netěsná nádrž: za jízdy odkapává nafta a na zemi po ní zůstávají mastné skvrny
   function makeLeak() {
-    const R = 0.036;
-    const drop = new THREE.SphereGeometry(R, 10, 10);
-    const p = drop.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i) / R;
-      if (y > 0) { const k = 1 - y * y * 0.85; p.setXYZ(i, p.getX(i) * k, p.getY(i) * 2.8, p.getZ(i) * k); }   // nahoře špička
-    }
-    drop.computeVertexNormals();
-    const drops = new THREE.InstancedMesh(drop, new THREE.MeshLambertMaterial({ color: Kit.lin(0xf0b838), emissive: Kit.lin(0x7a5408) }), DRIP_N);
-    drops.frustumCulled = false;
     const pos = new Float32Array(SPOT_N * 18);
     const uv = new Float32Array(SPOT_N * 12);
     const seedAt = new Float32Array(SPOT_N * 6);
@@ -229,9 +218,7 @@ const Fx = (function () {
     const spots = new THREE.Mesh(geo, mat);
     spots.frustumCulled = false;
     spots.renderOrder = 2;
-    const air = [];
-    for (let i = 0; i < DRIP_N; i++) air.push({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
-    return { drops: drops, spots: spots, geo: geo, pos: pos, seed: seedAt, air: air, next: 0, spot: 0, m: new THREE.Matrix4() };
+    return { spots: spots, geo: geo, pos: pos, seed: seedAt, spot: 0 };
   }
 
   function stain(x, z, yaw, long, wide, surfaceAt) {
@@ -249,47 +236,22 @@ const Fx = (function () {
     leak.geo.attributes.aSeed.needsUpdate = true;
   }
 
-  function stepDrips(h, surfaceAt) {
-    for (let i = 0; i < DRIP_N; i++) {
-      const d = leak.air[i];
-      if (d.on) {
-        d.vy -= 9.8 * h;
-        const k = Math.exp(-0.8 * h);   // vzduch kapku brzdí, takže za autem lehce zaostává
-        d.vx *= k; d.vz *= k;
-        d.x += d.vx * h; d.y += d.vy * h; d.z += d.vz * h;
-        if (d.y <= surfaceAt(d.x, d.z) + 0.04) {
-          d.on = false;
-          const sp = Math.hypot(d.vx, d.vz), wide = 0.11 + rnd() * 0.09;
-          stain(d.x, d.z, sp > 0.5 ? Math.atan2(d.vx, d.vz) : 0, wide * (1 + Math.min(sp, 30) * 0.035), wide, surfaceAt);   // v rychlosti se rozstříkne do délky
-        }
-      }
-      if (d.on) leak.m.makeTranslation(d.x, d.y, d.z); else leak.m.makeScale(0, 0, 0);
-      leak.drops.setMatrixAt(i, leak.m);
-    }
-    leak.drops.instanceMatrix.needsUpdate = true;
-  }
-
-  function drip(h, car, veh) {
+  function drip(h, car, veh, surfaceAt) {
     if (veh.speed < 0.8) return;
     dripAcc += h * (5 + Math.min(veh.speed, 35) * 0.3);
     if (dripAcc < 1) return;
-    dripAcc = rnd() * 0.5;   // kapky nepadají jako metronom
-    const d = leak.air[leak.next];
-    leak.next = (leak.next + 1) % DRIP_N;
-    _v.set(car.leak.x + (rnd() - 0.5) * 0.07, car.leak.y, car.leak.z + (rnd() - 0.5) * 0.07);
+    dripAcc = rnd() * 0.5;   // skvrny nejdou za sebou jako metronom
+    _v.set(car.leak.x + (rnd() - 0.5) * 0.14, car.leak.y, car.leak.z + (rnd() - 0.5) * 0.14);
     car.root.localToWorld(_v);
-    d.on = true;
-    d.x = _v.x; d.y = _v.y; d.z = _v.z;
-    d.vx = veh.vx * 0.96; d.vy = -0.2; d.vz = veh.vz * 0.96;
+    const wide = 0.11 + rnd() * 0.09;
+    stain(_v.x, _v.z, Math.atan2(veh.vx, veh.vz), wide * (1 + Math.min(veh.speed, 30) * 0.035), wide, surfaceAt);   // v rychlosti se rozstříkne do délky
   }
 
   function clearLeak() {
     if (!leak) return;
-    for (let i = 0; i < DRIP_N; i++) leak.air[i].on = false;
     for (let i = 1; i < leak.pos.length; i += 3) leak.pos[i] = -80;
     leak.geo.attributes.position.needsUpdate = true;
-    leak.spot = leak.next = dripAcc = 0;
-    stepDrips(0, function () { return 0; });
+    leak.spot = dripAcc = 0;
   }
 
   function create(scene) {
@@ -303,7 +265,6 @@ const Fx = (function () {
     scene.add(skid.mesh);
     leak = makeLeak();
     scene.add(leak.spots);
-    scene.add(leak.drops);
     clearLeak();
     skidCursor = 0;
     exhaustAcc = 0;
@@ -431,9 +392,8 @@ const Fx = (function () {
     sparks.step(h);
     soot.step(h);
     fadeSkids(h);
-    stepDrips(h, surfaceAt);
     if (!alive || !car || !veh) return;
-    if (car.leak) drip(h, car, veh);
+    if (car.leak) drip(h, car, veh, surfaceAt);
     const root = car.root;
 
     const gas = inp.gas ? 1 : 0;
