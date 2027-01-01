@@ -1,5 +1,5 @@
 // Mezipaměť pro prohlížeč: nejdřív síť, při výpadku poslední uložená verze. Obchody ji nepoužívají, hra je v balíčku.
-var CACHE = 'nfz-8ebd4ad89fc7';   // doplní build.js
+var CACHE = 'nfz-93c335dafb4a';   // doplní build.js
 var ASSETS = [
   './',
   './index.html',
