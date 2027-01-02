@@ -209,7 +209,7 @@
   let trauma = 0, hitstop = 0, fovKick = 0, squash = 1, impactT = 0;
   let shownGear = '1', gearTimer = 0;
   let splits = [];
-  let bestSplits = null;
+  let target = null;   // jízda, se kterou se v branách porovnává mezičas
   let lastRun = null;
   let waitingTs = 0;   // čas, který po dojezdu čeká na odeslání
 
@@ -309,8 +309,6 @@
   let tilting = false;       // náklon právě řídí
   let sensor = 'unknown';    // unknown | ask (prohlížeč se zeptá na svolení) | yes = data už chodí | no
   let sensorAt = 0;          // kdy naposledy přišla data
-  function splitsKey() { return 'zlin-js-splits-v2' + TRACK.key + CAR.key; }
-  function bestKey() { return 'zlin-js-bestms-v2' + TRACK.key + CAR.key; }
   const STEER_KEY = 'zlin-js-steer', SENS_KEY = 'zlin-js-tilt';
   function recall(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } }
   function remember(key, value) { try { localStorage.setItem(key, value); } catch { /* bez úložiště */ } }
@@ -530,8 +528,7 @@
       shiftTaps.length = 0;
       if (!Board.canReset()) return;
       Board.reset().then(function () {
-        try { localStorage.removeItem(splitsKey()); localStorage.removeItem(bestKey()); } catch { /* bez úložiště */ }
-        bestSplits = null;
+        target = null;
         showRecords();
         renderBoard();
         showToast('Tabulka vynulována', 1800);
@@ -749,7 +746,7 @@
     carModel.setInside(inCabin());
     el.hud.hidden = false;
     syncMode();
-    try { bestSplits = JSON.parse(localStorage.getItem(splitsKey()) || 'null'); } catch { bestSplits = null; }
+    target = Board.target();
     showToast('Připravte se', 1200);
   }
   // Zpátky do hlavního menu. Trať zůstává postavená, jen auto stojí znovu na startu.
@@ -813,9 +810,10 @@
     splits.push(simT);
     el.cp.textContent = passed + ' / ' + CP_N;
     let delta = '';
-    if (bestSplits && typeof bestSplits[passed - 1] === 'number') {
-      const d = simT - bestSplits[passed - 1];
-      const txt = (d <= 0 ? '−' : '+') + Math.abs(d).toFixed(2) + ' s';
+    if (passed === 1) target = Board.target();   // rekord mohl dorazit až po startu, během jízdy se už nemění
+    if (target && typeof target.splits[passed - 1] === 'number') {
+      const d = simT - target.splits[passed - 1];
+      const txt = (d <= 0 ? '−' : '+') + Math.abs(d).toFixed(2) + ' s ' + (target.kind === 'record' ? 'na rekord' : 'na váš čas');
       delta = ' · ' + txt;
       el.delta.textContent = txt;
       el.delta.className = 'delta ' + (d <= 0 ? 'up' : 'down');
@@ -836,21 +834,29 @@
     }
   }
 
+  // Nejdřív srovnání s rekordem všech hráčů, potom s vlastním nejlepším časem.
+  function resultText(t, best, lead) {
+    const gap = function (b) { return Math.abs(t - b).toFixed(2) + ' s'; }, out = [];
+    if (lead && t < lead.ms) out.push('Nový rekord, o ' + gap(lead.ms) + ' lepší než ' + (lead.mine ? 'váš dosavadní.' : 'dosavadní (' + lead.name + ').'));
+    else if (lead) out.push('Na rekord ' + formatTime(lead.ms, 2) + ' (' + (lead.mine ? 'váš' : lead.name) + ') chybělo ' + gap(lead.ms) + '.');
+    if (!best) out.push('Váš první čas s tímto autem na této trati.');
+    else if (t < best) { if (!lead || t >= lead.ms) out.push('Nový osobní rekord, zlepšení o ' + gap(best) + '.'); }
+    else if (t - best < 0.005) out.push('Vyrovnali jste svůj nejlepší čas.');
+    else if (!lead || Math.abs(best - lead.ms) >= 0.001) out.push('Na osobní rekord ' + formatTime(best, 2) + ' chybělo ' + gap(best) + '.');
+    return out.join(' ');
+  }
   function finish() {
     haptic('MEDIUM');
     finished = true;
     syncMode();
     el.toast.hidden = el.hud.hidden = true;
     lastRun = simT;
-    const best = parseFloat(recall(bestKey())) || 0, gap = Math.abs(simT - best).toFixed(2).replace('.', ',') + ' s';
-    if (!best || simT < best) {
-      remember(bestKey(), String(simT));
-      remember(splitsKey(), JSON.stringify(splits));
-    }
+    const best = Board.ownBest().ms;
+    const text = resultText(simT, best, Board.leader());
+    if (!best || simT < best) Board.keepOwn(simT, splits);
     el.doneTitle.textContent = TRACK.name;
     el.finalTime.textContent = formatTime(simT, 2);
-    el.result.textContent = !best ? 'Váš první čas s tímto autem na této trati.' :
-      simT < best ? 'Nový osobní rekord, zlepšení o ' + gap + '.' : 'Na osobní rekord ' + formatTime(best, 2) + ' chybělo ' + gap + '.';
+    el.result.textContent = text;
     const q = Board.qualifies(simT);
     showNameRow(q);
     el.rankLine.textContent = q ? 'Máte čas do tabulky. Zapište se.' : 'Do tabulky to tentokrát nestačí.';
@@ -874,7 +880,7 @@
     el.nameIn.blur();
     const t = lastRun;
     lastRun = null;
-    Board.submit(el.nameIn.value, t).then(function (out) {
+    Board.submit(el.nameIn.value, t, splits.slice()).then(function (out) {
       showNameRow(false);
       el.rankLine.textContent = saveText(out);
       if (out.state === 'queued') waitingTs = out.ts;

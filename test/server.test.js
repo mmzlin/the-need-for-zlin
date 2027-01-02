@@ -81,3 +81,17 @@ test('mazat jde jen se správným heslem', async function () {
   assert.strictEqual((await del('test')).status, 200);
   assert.deepStrictEqual(await (await fetch(BASE + '/api/times')).json(), []);
 });
+
+test('mezičasy jen k uloženému času, jednou a jen rozumné', async function () {
+  const id = (await (await post('{"name":"M","ms":45}', '7.7.7.1')).json()).id;
+  const put = function (body) { return fetch(BASE + '/api/times_splits', { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.status; }); };
+  const get = async function (ref) { return (await fetch(BASE + '/api/times_splits?select=splits&board=eq.times&ref=eq.' + ref + '&limit=1')).json(); };
+  assert.deepStrictEqual(await get(id), []);
+  assert.strictEqual(await put({ board: 'times', ref: 'nic', splits: [1, 2] }), 400);
+  assert.strictEqual(await put({ board: 'jina', ref: id, splits: [1, 2] }), 400);
+  assert.strictEqual(await put({ board: 'times', ref: id, splits: [9, 5] }), 400);
+  assert.strictEqual(await put({ board: 'times', ref: id, splits: [9, 50] }), 400);
+  assert.strictEqual(await put({ board: 'times', ref: id, splits: [9, 18, 27] }), 201);
+  assert.strictEqual(await put({ board: 'times', ref: id, splits: [1, 2, 3] }), 409);
+  assert.deepStrictEqual(await get(id), [{ splits: [9, 18, 27] }]);
+});

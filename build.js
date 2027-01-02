@@ -16,7 +16,7 @@ const ORDER = ['track', 'cars', 'naddata', 'nadnet', 'textures', 'textures2', 'n
 const DESC = 'the need for zlin: 3D závod v ulicích Zlína. Dvě tratě, čtyři auta, semafor, kontrolní brány a sdílené tabulky nejlepších časů.';
 
 if (!fs.existsSync(path.join(WEB, 'icon-512.png'))) {
-  throw new Error('Chybí assets/web. Nejdřív spusťte: bash scripts/render-brand.sh');
+  throw new Error('Chybí assets/web. Nejdřív spusťte: npm run icons');
 }
 
 fs.mkdirSync(OUT, { recursive: true });
@@ -32,9 +32,14 @@ const body = html.slice(html.indexOf('</style>') + 8, html.indexOf('<script')).t
 
 // Verze vychází z obsahu: stejné zdroje dají stejnou verzi, každá změna novou. Zapisuje se do adres skriptů i do sw.js.
 const version = crypto.createHash('sha256');
-[path.join(OUT, 'game.min.js'), THREE, path.join(SRC, 'index.html'), __filename].forEach(function (f) { version.update(fs.readFileSync(f)); });
+[path.join(OUT, 'game.min.js'), path.join(__dirname, 'assets', 'icon.svg'), THREE, path.join(SRC, 'index.html'), __filename].forEach(function (f) { version.update(fs.readFileSync(f)); });
 [SITE, WEB].forEach(function (dir) { fs.readdirSync(dir).sort().forEach(function (n) { version.update(fs.readFileSync(path.join(dir, n))); }); });
 const BUILD_ID = version.digest('hex').slice(0, 12);
+
+// Messengery a sítě si obrázek náhledu pamatují podle adresy: nový obrázek dostane nové jméno, jinak by ukazovaly starý.
+const SHARE = 'nahled-' + crypto.createHash('sha256').update(fs.readFileSync(path.join(WEB, 'og.jpg'))).digest('hex').slice(0, 8) + '.jpg';
+fs.readdirSync(OUT).filter(function (n) { return /^nahled-\w+\.jpg$/.test(n) && n !== SHARE; }).forEach(function (n) { fs.unlinkSync(path.join(OUT, n)); });
+fs.copyFileSync(path.join(WEB, 'og.jpg'), path.join(OUT, SHARE));
 
 const page = '<!doctype html>\n<html lang="cs">\n<head>\n<meta charset="utf-8">\n' +
   '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">\n' +
@@ -46,11 +51,11 @@ const page = '<!doctype html>\n<html lang="cs">\n<head>\n<meta charset="utf-8">\
   '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n' +
   '<meta name="apple-mobile-web-app-title" content="NFZ">\n' +
   '<meta property="og:type" content="website">\n<meta property="og:title" content="the need for zlin">\n' +
-  '<meta property="og:description" content="' + DESC + '">\n<meta property="og:url" content="' + SITE_URL + '">\n<meta property="og:image" content="' + SITE_URL + 'og.jpg">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta name="twitter:card" content="summary_large_image">\n' +
+  '<meta property="og:description" content="' + DESC + '">\n<meta property="og:url" content="' + SITE_URL + '">\n<meta property="og:image" content="' + SITE_URL + SHARE + '">\n<meta property="og:image:type" content="image/jpeg">\n<meta property="og:image:alt" content="Čtyři závodní auta mezi paneláky na Jižních svazích">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta name="twitter:card" content="summary_large_image">\n' +
   '<link rel="canonical" href="' + SITE_URL + '">\n' +
   '<link rel="preload" href="saira-italic.woff2" as="font" type="font/woff2" crossorigin>\n' +
-  '<link rel="icon" href="favicon.svg" type="image/svg+xml">\n' +
-  '<link rel="apple-touch-icon" href="apple-touch-icon.png">\n' +
+  '<link rel="icon" href="favicon.svg?v=' + BUILD_ID + '" type="image/svg+xml">\n<link rel="icon" href="icon-192.png?v=' + BUILD_ID + '" type="image/png" sizes="192x192">\n' +
+  '<link rel="apple-touch-icon" href="apple-touch-icon.png?v=' + BUILD_ID + '">\n' +
   '<link rel="manifest" href="manifest.webmanifest">\n' +
   '<style>\nhtml,body{margin:0;height:100%}\n' + style.trim() + '\n</style>\n</head>\n<body>\n' + body + '\n' +
   '<script src="config.js?v=' + BUILD_ID + '"></script>\n<script src="three.min.js?v=' + BUILD_ID + '"></script>\n<script src="game.min.js?v=' + BUILD_ID + '"></script>\n</body>\n</html>\n';
@@ -66,7 +71,8 @@ if (fs.existsSync(cfgSrc)) {
     '// publisher a contact vyplňte před zveřejněním.\n' +
     'window.ZLIN_CONFIG = {\n  api: "",\n  anon: "",\n  publisher: "",\n  contact: ""\n};\n');
 }
-fs.writeFileSync(path.join(OUT, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#b5492b"/><g transform="translate(0 18) scale(1)"><path fill="#fff" d="M4 31c0-2 1-3 3-3.5l8-1.6 9-6.5c1-.7 2-1 3.2-1h9c1.4 0 2.6.5 3.6 1.4L43 23l11 2.2c3 .6 5 2.2 5 4.8v1c0 .6-.4 1-1 1H55a6 6 0 0 0-12 0H22a6 6 0 0 0-12 0H5c-.6 0-1-.4-1-1z" transform="translate(0 -14)"/></g></svg>\n');
+const ICON = fs.readFileSync(path.join(__dirname, 'assets', 'icon.svg'), 'utf8');   // v panelu prohlížeče má ikona zaoblené rohy
+fs.writeFileSync(path.join(OUT, 'favicon.svg'), ICON.replace(/>\s*/, '><clipPath id="r"><rect width="64" height="64" rx="13"/></clipPath><g clip-path="url(#r)">').replace('</svg>', '</g></svg>').replace(/>\s+</g, '><'));
 fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), JSON.stringify({
   name: 'the need for zlin',
   short_name: 'NFZ',

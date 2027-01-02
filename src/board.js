@@ -1,6 +1,7 @@
 // Tabulky časů (10 nejrychlejších jízd). Adresa z window.ZLIN_CONFIG.api je jedna pro všechna zařízení,
 // každá dvojice trať + auto má na serveru vlastní tabulku. Když ji server ještě nemá, časy čekají v zařízení a odešlou se později.
 // Pole "ms" nese čas v sekundách. Bez api zůstane tabulka jen v tomto zařízení.
+// Mezičasy z kontrolních bran jsou na serveru v tabulce times_splits jen k rekordům: nahraje je zařízení, na kterém rekord padl.
 
 const Board = (function () {
   const NAME_KEY = 'zlin-js-name';
@@ -10,11 +11,13 @@ const Board = (function () {
   const SUBMIT_GAP_MS = 8000;
   const TIMEOUT_MS = 10000;
   const MISSING_MS = 60000;   // jak často zkoušet, jestli už server tabulku má
+  const SPLITS_MS = 30000;    // jak často se ptát na mezičasy rekordu, které ještě nikdo nenahrál
   const MIN_S = 20, MAX_S = 3600;   // stejné meze hlídá server (server/times.sql)
   let api = null;
   let anon = '';
   let poll = 0;
   let lastSubmit = 0;
+  let noSplitsUntil = 0;   // server tabulku mezičasů nemá, další pokus po tomto čase
   const listeners = [];
   const settled = [];
 
@@ -23,6 +26,10 @@ const Board = (function () {
   function cleanName(n) {
     const s = String(n || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
     return s || 'Hráč';
+  }
+
+  function goodSplits(list, ms) {
+    return Array.isArray(list) && list.length > 0 && list.length <= 10 && list.every(function (t, i) { return typeof t === 'number' && t > (i ? list[i - 1] : 0) && t < ms; });
   }
 
   function remoteFetch(url, opts) {
@@ -48,6 +55,7 @@ const Board = (function () {
   function makeTable(slot) {
     const key = slot.key, table = slot.table;
     const KEY = 'zlin-js-top-v2' + key, IDS_KEY = 'zlin-js-ids' + key, PENDING_KEY = 'zlin-js-pending' + key, RECORD_KEY = 'zlin-js-record' + key;
+    const OWN_KEY = 'zlin-js-bestms-v2' + key, OWN_SPLITS_KEY = 'zlin-js-splits-v2' + key, LEAD_KEY = 'zlin-js-leader' + key;
     let known = null;   // nejlepší čas na serveru
     let local = [];
     let remoteRows = null;
@@ -57,6 +65,8 @@ const Board = (function () {
     let pending = [];
     let canStore = true;
     let flushing = null;
+    let lead = null;        // držitel rekordu: { id, ms, name, splits, sent }, splits = null, dokud je nikdo nenahrál
+    let askSplitsAt = 0;
 
     // Tabulka v zařízení se před každou změnou načte znovu, mohla ji mezitím změnit jiná karta prohlížeče.
     function loadLocal() {
@@ -77,7 +87,7 @@ const Board = (function () {
         if (remoteError || missingUntil) return null;
         queueLocal();
         return flush();
-      });
+      }).then(function (out) { leadSplits(); return out; });
     }
 
     // Časy zajeté dřív, než měla trať sdílenou tabulku, se jednou zařadí k odeslání. V zařízení zůstávají.
@@ -101,6 +111,7 @@ const Board = (function () {
       return remoteFetch(timesUrl('?select=id,name,ms,ts&order=ms.asc,ts.asc&limit=' + TOP)).then(function (d) {
         remoteRows = Array.isArray(d) ? d : [];
         keepRecord(remoteRows.length ? remoteRows[0].ms : 0);
+        keepLead(remoteRows[0]);
         remoteError = false;
         missingUntil = 0;
         emit();
@@ -123,6 +134,72 @@ const Board = (function () {
       let saved = null;
       try { saved = localStorage.getItem(RECORD_KEY); } catch { /* bez úložiště */ }
       return saved === null || !isFinite(saved) ? null : Number(saved);
+    }
+
+    // Nejlepší jízda tohoto hráče na tomto zařízení, i když ji do tabulky nezapsal.
+    function ownBest() {
+      try {
+        const ms = parseFloat(localStorage.getItem(OWN_KEY)) || 0, splits = JSON.parse(localStorage.getItem(OWN_SPLITS_KEY) || 'null');
+        return { ms: ms, splits: ms && goodSplits(splits, ms) ? splits : null };
+      } catch { return { ms: 0, splits: null }; }
+    }
+    function keepOwn(ms, splits) {
+      try { localStorage.setItem(OWN_KEY, String(ms)); localStorage.setItem(OWN_SPLITS_KEY, JSON.stringify(splits)); } catch { /* bez úložiště */ }
+    }
+
+    function saveLead() { try { localStorage.setItem(LEAD_KEY, JSON.stringify(lead)); } catch { /* bez úložiště */ } }
+    function keepLead(top) {
+      if (!top) { lead = null; saveLead(); return; }
+      if (lead && lead.id === String(top.id) && lead.ms === top.ms) return;
+      lead = { id: String(top.id), ms: top.ms, name: cleanName(top.name), splits: null, sent: false };
+      askSplitsAt = 0;
+      saveLead();
+    }
+    // Řádek rekordu v místní tabulce, když ho zajelo tohle zařízení.
+    function isMine(row) {
+      return myIds.indexOf(String(row.id)) >= 0 || local.some(function (r) { return r.ts === row.ts && Math.abs(r.ms - row.ms) < 0.001; });
+    }
+    function mySplits(row) {
+      if (!isMine(row)) return null;
+      const here = local.find(function (r) { return Math.abs(r.ms - row.ms) < 0.001 && goodSplits(r.splits, r.ms); });
+      if (here) return here.splits;
+      const own = ownBest();
+      return Math.abs(own.ms - row.ms) < 0.001 ? own.splits : null;
+    }
+    // Stáhne mezičasy rekordu. Když na serveru ještě nejsou a rekord je odsud, nahraje je.
+    async function leadSplits() {
+      const top = remoteRows && remoteRows[0], now = lead;
+      if (!top || !now || now.id !== String(top.id) || (now.splits && now.sent)) return;
+      loadLocal();
+      const mine = mySplits(top);
+      if (mine && !now.splits) { now.splits = mine; saveLead(); }
+      if (Date.now() < Math.max(askSplitsAt, noSplitsUntil)) return;
+      askSplitsAt = Date.now() + SPLITS_MS;
+      try {
+        const found = await remoteFetch(api + '/times_splits?select=splits&board=eq.' + table + '&ref=eq.' + encodeURIComponent(now.id) + '&limit=1');
+        if (Array.isArray(found) && found[0] && goodSplits(found[0].splits, now.ms)) now.splits = found[0].splits;
+        else if (mine) {
+          await remoteFetch(api + '/times_splits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ board: table, ref: top.id, splits: mine }) });
+        } else return;
+        now.sent = true;
+        if (lead === now) saveLead();
+      } catch (e) {
+        if (e.status === 404) noSplitsUntil = Date.now() + MISSING_MS;   // jinak se to zkusí znovu příště
+      }
+    }
+
+    // Rekord všech hráčů, bez serveru nejlepší čas v zařízení. null = nikdo nejel nebo se zatím neví.
+    function leader() {
+      if (!remoteMode()) return local.length ? { ms: local[0].ms, name: cleanName(local[0].name), mine: true } : null;
+      if (!lead) return null;
+      const top = remoteRows && remoteRows[0];
+      return { ms: lead.ms, name: lead.name, mine: top ? isMine(top) : myIds.indexOf(lead.id) >= 0 };
+    }
+    // S čím se v branách porovnává mezičas: rekord všech hráčů. Dokud jeho mezičasy nikdo nenahrál, vlastní nejlepší jízda.
+    function target() {
+      if (remoteMode() && lead && goodSplits(lead.splits, lead.ms)) return { kind: 'record', ms: lead.ms, splits: lead.splits };
+      const own = ownBest();
+      return own.splits ? { kind: 'own', ms: own.ms, splits: own.splits } : null;
     }
 
     function rows() {
@@ -229,7 +306,7 @@ const Board = (function () {
     }
 
     // Vrací { state: 'saved' | 'queued' | 'rejected', rank, ts }.
-    async function submit(name, ms) {
+    async function submit(name, ms, splits) {
       const nm = cleanName(name);
       try { localStorage.setItem(NAME_KEY, nm); } catch { /* bez úložiště */ }
       const ts = Date.now();
@@ -239,13 +316,14 @@ const Board = (function () {
       }
       // kopie v zařízení zůstává i po odeslání
       loadLocal();
-      local.push({ name: nm, ms: ms, ts: ts, up: !!api });
+      local.push(Object.assign({ name: nm, ms: ms, ts: ts, up: !!api }, goodSplits(splits, ms) ? { splits: splits } : {}));
       local.sort(function (a, b) { return a.ms - b.ms || a.ts - b.ts; });
       local = local.slice(0, TOP);
       saveLocal();
       if (remoteMode()) {
         emit();
         const out = await flush();
+        leadSplits();
         return out && out.ts === ts ? out : { state: 'queued', rank: 0, ts: ts };
       }
       emit();
@@ -257,6 +335,7 @@ const Board = (function () {
     function reset() {
       local = [];
       saveLocal();
+      try { localStorage.removeItem(OWN_KEY); localStorage.removeItem(OWN_SPLITS_KEY); } catch { /* bez úložiště */ }
       emit();
     }
 
@@ -268,8 +347,10 @@ const Board = (function () {
 
     loadLocal();
     try { myIds = JSON.parse(localStorage.getItem(IDS_KEY) || '[]').map(String); } catch { myIds = []; }
+    try { lead = JSON.parse(localStorage.getItem(LEAD_KEY) || 'null'); } catch { lead = null; }
+    if (!lead || typeof lead.ms !== 'number' || typeof lead.id !== 'string') lead = null;
     loadPending();
-    return { rows: rows, qualifies: qualifies, submit: submit, reset: reset, status: status, refresh: remoteLoad, record: record, sync: sync,
+    return { rows: rows, qualifies: qualifies, submit: submit, reset: reset, status: status, refresh: remoteLoad, record: record, sync: sync, leader: leader, target: target, ownBest: ownBest, keepOwn: keepOwn,
       pending: function () { return remoteMode() ? pending.length : 0; } };
   }
 
@@ -311,7 +392,11 @@ const Board = (function () {
     init: init,
     rows: function () { return now().rows(); },
     qualifies: function (ms) { return now().qualifies(ms); },
-    submit: function (name, ms) { return now().submit(name, ms); },
+    submit: function (name, ms, splits) { return now().submit(name, ms, splits); },
+    leader: function () { return now().leader(); },
+    target: function () { return now().target(); },
+    ownBest: function () { return now().ownBest(); },
+    keepOwn: function (ms, splits) { now().keepOwn(ms, splits); },
     reset: async function () { now().reset(); },
     canReset: function () { return !api; },
     status: function () { return now().status(); },

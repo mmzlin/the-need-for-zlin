@@ -10,7 +10,7 @@
     "test:browser": "bash scripts/test-browser.sh",
     "release:check": "node scripts/release-check.js",
     "publish:pages": "bash scripts/publish-pages.sh",
-    "icons": "bash scripts/render-brand.sh",
+    "icons": "node scripts/render-brand.js",
     "native:add": "npx cap add android && npx cap add ios",
     "native:prepare": "node scripts/prepare-native.js",
     "native:sync": "npm run build && npx cap sync && node scripts/prepare-native.js"

@@ -6,6 +6,7 @@
 //            DELETE /api/times     hlavička Authorization: Bearer <ADMIN_TOKEN> -> vynuluje tabulku
 //            /api/times_nad, /api/times_brouk, /api/times_nad_brouk, /api/times_dodavka, /api/times_nad_dodavka,
 //            /api/times_kombi, /api/times_nad_kombi   totéž pro druhou trať a ostatní auta (soubory vedle DATA_FILE)
+//            /api/times_splits     mezičasy rekordů: GET ?board=eq.<tabulka>&ref=eq.<id> -> [{splits}], POST {board, ref, splits}
 // Vrací se 10 nejlepších, uložených zůstává až 1000 časů v každé tabulce.
 // Poznámka: čas posílá prohlížeč, server proto kontroluje jen rozumné meze a četnost. Před podvodem nechrání.
 const http = require('http');
@@ -48,12 +49,16 @@ function openTable(file) {
   tidy();
   return {
     top: function () { return rows.slice(0, TOP); },
+    find: function (id) { return rows.find(function (r) { return r.id === id; }); },
     add: function (entry) { rows.push(entry); tidy(); save(); },
     clear: function () { rows = []; save(); }
   };
 }
 const TABLES = {};
 ['', '_nad', '_brouk', '_nad_brouk', '_dodavka', '_nad_dodavka', '_kombi', '_nad_kombi'].forEach(function (t) { TABLES['/api/times' + t] = openTable(t ? DATA_FILE.replace(/(\.json)?$/, t.replace(/_/g, '-') + '.json') : DATA_FILE); });
+const SPLITS_FILE = DATA_FILE.replace(/(\.json)?$/, '-splits.json');
+let splitsOf = {};
+try { splitsOf = JSON.parse(fs.readFileSync(SPLITS_FILE, 'utf8')) || {}; } catch { splitsOf = {}; }
 const POST_GAP_MS = 8000;
 const lastPost = new Map();
 
@@ -102,9 +107,30 @@ async function api(req, res, table) {
   sendApi(res, 405, { error: 'metoda není povolena' });
 }
 
+// Mezičasy smějí jen k uloženému času a jen jednou, víc záznamů než časů proto nevznikne.
+async function splitsApi(req, res) {
+  if (req.method === 'OPTIONS') return sendApi(res, 204, '');
+  if (req.method === 'GET') {
+    const q = new URL(req.url, 'http://x').searchParams, key = String(q.get('board')).replace(/^eq\./, '') + '/' + String(q.get('ref')).replace(/^eq\./, '');
+    return sendApi(res, 200, Object.prototype.hasOwnProperty.call(splitsOf, key) ? [{ splits: splitsOf[key] }] : []);
+  }
+  if (req.method !== 'POST') return sendApi(res, 405, { error: 'metoda není povolena' });
+  let d;
+  try { d = JSON.parse(await readBody(req)) || {}; } catch { return sendApi(res, 400, { error: 'chybný požadavek' }); }
+  const api = '/api/' + d.board, row = Object.prototype.hasOwnProperty.call(TABLES, api) && TABLES[api].find(d.ref), key = d.board + '/' + d.ref;
+  const ok = row && Array.isArray(d.splits) && d.splits.length > 0 && d.splits.length <= 10 && d.splits.every(function (t, i) { return typeof t === 'number' && t > (i ? d.splits[i - 1] : 0) && t < row.ms; });
+  if (!ok) return sendApi(res, 400, { error: 'nepřijatelné mezičasy' });
+  if (Object.prototype.hasOwnProperty.call(splitsOf, key)) return sendApi(res, 409, { error: 'už jsou uložené' });
+  splitsOf[key] = d.splits;
+  fs.mkdirSync(path.dirname(SPLITS_FILE), { recursive: true });
+  fs.writeFileSync(SPLITS_FILE, JSON.stringify(splitsOf));
+  return sendApi(res, 201, {});
+}
+
 http.createServer(function (req, res) {
   let url;
   try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch { return send(res, 400, { error: 'chybná adresa' }); }
+  if (url === '/api/times_splits') return splitsApi(req, res).catch(function () { sendApi(res, 500, { error: 'chyba serveru' }); });
   if (Object.prototype.hasOwnProperty.call(TABLES, url)) {
     if (req.method === 'OPTIONS') return sendApi(res, 204, '');
     return api(req, res, TABLES[url]).catch(function () { sendApi(res, 500, { error: 'chyba serveru' }); });

@@ -7,6 +7,7 @@
 --   public.times_nad_dodavka  Nad Stráněmi, dodávka
 --   public.times_kombi        Jižní svahy, kombi RS
 --   public.times_nad_kombi    Nad Stráněmi, kombi RS
+--   public.times_splits       mezičasy rekordů ze všech osmi tabulek
 -- Skript jde pustit opakovaně i nad živou databází. Existující časy nemění ani nemaže.
 -- RLS: kdokoli čte a vkládá platný čas, nikdo přes Data API nemění ani nemaže.
 begin;
@@ -176,6 +177,51 @@ create trigger times_kombi_trim_ai after insert on public.times_kombi
 drop trigger if exists times_nad_kombi_trim_ai on public.times_nad_kombi;
 create trigger times_nad_kombi_trim_ai after insert on public.times_nad_kombi
   for each statement execute function public.times_trim();
+
+-- Mezičasy z kontrolních bran. Nahrává je hra, a jen k rekordu: board = jméno tabulky, ref = id času v ní.
+create table if not exists public.times_splits (
+  board text not null,
+  ref bigint not null,
+  splits double precision[] not null,
+  primary key (board, ref),
+  constraint times_splits_board check (board in ('times', 'times_nad', 'times_brouk', 'times_nad_brouk', 'times_dodavka', 'times_nad_dodavka', 'times_kombi', 'times_nad_kombi')),
+  constraint times_splits_len check (array_ndims(splits) = 1 and cardinality(splits) between 1 and 10)
+);
+alter table public.times_splits enable row level security;
+revoke all on table public.times_splits from anon, authenticated;
+grant select, insert on table public.times_splits to anon, authenticated;
+drop policy if exists times_splits_select on public.times_splits;
+create policy times_splits_select on public.times_splits for select to anon, authenticated using (true);
+drop policy if exists times_splits_insert on public.times_splits;
+create policy times_splits_insert on public.times_splits for insert to anon, authenticated with check (true);
+
+-- Mezičasy musí patřit k uloženému času, růst a skončit před cílem.
+create or replace function public.times_splits_check()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  total double precision;
+  last double precision := 0;
+  t double precision;
+begin
+  if new.board is null or new.board not in ('times', 'times_nad', 'times_brouk', 'times_nad_brouk', 'times_dodavka', 'times_nad_dodavka', 'times_kombi', 'times_nad_kombi') then
+    raise exception 'neznámá tabulka';
+  end if;
+  execute format('select ms from public.%I where id = $1', new.board) into total using new.ref;
+  if total is null then raise exception 'čas neexistuje'; end if;
+  foreach t in array new.splits loop
+    if t is null or not (t > last and t < total) then raise exception 'nesmyslné mezičasy'; end if;
+    last := t;
+  end loop;
+  return new;
+end;
+$$;
+revoke all on function public.times_splits_check() from public, anon, authenticated;
+drop trigger if exists times_splits_check_bi on public.times_splits;
+create trigger times_splits_check_bi before insert on public.times_splits
+  for each row execute function public.times_splits_check();
 
 commit;
 

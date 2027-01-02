@@ -25,7 +25,7 @@ Identifikátor aplikace je `cz.needforzlin.game`. Po prvním odeslání do obcho
 3. `npm run release:check` sestaví hru, pustí testy a vypíše, co ještě chybí. Teprve potom nahrávejte `public/` nebo balte aplikaci.
 4. Název je označení hry, ne zapsaná ochranná známka. Než půjdou ven placené kampaně, projděte si kolizi se známými závodními značkami. Do textu v obchodě tu cizí značku nepište.
 
-Texty k vložení do konzolí jsou v `store/listing.txt`. Obrázky: `assets/icon-only.png` (1024), `assets/feature-graphic.png` (1024×500), `assets/splash.png` (2732). Ikony do webu jsou v `assets/web/` a build je kopíruje do `public/`. Znovu: `npm run icons` (potřebuje ImageMagick).
+Texty k vložení do konzolí jsou v `store/listing.txt`. Obrázky: `assets/icon-only.png` (1024), `assets/feature-graphic.png` (1024×500), `assets/splash.png` (2732). Ikony do webu jsou v `assets/web/` a build je kopíruje do `public/`. Zdroje jsou `assets/icon.svg` (ikona) a `assets/cover.jpg` (snímek ze hry se všemi auty), z nich je i náhled odkazu `assets/web/og.jpg`. Build mu dá jméno podle obsahu, ať messengery nezobrazují starý obrázek z paměti. Znovu: `npm run icons` (potřebuje Playwright s Chromiem).
 
 ## Prohlížeč
 
@@ -35,7 +35,7 @@ npm start
 
 Hra je na `http://localhost:8080`. Na veřejný web nahrajte obsah `public/` (Netlify, Cloudflare Pages nebo jiný https). Prohlížeč ji nabídne k instalaci, když má manifest s ikonou 192 a 512 a běží na https. Ikona je v manifestu schválně jako PNG, samotné SVG Chrome na Androidu nestačí.
 
-`public/config.js` míří na jednu sdílenou tabulku (Supabase, Frankfurt). Každé auto má na každé trati vlastní (`times`, `times_nad`, k nim `_brouk`, `_dodavka` a `_kombi`), telefon, počítač i GitHub Pages vidí stejných deset nejlepších časů. Bez sítě hra jede dál, zápis do tabulky počká na spojení.
+`public/config.js` míří na jednu sdílenou tabulku (Supabase, Frankfurt). Každé auto má na každé trati vlastní (`times`, `times_nad`, k nim `_brouk`, `_dodavka` a `_kombi`), telefon, počítač i GitHub Pages vidí stejných deset nejlepších časů. Mezičas v bráně se porovnává s rekordem všech hráčů (`times_splits`, nahrává ho zařízení držitele rekordu). Dokud mezičasy rekordu na serveru nejsou, porovnává se s vlastní nejlepší jízdou a hra to napíše. Bez sítě hra jede dál, zápis do tabulky počká na spojení.
 
 ### Vydání na GitHub Pages
 

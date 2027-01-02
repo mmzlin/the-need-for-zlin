@@ -25,8 +25,14 @@ function setup(opts) {
     fetch: async function (url, req) {
       if (net.mode === 'offline') throw new TypeError('offline');
       net.urls = (net.urls || []).concat(req.method + ' ' + url);
+      if (net.mode === 'missing' || (net.noSplits && /times_splits/.test(url))) return reply(404, {});
+      if (/times_splits/.test(url)) {
+        const all = net.splits = net.splits || [];
+        if (req.method === 'POST') { all.push(JSON.parse(req.body)); return reply(201, {}); }
+        const q = new URL(url).searchParams;
+        return reply(200, all.filter(function (r) { return 'eq.' + r.board === q.get('board') && 'eq.' + r.ref === q.get('ref'); }));
+      }
       const rows = rowsOf(url);
-      if (net.mode === 'missing') return reply(404, {});
       if (req.method !== 'POST') return reply(200, rows.slice().sort(function (a, b) { return a.ms - b.ms; }));
       net.posts++;
       if (net.mode === 'reject') return reply(400, {});
@@ -121,7 +127,7 @@ test('druhá trať má na serveru vlastní tabulku a hráči si časy vidí', as
   const a = setup({ track: 'nad' });
   await a.Board.init();
   await a.Board.submit('A', 58);
-  assert.deepStrictEqual(a.net.urls.filter(function (u) { return /^POST/.test(u); }), ['POST https://example.test/times_nad']);
+  assert.deepStrictEqual(a.net.urls.filter(function (u) { return /^POST/.test(u); }), ['POST https://example.test/times_nad']);   // bez mezičasů se do times_splits nic neposílá
   const b = setup({ track: 'nad', net: a.net });
   await b.Board.init();
   assert.deepStrictEqual([b.Board.status(), b.Board.rows()[0].name, b.Board.rows()[0].mine], ['shared', 'A', false]);
@@ -163,6 +169,67 @@ test('rekord trati je nejlepší čas všech hráčů, i bez spojení', async fu
   await off.Board.init();
   assert.strictEqual(off.Board.record(off.TRACKS.nad), 55.5);
   assert.strictEqual(off.Board.record(off.TRACKS.svahy), 0);
+});
+
+const five = function (t) { return [1, 2, 3, 4, 5].map(function (k) { return t * k / 6; }); };
+const plain = function (v) { return JSON.parse(JSON.stringify(v)); };
+
+test('mezičas se porovnává s rekordem všech hráčů, ne s vlastní nejlepší jízdou', async function () {
+  const a = setup();
+  await a.Board.init();
+  await a.Board.submit('Ondra', 36, five(36));
+  await a.later();
+  assert.deepStrictEqual(a.net.splits, [{ board: 'times', ref: 1, splits: five(36) }]);
+  const b = setup({ net: a.net });
+  b.Board.keepOwn(40, five(40));
+  await b.Board.init();
+  await b.later();
+  assert.deepStrictEqual(plain(b.Board.target()), { kind: 'record', ms: 36, splits: five(36) });
+  assert.deepStrictEqual(plain(b.Board.leader()), { ms: 36, name: 'Ondra', mine: false });
+  // nový rekord od jiného hráče nahradí ten starý a jeho mezičasy se nepomíchají
+  b.Board.keepOwn(35, five(35));
+  assert.strictEqual((await b.Board.submit('Martin', 35, five(35))).rank, 1);
+  await b.later();
+  await a.later();
+  await a.later(31000);
+  assert.deepStrictEqual([a.Board.target().ms, a.Board.target().splits[0], a.Board.leader().name, a.net.splits.length], [35, 35 / 6, 'Martin', 2]);
+  // bez spojení zůstane poslední známý rekord
+  const off = setup({ store: a.store, net: { rows: [], mode: 'offline', posts: 0 } });
+  await off.Board.init();
+  assert.deepStrictEqual([off.Board.target().kind, off.Board.target().ms], ['record', 35]);
+});
+
+test('mezičasy dřívějšího rekordu doplní zařízení, na kterém padl', async function () {
+  const rows = [{ id: 7, name: 'Ondra', ms: 36, ts: 50 }, { id: 8, name: 'Martin', ms: 38, ts: 60 }];
+  const net = { rows: rows, mode: 'ok', posts: 0 };
+  const me = setup({ net: net, store: storage({ 'zlin-js-ids': '["8"]', 'zlin-js-bestms-v2': '38', 'zlin-js-splits-v2': JSON.stringify(five(38)) }) });
+  await me.Board.init();
+  await me.later();
+  assert.deepStrictEqual([me.Board.target().kind, (net.splits || []).length], ['own', 0]);   // k cizímu rekordu nic nenahraje
+  const holder = setup({ net: net, store: storage({ 'zlin-js-ids': '["7"]', 'zlin-js-bestms-v2': '36', 'zlin-js-splits-v2': JSON.stringify(five(36)) }) });
+  await holder.Board.init();
+  await holder.later();
+  assert.deepStrictEqual(net.splits, [{ board: 'times', ref: 7, splits: five(36) }]);
+  await me.later(31000);
+  assert.deepStrictEqual([me.Board.target().kind, me.Board.target().ms], ['record', 36]);
+  for (let i = 0; i < 4; i++) await holder.later(31000);
+  assert.strictEqual(net.splits.length, 1);
+});
+
+test('dokud server mezičasy neumí, časy fungují dál a pak se mezičasy doplní', async function () {
+  const s = setup({ net: { rows: [], mode: 'ok', posts: 0, noSplits: true } });
+  await s.Board.init();
+  assert.deepStrictEqual([(await s.Board.submit('A', 36, five(36))).state, s.Board.status()], ['saved', 'shared']);
+  await s.later();
+  assert.strictEqual(s.Board.target().kind, 'record');   // vlastní rekord zná zařízení i bez serveru
+  s.net.noSplits = false;
+  await s.later(61000);
+  assert.strictEqual(s.net.splits.length, 1);
+  s.net.splits[0].splits = [5, 4, 3];   // vadná data ze serveru se nepoužijí
+  const b = setup({ net: s.net });
+  await b.Board.init();
+  await b.later();
+  assert.strictEqual(b.Board.target(), null);
 });
 
 test('každé auto má na každé trati vlastní tabulku a výměna auta je nemíchá', async function () {

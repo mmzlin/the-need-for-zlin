@@ -16,7 +16,8 @@ test('stránka i mezipaměť mají stejnou verzi', function () {
 test('všechny odkazované soubory v public/ jsou', function () {
   const refs = Array.from(page.matchAll(/(?:src|href|data-doc)="([^":#]+?)(?:\?[^"]*)?"/g), function (m) { return m[1]; });
   const manifest = JSON.parse(read('public/manifest.webmanifest')).icons.map(function (i) { return i.src; });
-  refs.concat(manifest, 'og.jpg').forEach(function (f) { assert.ok(fs.existsSync(path.join(ROOT, 'public', f)), f); });
+  const share = page.match(/og:image" content="https:[^"]*\/(nahled-\w+\.jpg)"/)[1];
+  refs.concat(manifest, 'og.jpg', share).forEach(function (f) { assert.ok(fs.existsSync(path.join(ROOT, 'public', f)), f); });
 });
 
 test('vývojová stránka načítá stejné skripty ve stejném pořadí jako build', function () {
